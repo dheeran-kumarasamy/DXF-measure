@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /c/Users/230246/Downloads/test -iname '*.dxf' 2>/dev/null; echo \"---\"; ls reference docs 2>/dev/null; echo \"---done\")",
+      "Read(//c/Users/230246/Downloads/test/**)"
+    ]
+  }
+}

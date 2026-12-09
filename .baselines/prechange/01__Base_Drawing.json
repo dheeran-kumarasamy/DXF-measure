@@ -1,0 +1,2917 @@
+﻿{
+    "file":  "01. Base Drawing.dxf",
+    "engine":  "geometry",
+    "authoritative":  true,
+    "source_units":  "inches",
+    "wall_height_mm":  3353.0,
+    "wall_height_display":  "11ΓÇ▓-0ΓÇ│  (3353 mm)",
+    "length_rule":  "Wall run length = outer-face length of each detected run. L-shaped / perimeter walls are traced as a single continuous run (full-perimeter trace) and are never summed across distinct runs. Applied consistently across Path A and Path B.",
+    "legend":  [
+                   {
+                       "pattern":  "ANSI37",
+                       "angle":  0.0,
+                       "region":  "flat",
+                       "material":  "MS Column",
+                       "role":  "column"
+                   },
+                   {
+                       "pattern":  "ANSI31",
+                       "angle":  90.0,
+                       "region":  "steep",
+                       "material":  "RC Column",
+                       "role":  "column"
+                   },
+                   {
+                       "pattern":  "ANSI32",
+                       "angle":  0.0,
+                       "region":  "flat",
+                       "material":  "Brickwall",
+                       "role":  "wall"
+                   },
+                   {
+                       "pattern":  "ANSI31",
+                       "angle":  0.0,
+                       "region":  "flat",
+                       "material":  "Compound Wall",
+                       "role":  "wall"
+                   },
+                   {
+                       "pattern":  "AR-CONC",
+                       "angle":  120.0,
+                       "region":  "steep",
+                       "material":  "Concrete Wall (RC Wall)",
+                       "role":  "wall"
+                   },
+                   {
+                       "pattern":  "ANSI33",
+                       "angle":  0.0,
+                       "region":  "flat",
+                       "material":  "Stone Wall",
+                       "role":  "wall"
+                   }
+               ],
+    "walls":  [
+                  {
+                      "material":  "Brickwall",
+                      "thickness_mm":  228.6,
+                      "classification_source":  "legend",
+                      "run_count":  14,
+                      "gross_length_mm":  38736.2,
+                      "net_length_mm":  34427.9,
+                      "column_deduction_mm":  4308.3,
+                      "total_length_mm":  34427.9,
+                      "total_length_m":  34.428,
+                      "runs":  [
+                                   {
+                                       "run_id":  0,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  6666.3,
+                                       "inner_face_mm":  6666.3,
+                                       "centreline_mm":  6641.8,
+                                       "length_mm":  6666.3,
+                                       "gross_length_mm":  6666.3,
+                                       "net_length_mm":  6206.1,
+                                       "column_deduction_mm":  460.2,
+                                       "length_ft_in":  "21\u0027-10 7/16\"",
+                                       "total_length_mm":  6666.3,
+                                       "total_length_m":  6.666,
+                                       "segment_count":  1,
+                                       "angle_deg":  83.89,
+                                       "line_ids":  [
+                                                        26,
+                                                        128
+                                                    ],
+                                       "mid_x_mm":  695638.7,
+                                       "mid_y_mm":  -397068.1,
+                                       "x1_mm":  695282.5,
+                                       "y1_mm":  -400394.5,
+                                       "x2_mm":  695994.9,
+                                       "y2_mm":  -393741.7,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  1,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  6629.4,
+                                       "inner_face_mm":  6400.8,
+                                       "centreline_mm":  6400.8,
+                                       "length_mm":  6629.4,
+                                       "gross_length_mm":  6629.4,
+                                       "net_length_mm":  5715.0,
+                                       "column_deduction_mm":  914.4,
+                                       "length_ft_in":  "21\u0027-9\"",
+                                       "total_length_mm":  6629.4,
+                                       "total_length_m":  6.629,
+                                       "segment_count":  1,
+                                       "angle_deg":  90.0,
+                                       "line_ids":  [
+                                                        17,
+                                                        21
+                                                    ],
+                                       "mid_x_mm":  691020.9,
+                                       "mid_y_mm":  -397011.5,
+                                       "x1_mm":  691020.9,
+                                       "y1_mm":  -400383.3,
+                                       "x2_mm":  691020.9,
+                                       "y2_mm":  -393753.9,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  2,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  3886.2,
+                                       "inner_face_mm":  3657.6,
+                                       "centreline_mm":  3657.6,
+                                       "length_mm":  3886.2,
+                                       "gross_length_mm":  3886.2,
+                                       "net_length_mm":  3657.6,
+                                       "column_deduction_mm":  228.6,
+                                       "length_ft_in":  "12\u0027-9\"",
+                                       "total_length_mm":  3886.2,
+                                       "total_length_m":  3.886,
+                                       "segment_count":  1,
+                                       "angle_deg":  180.0,
+                                       "line_ids":  [
+                                                        1,
+                                                        34
+                                                    ],
+                                       "mid_x_mm":  687699.9,
+                                       "mid_y_mm":  -386629.2,
+                                       "x1_mm":  689585.8,
+                                       "y1_mm":  -386629.2,
+                                       "x2_mm":  685699.6,
+                                       "y2_mm":  -386629.2,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  3,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  3657.6,
+                                       "inner_face_mm":  3657.6,
+                                       "centreline_mm":  3657.6,
+                                       "length_mm":  3657.6,
+                                       "gross_length_mm":  3657.6,
+                                       "net_length_mm":  3543.3,
+                                       "column_deduction_mm":  114.3,
+                                       "length_ft_in":  "12\u0027-0\"",
+                                       "total_length_mm":  3657.6,
+                                       "total_length_m":  3.658,
+                                       "segment_count":  1,
+                                       "angle_deg":  0.0,
+                                       "line_ids":  [
+                                                        0,
+                                                        30
+                                                    ],
+                                       "mid_x_mm":  687757.0,
+                                       "mid_y_mm":  -393868.2,
+                                       "x1_mm":  685928.2,
+                                       "y1_mm":  -393868.2,
+                                       "x2_mm":  689585.8,
+                                       "y2_mm":  -393868.2,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  4,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "default",
+                                       "classification_source":  "profile",
+                                       "kind":  "single-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  3557.9,
+                                       "inner_face_mm":  3557.9,
+                                       "centreline_mm":  3557.9,
+                                       "length_mm":  3557.9,
+                                       "gross_length_mm":  3557.9,
+                                       "net_length_mm":  3557.9,
+                                       "column_deduction_mm":  0.0,
+                                       "length_ft_in":  "11\u0027-8 1/16\"",
+                                       "total_length_mm":  3557.9,
+                                       "total_length_m":  3.558,
+                                       "segment_count":  6,
+                                       "angle_deg":  137.29,
+                                       "line_ids":  [
+                                                        83,
+                                                        84,
+                                                        85,
+                                                        86,
+                                                        92,
+                                                        93
+                                                    ],
+                                       "mid_x_mm":  692792.6,
+                                       "mid_y_mm":  -403202.7,
+                                       "x1_mm":  692739.3,
+                                       "y1_mm":  -403757.3,
+                                       "x2_mm":  691283.5,
+                                       "y2_mm":  -402413.4,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  5,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  3505.2,
+                                       "inner_face_mm":  3505.2,
+                                       "centreline_mm":  3505.2,
+                                       "length_mm":  3505.2,
+                                       "gross_length_mm":  3505.2,
+                                       "net_length_mm":  3048.0,
+                                       "column_deduction_mm":  457.2,
+                                       "length_ft_in":  "11\u0027-6\"",
+                                       "total_length_mm":  3505.2,
+                                       "total_length_m":  3.505,
+                                       "segment_count":  1,
+                                       "angle_deg":  90.0,
+                                       "line_ids":  [
+                                                        18,
+                                                        23
+                                                    ],
+                                       "mid_x_mm":  691020.9,
+                                       "mid_y_mm":  -388267.5,
+                                       "x1_mm":  691020.9,
+                                       "y1_mm":  -390020.1,
+                                       "x2_mm":  691020.9,
+                                       "y2_mm":  -386514.9,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  6,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  2349.3,
+                                       "inner_face_mm":  2349.3,
+                                       "centreline_mm":  2349.3,
+                                       "length_mm":  2349.3,
+                                       "gross_length_mm":  2349.3,
+                                       "net_length_mm":  1968.3,
+                                       "column_deduction_mm":  381.0,
+                                       "length_ft_in":  "7\u0027-8 1/2\"",
+                                       "total_length_mm":  2349.3,
+                                       "total_length_m":  2.349,
+                                       "segment_count":  1,
+                                       "angle_deg":  0.0,
+                                       "line_ids":  [
+                                                        29,
+                                                        32
+                                                    ],
+                                       "mid_x_mm":  693376.7,
+                                       "mid_y_mm":  -393868.2,
+                                       "x1_mm":  692202.0,
+                                       "y1_mm":  -393868.2,
+                                       "x2_mm":  694551.3,
+                                       "y2_mm":  -393868.2,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  7,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  2057.4,
+                                       "inner_face_mm":  2057.4,
+                                       "centreline_mm":  2057.4,
+                                       "length_mm":  2057.4,
+                                       "gross_length_mm":  2057.4,
+                                       "net_length_mm":  1600.2,
+                                       "column_deduction_mm":  457.2,
+                                       "length_ft_in":  "6\u0027-9\"",
+                                       "total_length_mm":  2057.4,
+                                       "total_length_m":  2.057,
+                                       "segment_count":  1,
+                                       "angle_deg":  90.0,
+                                       "line_ids":  [
+                                                        10,
+                                                        66
+                                                    ],
+                                       "mid_x_mm":  685813.9,
+                                       "mid_y_mm":  -394173.0,
+                                       "x1_mm":  685813.9,
+                                       "y1_mm":  -395201.7,
+                                       "x2_mm":  685813.9,
+                                       "y2_mm":  -393144.3,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  8,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "default",
+                                       "classification_source":  "profile",
+                                       "kind":  "single-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  1943.6,
+                                       "inner_face_mm":  1943.6,
+                                       "centreline_mm":  1943.6,
+                                       "length_mm":  1943.6,
+                                       "gross_length_mm":  1943.6,
+                                       "net_length_mm":  1943.6,
+                                       "column_deduction_mm":  0.0,
+                                       "length_ft_in":  "6\u0027-4 1/2\"",
+                                       "total_length_mm":  1943.6,
+                                       "total_length_m":  1.944,
+                                       "segment_count":  1,
+                                       "angle_deg":  0.0,
+                                       "line_ids":  [
+                                                        171
+                                                    ],
+                                       "mid_x_mm":  677884.9,
+                                       "mid_y_mm":  -392884.2,
+                                       "x1_mm":  676913.1,
+                                       "y1_mm":  -392884.2,
+                                       "x2_mm":  678856.7,
+                                       "y2_mm":  -392884.2,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  9,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  1282.9,
+                                       "inner_face_mm":  1282.9,
+                                       "centreline_mm":  1282.9,
+                                       "length_mm":  1282.9,
+                                       "gross_length_mm":  1282.9,
+                                       "net_length_mm":  901.9,
+                                       "column_deduction_mm":  381.0,
+                                       "length_ft_in":  "4\u0027-2 1/2\"",
+                                       "total_length_mm":  1282.9,
+                                       "total_length_m":  1.283,
+                                       "segment_count":  1,
+                                       "angle_deg":  0.0,
+                                       "line_ids":  [
+                                                        5,
+                                                        7
+                                                    ],
+                                       "mid_x_mm":  693224.5,
+                                       "mid_y_mm":  -400269.0,
+                                       "x1_mm":  692583.0,
+                                       "y1_mm":  -400269.0,
+                                       "x2_mm":  693865.9,
+                                       "y2_mm":  -400269.0,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  10,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  1219.2,
+                                       "inner_face_mm":  1219.2,
+                                       "centreline_mm":  1219.2,
+                                       "length_mm":  1219.2,
+                                       "gross_length_mm":  1219.2,
+                                       "net_length_mm":  762.0,
+                                       "column_deduction_mm":  457.2,
+                                       "length_ft_in":  "4\u0027-0\"",
+                                       "total_length_mm":  1219.2,
+                                       "total_length_m":  1.219,
+                                       "segment_count":  1,
+                                       "angle_deg":  90.0,
+                                       "line_ids":  [
+                                                        9,
+                                                        14
+                                                    ],
+                                       "mid_x_mm":  685813.9,
+                                       "mid_y_mm":  -399773.7,
+                                       "x1_mm":  685813.9,
+                                       "y1_mm":  -400383.3,
+                                       "x2_mm":  685813.9,
+                                       "y2_mm":  -399164.1,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  11,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  914.4,
+                                       "inner_face_mm":  914.4,
+                                       "centreline_mm":  914.4,
+                                       "length_mm":  914.4,
+                                       "gross_length_mm":  914.4,
+                                       "net_length_mm":  914.4,
+                                       "column_deduction_mm":  0.0,
+                                       "length_ft_in":  "3\u0027-0\"",
+                                       "total_length_mm":  914.4,
+                                       "total_length_m":  0.914,
+                                       "segment_count":  1,
+                                       "angle_deg":  90.0,
+                                       "line_ids":  [
+                                                        11,
+                                                        15
+                                                    ],
+                                       "mid_x_mm":  685813.9,
+                                       "mid_y_mm":  -390248.7,
+                                       "x1_mm":  685813.9,
+                                       "y1_mm":  -390705.9,
+                                       "x2_mm":  685813.9,
+                                       "y2_mm":  -389791.5,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  12,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "double-line",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  838.2,
+                                       "inner_face_mm":  609.6,
+                                       "centreline_mm":  609.6,
+                                       "length_mm":  838.2,
+                                       "gross_length_mm":  838.2,
+                                       "net_length_mm":  381.0,
+                                       "column_deduction_mm":  457.2,
+                                       "length_ft_in":  "2\u0027-9\"",
+                                       "total_length_mm":  838.2,
+                                       "total_length_m":  0.838,
+                                       "segment_count":  1,
+                                       "angle_deg":  90.0,
+                                       "line_ids":  [
+                                                        12,
+                                                        132
+                                                    ],
+                                       "mid_x_mm":  685813.9,
+                                       "mid_y_mm":  -386991.2,
+                                       "x1_mm":  685813.9,
+                                       "y1_mm":  -387353.1,
+                                       "x2_mm":  685813.9,
+                                       "y2_mm":  -386514.9,
+                                       "segments":  [
+
+                                                    ]
+                                   },
+                                   {
+                                       "run_id":  13,
+                                       "material":  "Brickwall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "profile",
+                                       "kind":  "short-pier",
+                                       "length_definition":  "outer-face",
+                                       "outer_face_mm":  457.2,
+                                       "inner_face_mm":  228.6,
+                                       "centreline_mm":  228.6,
+                                       "length_mm":  228.6,
+                                       "gross_length_mm":  228.6,
+                                       "net_length_mm":  228.6,
+                                       "column_deduction_mm":  0.0,
+                                       "length_ft_in":  "0\u0027-9\"",
+                                       "total_length_mm":  228.6,
+                                       "total_length_m":  0.229,
+                                       "segment_count":  1,
+                                       "angle_deg":  0.0,
+                                       "line_ids":  [
+                                                        74,
+                                                        75
+                                                    ],
+                                       "mid_x_mm":  691192.4,
+                                       "mid_y_mm":  -400269.0,
+                                       "x1_mm":  690906.6,
+                                       "y1_mm":  -400269.0,
+                                       "x2_mm":  691363.8,
+                                       "y2_mm":  -400269.0,
+                                       "segments":  [
+
+                                                    ]
+                                   }
+                               ],
+                      "gross_length_ft_in":  "127\u0027-1 1/16\"",
+                      "net_length_ft_in":  "112\u0027-11 7/16\"",
+                      "column_deduction_ft_in":  "14\u0027-1 5/8\"",
+                      "segment_count":  14
+                  },
+                  {
+                      "material":  "Compound Wall",
+                      "thickness_mm":  228.6,
+                      "classification_source":  "legend",
+                      "run_count":  1,
+                      "gross_length_mm":  18487.1,
+                      "net_length_mm":  18487.1,
+                      "column_deduction_mm":  0.0,
+                      "total_length_mm":  18487.1,
+                      "total_length_m":  18.487,
+                      "runs":  [
+                                   {
+                                       "run_id":  "hatch_0",
+                                       "material":  "Compound Wall",
+                                       "thickness_mm":  228.6,
+                                       "thickness_source":  "geometry",
+                                       "classification_source":  "legend",
+                                       "kind":  "hatch",
+                                       "length_definition":  "perimeter-trace",
+                                       "length_mm":  18487.1,
+                                       "gross_length_mm":  18487.1,
+                                       "net_length_mm":  18487.1,
+                                       "column_deduction_mm":  0.0,
+                                       "length_ft_in":  "60\u0027-7 13/16\"",
+                                       "longest_face_mm":  18288.0,
+                                       "longest_face_ft_in":  "60\u0027-0\"",
+                                       "total_length_mm":  18487.1,
+                                       "total_length_m":  18.487,
+                                       "segment_count":  1,
+                                       "line_ids":  [
+
+                                                    ],
+                                       "mid_x_mm":  689343.5,
+                                       "mid_y_mm":  -397948.9,
+                                       "segments":  [
+
+                                                    ]
+                                   }
+                               ],
+                      "gross_length_ft_in":  "60\u0027-7 13/16\"",
+                      "net_length_ft_in":  "60\u0027-7 13/16\"",
+                      "column_deduction_ft_in":  "0\u0027-0\"",
+                      "segment_count":  1
+                  }
+              ],
+    "columns":  [
+                    {
+                        "type":  "RC Column",
+                        "block_name":  "fdg3151fd6g",
+                        "pattern":  "ANSI31",
+                        "angle_deg":  90.0,
+                        "width_mm":  228.6,
+                        "height_mm":  457.2,
+                        "count":  6,
+                        "instances":  [
+                                          {
+                                              "x_mm":  685813.9,
+                                              "y_mm":  -386743.5,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       2,
+                                                                       12
+                                                                   ]
+                                          },
+                                          {
+                                              "x_mm":  691020.9,
+                                              "y_mm":  -386743.5,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       5
+                                                                   ]
+                                          },
+                                          {
+                                              "x_mm":  685813.9,
+                                              "y_mm":  -393982.5,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       3,
+                                                                       7
+                                                                   ]
+                                          },
+                                          {
+                                              "x_mm":  691020.9,
+                                              "y_mm":  -393982.5,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       1
+                                                                   ]
+                                          },
+                                          {
+                                              "x_mm":  685813.9,
+                                              "y_mm":  -400154.7,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       10
+                                                                   ]
+                                          },
+                                          {
+                                              "x_mm":  691020.9,
+                                              "y_mm":  -400154.7,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       1
+                                                                   ]
+                                          }
+                                      ],
+                        "embedded":  true
+                    },
+                    {
+                        "type":  "RC Column",
+                        "block_name":  "fdgfdg5165fd",
+                        "pattern":  "ANSI31",
+                        "angle_deg":  90.0,
+                        "width_mm":  228.6,
+                        "height_mm":  228.6,
+                        "count":  2,
+                        "instances":  [
+                                          {
+                                              "x_mm":  695980.6,
+                                              "y_mm":  -393880.6,
+                                              "rot_deg":  -6.5,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       0
+                                                                   ]
+                                          },
+                                          {
+                                              "x_mm":  695298.1,
+                                              "y_mm":  -400255.8,
+                                              "rot_deg":  -6.5,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       0
+                                                                   ]
+                                          }
+                                      ],
+                        "embedded":  true
+                    },
+                    {
+                        "type":  "MS Column",
+                        "block_name":  "dfgfdgfdg",
+                        "pattern":  "ANSI37",
+                        "angle_deg":  0.0,
+                        "width_mm":  304.8,
+                        "height_mm":  304.8,
+                        "count":  1,
+                        "instances":  [
+                                          {
+                                              "x_mm":  694398.9,
+                                              "y_mm":  -386667.3,
+                                              "rot_deg":  0.0,
+                                              "embedded":  false
+                                          }
+                                      ],
+                        "embedded":  false
+                    },
+                    {
+                        "type":  "MS Column",
+                        "block_name":  "fgdfg516",
+                        "pattern":  "ANSI37",
+                        "angle_deg":  0.0,
+                        "width_mm":  203.2,
+                        "height_mm":  203.2,
+                        "count":  1,
+                        "instances":  [
+                                          {
+                                              "x_mm":  694437.0,
+                                              "y_mm":  -389905.8,
+                                              "rot_deg":  0.0,
+                                              "embedded":  false
+                                          }
+                                      ],
+                        "embedded":  false
+                    },
+                    {
+                        "type":  "RC Column",
+                        "block_name":  "dfg626fdg",
+                        "pattern":  "ANSI31",
+                        "angle_deg":  90.0,
+                        "width_mm":  381.0,
+                        "height_mm":  228.6,
+                        "count":  1,
+                        "instances":  [
+                                          {
+                                              "x_mm":  694360.8,
+                                              "y_mm":  -393868.2,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       6
+                                                                   ]
+                                          }
+                                      ],
+                        "embedded":  true
+                    },
+                    {
+                        "type":  "RC Column",
+                        "block_name":  "dfg226fgdfg",
+                        "pattern":  "ANSI31",
+                        "angle_deg":  90.0,
+                        "width_mm":  381.0,
+                        "height_mm":  228.6,
+                        "count":  1,
+                        "instances":  [
+                                          {
+                                              "x_mm":  693675.4,
+                                              "y_mm":  -400269.0,
+                                              "rot_deg":  0.0,
+                                              "embedded":  true,
+                                              "embedded_in_runs":  [
+                                                                       9
+                                                                   ]
+                                          }
+                                      ],
+                        "embedded":  true
+                    }
+                ],
+    "openings":  [
+                     {
+                         "type":  "window",
+                         "name":  "W3",
+                         "description":  "UPVC Window",
+                         "measured_width_mm":  2438.4,
+                         "nominal_width_mm":  2438.4,
+                         "width_mm":  2438.4,
+                         "height_mm":  1219.2,
+                         "assumed_height_mm":  1219.2,
+                         "height_source":  "schedule",
+                         "sill_level_mm":  1219.2,
+                         "lintel_level_mm":  2438.4,
+                         "n_lines":  4,
+                         "confidence":  "medium",
+                         "gap_id":  null,
+                         "source":  "geometry+schedule",
+                         "x_mm":  685813.9,
+                         "y_mm":  -391925.1
+                     },
+                     {
+                         "type":  "window",
+                         "name":  "W3",
+                         "description":  "UPVC Window",
+                         "measured_width_mm":  2438.4,
+                         "nominal_width_mm":  2438.4,
+                         "width_mm":  2438.4,
+                         "height_mm":  1219.2,
+                         "assumed_height_mm":  1219.2,
+                         "height_source":  "schedule",
+                         "sill_level_mm":  1219.2,
+                         "lintel_level_mm":  2438.4,
+                         "n_lines":  4,
+                         "confidence":  "medium",
+                         "gap_id":  null,
+                         "source":  "geometry+schedule",
+                         "x_mm":  685813.9,
+                         "y_mm":  -388572.3
+                     },
+                     {
+                         "type":  "window",
+                         "name":  "W1",
+                         "description":  "UPVC Window",
+                         "measured_width_mm":  1320.8,
+                         "nominal_width_mm":  1320.8,
+                         "width_mm":  1320.8,
+                         "height_mm":  2286.0,
+                         "assumed_height_mm":  2286.0,
+                         "height_source":  "schedule",
+                         "sill_level_mm":  152.4,
+                         "lintel_level_mm":  2438.4,
+                         "n_lines":  4,
+                         "confidence":  "high",
+                         "gap_id":  "G8",
+                         "source":  "geometry+schedule",
+                         "x_mm":  690246.2,
+                         "y_mm":  -386629.2
+                     },
+                     {
+                         "type":  "window",
+                         "name":  "W1",
+                         "description":  "UPVC Window",
+                         "measured_width_mm":  1320.8,
+                         "nominal_width_mm":  1320.8,
+                         "width_mm":  1320.8,
+                         "height_mm":  2286.0,
+                         "assumed_height_mm":  2286.0,
+                         "height_source":  "schedule",
+                         "sill_level_mm":  152.4,
+                         "lintel_level_mm":  2438.4,
+                         "n_lines":  4,
+                         "confidence":  "high",
+                         "gap_id":  "G1",
+                         "source":  "geometry+schedule",
+                         "x_mm":  690246.2,
+                         "y_mm":  -393868.2
+                     },
+                     {
+                         "type":  "window",
+                         "name":  "W2",
+                         "description":  "UPVC Window",
+                         "measured_width_mm":  1302.9,
+                         "nominal_width_mm":  1320.8,
+                         "width_mm":  1302.9,
+                         "height_mm":  1219.2,
+                         "assumed_height_mm":  1219.2,
+                         "height_source":  "schedule",
+                         "sill_level_mm":  1219.2,
+                         "lintel_level_mm":  2438.4,
+                         "n_lines":  4,
+                         "confidence":  "high",
+                         "gap_id":  "G5",
+                         "source":  "geometry+schedule",
+                         "x_mm":  694536.7,
+                         "y_mm":  -400269.0
+                     },
+                     {
+                         "type":  "opening",
+                         "measured_width_mm":  1068.0,
+                         "leaf_count":  1,
+                         "leaf_widths_mm":  [
+                                                1068.0
+                                            ],
+                         "block":  "Door 4\u0027",
+                         "mirrored":  true,
+                         "n_lines":  0,
+                         "x_mm":  691363.8,
+                         "y_mm":  -400319.8,
+                         "name":  "01",
+                         "description":  "Opening",
+                         "nominal_width_mm":  1066.8,
+                         "width_mm":  1066.8,
+                         "height_mm":  2438.4,
+                         "assumed_height_mm":  2438.4,
+                         "height_source":  "schedule",
+                         "sill_level_mm":  0.0,
+                         "lintel_level_mm":  2438.4,
+                         "source":  "geometry+schedule"
+                     },
+                     {
+                         "type":  "door",
+                         "measured_width_mm":  1001.2,
+                         "leaf_count":  1,
+                         "leaf_widths_mm":  [
+                                                1001.2
+                                            ],
+                         "block":  "Door 4\u0027",
+                         "mirrored":  true,
+                         "n_lines":  0,
+                         "x_mm":  691401.9,
+                         "y_mm":  -402945.5,
+                         "nominal_width_mm":  null,
+                         "width_mm":  1001.2,
+                         "height_mm":  2100.0,
+                         "assumed_height_mm":  2100.0,
+                         "height_source":  "assumed_standard",
+                         "source":  "geometry"
+                     }
+                 ],
+    "opening_filter_debug":  {
+                                 "window_candidates":  [
+                                                           {
+                                                               "n_lines":  4,
+                                                               "width_mm":  2438.4,
+                                                               "x_mm":  685813.9,
+                                                               "y_mm":  -391925.1,
+                                                               "status":  "accepted",
+                                                               "reason":  "shape_only",
+                                                               "confidence":  "medium",
+                                                               "gap_id":  null
+                                                           },
+                                                           {
+                                                               "n_lines":  8,
+                                                               "width_mm":  0.0,
+                                                               "x_mm":  694812.1,
+                                                               "y_mm":  -392861.7,
+                                                               "status":  "rejected",
+                                                               "reason":  "line_exceeds_max_window_width",
+                                                               "confidence":  null,
+                                                               "gap_id":  null
+                                                           },
+                                                           {
+                                                               "n_lines":  4,
+                                                               "width_mm":  1302.9,
+                                                               "x_mm":  694536.7,
+                                                               "y_mm":  -400269.0,
+                                                               "status":  "accepted",
+                                                               "reason":  "gap_matched",
+                                                               "confidence":  "high",
+                                                               "gap_id":  "G5"
+                                                           },
+                                                           {
+                                                               "n_lines":  4,
+                                                               "width_mm":  2438.4,
+                                                               "x_mm":  685813.9,
+                                                               "y_mm":  -388572.3,
+                                                               "status":  "accepted",
+                                                               "reason":  "shape_only",
+                                                               "confidence":  "medium",
+                                                               "gap_id":  null
+                                                           },
+                                                           {
+                                                               "n_lines":  4,
+                                                               "width_mm":  1320.8,
+                                                               "x_mm":  690246.2,
+                                                               "y_mm":  -386629.2,
+                                                               "status":  "accepted",
+                                                               "reason":  "gap_matched",
+                                                               "confidence":  "high",
+                                                               "gap_id":  "G8"
+                                                           },
+                                                           {
+                                                               "n_lines":  4,
+                                                               "width_mm":  1320.8,
+                                                               "x_mm":  690246.2,
+                                                               "y_mm":  -393868.2,
+                                                               "status":  "accepted",
+                                                               "reason":  "gap_matched",
+                                                               "confidence":  "high",
+                                                               "gap_id":  "G1"
+                                                           },
+                                                           {
+                                                               "n_lines":  1,
+                                                               "width_mm":  1943.6,
+                                                               "x_mm":  677884.9,
+                                                               "y_mm":  -390196.2,
+                                                               "status":  "rejected",
+                                                               "reason":  "single_line_no_gap_match",
+                                                               "confidence":  null,
+                                                               "gap_id":  null
+                                                           }
+                                                       ],
+                                 "accepted_count":  5,
+                                 "rejected_count":  2
+                             },
+    "wall_gaps":  [
+                      {
+                          "id":  "G1",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -393753.9,
+                          "x1_mm":  689585.8,
+                          "y1_mm":  -393753.9,
+                          "x2_mm":  690906.6,
+                          "y2_mm":  -393753.9,
+                          "cx_mm":  690246.2,
+                          "cy_mm":  -393753.9,
+                          "width_mm":  1320.8
+                      },
+                      {
+                          "id":  "G2",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -393753.9,
+                          "x1_mm":  691135.2,
+                          "y1_mm":  -393753.9,
+                          "x2_mm":  692202.0,
+                          "y2_mm":  -393753.9,
+                          "cx_mm":  691668.6,
+                          "cy_mm":  -393753.9,
+                          "width_mm":  1066.8
+                      },
+                      {
+                          "id":  "G3",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -393753.9,
+                          "x1_mm":  694551.3,
+                          "y1_mm":  -393753.9,
+                          "x2_mm":  695878.6,
+                          "y2_mm":  -393753.9,
+                          "cx_mm":  695215.0,
+                          "cy_mm":  -393753.9,
+                          "width_mm":  1327.3
+                      },
+                      {
+                          "id":  "G4",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -400383.3,
+                          "x1_mm":  691363.8,
+                          "y1_mm":  -400383.3,
+                          "x2_mm":  692583.0,
+                          "y2_mm":  -400383.3,
+                          "cx_mm":  691973.4,
+                          "cy_mm":  -400383.3,
+                          "width_mm":  1219.2
+                      },
+                      {
+                          "id":  "G5",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -400382.8,
+                          "x1_mm":  693865.9,
+                          "y1_mm":  -400382.8,
+                          "x2_mm":  695168.8,
+                          "y2_mm":  -400382.8,
+                          "cx_mm":  694517.4,
+                          "cy_mm":  -400382.8,
+                          "width_mm":  1302.9
+                      },
+                      {
+                          "id":  "G6",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -400154.7,
+                          "x1_mm":  691363.8,
+                          "y1_mm":  -400154.7,
+                          "x2_mm":  692583.0,
+                          "y2_mm":  -400154.7,
+                          "cx_mm":  691973.4,
+                          "cy_mm":  -400154.7,
+                          "width_mm":  1219.2
+                      },
+                      {
+                          "id":  "G7",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -393982.5,
+                          "x1_mm":  689585.8,
+                          "y1_mm":  -393982.5,
+                          "x2_mm":  692202.0,
+                          "y2_mm":  -393982.5,
+                          "cx_mm":  690893.9,
+                          "cy_mm":  -393982.5,
+                          "width_mm":  2616.2
+                      },
+                      {
+                          "id":  "G8",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -386514.9,
+                          "x1_mm":  689585.8,
+                          "y1_mm":  -386514.9,
+                          "x2_mm":  690906.6,
+                          "y2_mm":  -386514.9,
+                          "cx_mm":  690246.2,
+                          "cy_mm":  -386514.9,
+                          "width_mm":  1320.8
+                      },
+                      {
+                          "id":  "G9",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -402821.7,
+                          "x1_mm":  691401.9,
+                          "y1_mm":  -402821.7,
+                          "x2_mm":  692544.9,
+                          "y2_mm":  -402821.7,
+                          "cx_mm":  691973.4,
+                          "cy_mm":  -402821.7,
+                          "width_mm":  1143.0
+                      },
+                      {
+                          "id":  "G10",
+                          "orientation":  "horizontal",
+                          "axis_angle_deg":  0.0,
+                          "offset_mm":  -403202.7,
+                          "x1_mm":  691401.9,
+                          "y1_mm":  -403202.7,
+                          "x2_mm":  692544.9,
+                          "y2_mm":  -403202.7,
+                          "cx_mm":  691973.4,
+                          "cy_mm":  -403202.7,
+                          "width_mm":  1143.0
+                      },
+                      {
+                          "id":  "G11",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  685699.6,
+                          "x1_mm":  685699.6,
+                          "y1_mm":  -399164.1,
+                          "x2_mm":  685699.6,
+                          "y2_mm":  -395201.7,
+                          "cx_mm":  685699.6,
+                          "cy_mm":  -397182.9,
+                          "width_mm":  3962.4
+                      },
+                      {
+                          "id":  "G12",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  685699.6,
+                          "x1_mm":  685699.6,
+                          "y1_mm":  -393144.3,
+                          "x2_mm":  685699.6,
+                          "y2_mm":  -390705.9,
+                          "cx_mm":  685699.6,
+                          "cy_mm":  -391925.1,
+                          "width_mm":  2438.4
+                      },
+                      {
+                          "id":  "G13",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  685699.6,
+                          "x1_mm":  685699.6,
+                          "y1_mm":  -389791.5,
+                          "x2_mm":  685699.6,
+                          "y2_mm":  -387353.1,
+                          "cx_mm":  685699.6,
+                          "cy_mm":  -388572.3,
+                          "width_mm":  2438.4
+                      },
+                      {
+                          "id":  "G14",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  685928.2,
+                          "x1_mm":  685928.2,
+                          "y1_mm":  -399164.1,
+                          "x2_mm":  685928.2,
+                          "y2_mm":  -395201.7,
+                          "cx_mm":  685928.2,
+                          "cy_mm":  -397182.9,
+                          "width_mm":  3962.4
+                      },
+                      {
+                          "id":  "G15",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  685928.2,
+                          "x1_mm":  685928.2,
+                          "y1_mm":  -393144.3,
+                          "x2_mm":  685928.2,
+                          "y2_mm":  -390705.9,
+                          "cx_mm":  685928.2,
+                          "cy_mm":  -391925.1,
+                          "width_mm":  2438.4
+                      },
+                      {
+                          "id":  "G16",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  685928.2,
+                          "x1_mm":  685928.2,
+                          "y1_mm":  -389791.5,
+                          "x2_mm":  685928.2,
+                          "y2_mm":  -387353.1,
+                          "cx_mm":  685928.2,
+                          "cy_mm":  -388572.3,
+                          "width_mm":  2438.4
+                      },
+                      {
+                          "id":  "G17",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  690906.6,
+                          "x1_mm":  690906.6,
+                          "y1_mm":  -402821.7,
+                          "x2_mm":  690906.6,
+                          "y2_mm":  -400383.3,
+                          "cx_mm":  690906.6,
+                          "cy_mm":  -401602.5,
+                          "width_mm":  2438.4
+                      },
+                      {
+                          "id":  "G18",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  690906.6,
+                          "x1_mm":  690906.6,
+                          "y1_mm":  -393753.9,
+                          "x2_mm":  690906.6,
+                          "y2_mm":  -390020.1,
+                          "cx_mm":  690906.6,
+                          "cy_mm":  -391887.0,
+                          "width_mm":  3733.8
+                      },
+                      {
+                          "id":  "G19",
+                          "orientation":  "vertical",
+                          "axis_angle_deg":  90.0,
+                          "offset_mm":  691135.2,
+                          "x1_mm":  691135.2,
+                          "y1_mm":  -393753.9,
+                          "x2_mm":  691135.2,
+                          "y2_mm":  -390020.1,
+                          "cx_mm":  691135.2,
+                          "cy_mm":  -391887.0,
+                          "width_mm":  3733.8
+                      }
+                  ],
+    "schedule":  {
+                     "rows":  [
+                                  {
+                                      "name":  "W1",
+                                      "description":  "UPVC Window",
+                                      "sill_mm":  152.4,
+                                      "lintel_mm":  2438.4,
+                                      "width_mm":  1320.8,
+                                      "height_mm":  2286.0,
+                                      "nos":  2
+                                  },
+                                  {
+                                      "name":  "W2",
+                                      "description":  "UPVC Window",
+                                      "sill_mm":  1219.2,
+                                      "lintel_mm":  2438.4,
+                                      "width_mm":  1320.8,
+                                      "height_mm":  1219.2,
+                                      "nos":  2
+                                  },
+                                  {
+                                      "name":  "W3",
+                                      "description":  "UPVC Window",
+                                      "sill_mm":  1219.2,
+                                      "lintel_mm":  2438.4,
+                                      "width_mm":  2438.4,
+                                      "height_mm":  1219.2,
+                                      "nos":  2
+                                  },
+                                  {
+                                      "name":  "FG1",
+                                      "description":  "Fixed Gladd",
+                                      "sill_mm":  152.4,
+                                      "lintel_mm":  2438.4,
+                                      "width_mm":  3733.8,
+                                      "height_mm":  2286.0,
+                                      "nos":  1
+                                  },
+                                  {
+                                      "name":  "SD1",
+                                      "description":  "Sliding Door",
+                                      "sill_mm":  0.0,
+                                      "lintel_mm":  2438.4,
+                                      "width_mm":  3200.4,
+                                      "height_mm":  2438.4,
+                                      "nos":  1
+                                  },
+                                  {
+                                      "name":  "D1",
+                                      "description":  "Flush Door",
+                                      "sill_mm":  0.0,
+                                      "lintel_mm":  2438.4,
+                                      "width_mm":  1219.2,
+                                      "height_mm":  2438.4,
+                                      "nos":  1
+                                  },
+                                  {
+                                      "name":  "01",
+                                      "description":  "Opening",
+                                      "sill_mm":  0.0,
+                                      "lintel_mm":  2438.4,
+                                      "width_mm":  1066.8,
+                                      "height_mm":  2438.4,
+                                      "nos":  1
+                                  }
+                              ],
+                     "count":  7,
+                     "opening_total_nos":  10,
+                     "source":  "deterministic"
+                 },
+    "schedule_reconciliation":  {
+                                    "matched":  [
+                                                    {
+                                                        "name":  "W1",
+                                                        "description":  "UPVC Window",
+                                                        "width_mm":  1320.8,
+                                                        "nos":  2,
+                                                        "drawn":  2
+                                                    },
+                                                    {
+                                                        "name":  "W2",
+                                                        "description":  "UPVC Window",
+                                                        "width_mm":  1320.8,
+                                                        "nos":  2,
+                                                        "drawn":  1
+                                                    },
+                                                    {
+                                                        "name":  "W3",
+                                                        "description":  "UPVC Window",
+                                                        "width_mm":  2438.4,
+                                                        "nos":  2,
+                                                        "drawn":  2
+                                                    },
+                                                    {
+                                                        "name":  "FG1",
+                                                        "description":  "Fixed Gladd",
+                                                        "width_mm":  3733.8,
+                                                        "nos":  1,
+                                                        "drawn":  0
+                                                    },
+                                                    {
+                                                        "name":  "SD1",
+                                                        "description":  "Sliding Door",
+                                                        "width_mm":  3200.4,
+                                                        "nos":  1,
+                                                        "drawn":  0
+                                                    },
+                                                    {
+                                                        "name":  "D1",
+                                                        "description":  "Flush Door",
+                                                        "width_mm":  1219.2,
+                                                        "nos":  1,
+                                                        "drawn":  0
+                                                    },
+                                                    {
+                                                        "name":  "01",
+                                                        "description":  "Opening",
+                                                        "width_mm":  1066.8,
+                                                        "nos":  1,
+                                                        "drawn":  1
+                                                    }
+                                                ],
+                                    "scheduled_not_drawn":  [
+                                                                {
+                                                                    "name":  "W2",
+                                                                    "description":  "UPVC Window",
+                                                                    "width_mm":  1320.8,
+                                                                    "nos":  2,
+                                                                    "drawn":  1
+                                                                },
+                                                                {
+                                                                    "name":  "FG1",
+                                                                    "description":  "Fixed Gladd",
+                                                                    "width_mm":  3733.8,
+                                                                    "nos":  1,
+                                                                    "drawn":  0
+                                                                },
+                                                                {
+                                                                    "name":  "SD1",
+                                                                    "description":  "Sliding Door",
+                                                                    "width_mm":  3200.4,
+                                                                    "nos":  1,
+                                                                    "drawn":  0
+                                                                },
+                                                                {
+                                                                    "name":  "D1",
+                                                                    "description":  "Flush Door",
+                                                                    "width_mm":  1219.2,
+                                                                    "nos":  1,
+                                                                    "drawn":  0
+                                                                }
+                                                            ],
+                                    "drawn_not_scheduled":  [
+                                                                {
+                                                                    "type":  "door",
+                                                                    "measured_width_mm":  1001.2,
+                                                                    "block":  "Door 4\u0027"
+                                                                }
+                                                            ],
+                                    "schedule_nos_total":  10,
+                                    "drawn_total":  7,
+                                    "totals_equal_sets_differ":  false,
+                                    "clean":  false
+                                },
+    "plan":  {
+                 "units":  "mm",
+                 "bounds":  {
+                                "minx":  669103.7,
+                                "miny":  -403431.3,
+                                "maxx":  697051.9,
+                                "maxy":  -384944.2
+                            },
+                 "segments":  [
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -393753.9,
+                                      "x2":  685928.2,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -386743.5,
+                                      "x2":  685928.2,
+                                      "y2":  -386743.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  684175.6,
+                                      "y1":  -403431.3,
+                                      "x2":  685928.2,
+                                      "y2":  -403431.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -400383.3,
+                                      "x2":  685928.2,
+                                      "y2":  -400383.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -399164.1,
+                                      "x2":  685928.2,
+                                      "y2":  -399164.1,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  692583.0,
+                                      "y1":  -400383.3,
+                                      "x2":  693865.9,
+                                      "y2":  -400383.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  695168.8,
+                                      "y1":  -400382.3,
+                                      "x2":  695398.7,
+                                      "y2":  -400382.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  692583.0,
+                                      "y1":  -400154.7,
+                                      "x2":  693865.9,
+                                      "y2":  -400154.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  684175.6,
+                                      "y1":  -403431.3,
+                                      "x2":  684175.6,
+                                      "y2":  -385143.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -400383.3,
+                                      "x2":  685699.6,
+                                      "y2":  -399164.1,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -395201.7,
+                                      "x2":  685699.6,
+                                      "y2":  -393144.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -390705.9,
+                                      "x2":  685699.6,
+                                      "y2":  -389791.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -387353.1,
+                                      "x2":  685699.6,
+                                      "y2":  -386514.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685788.5,
+                                      "y1":  -393144.3,
+                                      "x2":  685788.5,
+                                      "y2":  -390705.9,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -400383.3,
+                                      "x2":  685928.2,
+                                      "y2":  -399164.1,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -390705.9,
+                                      "x2":  685928.2,
+                                      "y2":  -389791.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685839.3,
+                                      "y1":  -393144.3,
+                                      "x2":  685839.3,
+                                      "y2":  -390705.9,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -400383.3,
+                                      "x2":  690906.6,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -390020.1,
+                                      "x2":  690906.6,
+                                      "y2":  -386514.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -393982.5,
+                                      "x2":  689585.8,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -386743.5,
+                                      "x2":  689585.8,
+                                      "y2":  -386514.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691135.2,
+                                      "y1":  -400154.7,
+                                      "x2":  691135.2,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  692583.0,
+                                      "y1":  -400383.3,
+                                      "x2":  692583.0,
+                                      "y2":  -400154.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691135.2,
+                                      "y1":  -390020.1,
+                                      "x2":  691135.2,
+                                      "y2":  -386514.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  692125.8,
+                                      "y1":  -389931.2,
+                                      "x2":  692125.8,
+                                      "y2":  -389880.4,
+                                      "layer":  "Door"
+                                  },
+                                  {
+                                      "x1":  684175.6,
+                                      "y1":  -385143.3,
+                                      "x2":  697051.9,
+                                      "y2":  -384944.2,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  695878.6,
+                                      "y1":  -393753.9,
+                                      "x2":  695168.8,
+                                      "y2":  -400382.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  695854.1,
+                                      "y1":  -393982.5,
+                                      "x2":  694452.0,
+                                      "y2":  -393982.5,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  695863.7,
+                                      "y1":  -393893.6,
+                                      "x2":  694551.3,
+                                      "y2":  -393893.6,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  694551.3,
+                                      "y1":  -393982.5,
+                                      "x2":  692202.0,
+                                      "y2":  -393982.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -393982.5,
+                                      "x2":  685928.2,
+                                      "y2":  -393982.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  696108.5,
+                                      "y1":  -393753.9,
+                                      "x2":  695878.6,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  694551.3,
+                                      "y1":  -393753.9,
+                                      "x2":  692202.0,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691135.2,
+                                      "y1":  -390020.1,
+                                      "x2":  690906.6,
+                                      "y2":  -390020.1,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -386514.9,
+                                      "x2":  685699.6,
+                                      "y2":  -386514.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691135.2,
+                                      "y1":  -386514.9,
+                                      "x2":  690906.6,
+                                      "y2":  -386514.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -399164.1,
+                                      "x2":  685699.6,
+                                      "y2":  -395201.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  695878.6,
+                                      "y1":  -393753.9,
+                                      "x2":  694476.5,
+                                      "y2":  -393753.9,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  695869.1,
+                                      "y1":  -393842.8,
+                                      "x2":  694551.3,
+                                      "y2":  -393842.8,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  693841.4,
+                                      "y1":  -400383.3,
+                                      "x2":  695299.3,
+                                      "y2":  -400383.3,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  693865.9,
+                                      "y1":  -400294.4,
+                                      "x2":  695178.2,
+                                      "y2":  -400294.4,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  693865.9,
+                                      "y1":  -400154.7,
+                                      "x2":  695193.2,
+                                      "y2":  -400154.7,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  693865.9,
+                                      "y1":  -400243.6,
+                                      "x2":  695183.7,
+                                      "y2":  -400243.6,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  691135.2,
+                                      "y1":  -390020.1,
+                                      "x2":  694322.7,
+                                      "y2":  -390020.1,
+                                      "layer":  "Door"
+                                  },
+                                  {
+                                      "x1":  692125.8,
+                                      "y1":  -389931.2,
+                                      "x2":  694335.4,
+                                      "y2":  -389931.2,
+                                      "layer":  "Door"
+                                  },
+                                  {
+                                      "x1":  694551.3,
+                                      "y1":  -389791.5,
+                                      "x2":  691135.2,
+                                      "y2":  -389791.5,
+                                      "layer":  "Door"
+                                  },
+                                  {
+                                      "x1":  694335.4,
+                                      "y1":  -389880.4,
+                                      "x2":  692125.8,
+                                      "y2":  -389880.4,
+                                      "layer":  "Door"
+                                  },
+                                  {
+                                      "x1":  694551.3,
+                                      "y1":  -393753.9,
+                                      "x2":  694551.3,
+                                      "y2":  -389791.5,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  694322.7,
+                                      "y1":  -393753.9,
+                                      "x2":  694322.7,
+                                      "y2":  -390020.1,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -390705.9,
+                                      "x2":  685928.2,
+                                      "y2":  -393144.3,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -393753.9,
+                                      "x2":  685699.6,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  694411.6,
+                                      "y1":  -393753.9,
+                                      "x2":  694411.6,
+                                      "y2":  -390007.4,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -390705.9,
+                                      "x2":  685699.6,
+                                      "y2":  -390705.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -389791.5,
+                                      "x2":  685699.6,
+                                      "y2":  -389791.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -390705.9,
+                                      "x2":  685699.6,
+                                      "y2":  -393144.3,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -387353.1,
+                                      "x2":  685699.6,
+                                      "y2":  -389791.5,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -387353.1,
+                                      "x2":  685699.6,
+                                      "y2":  -387353.1,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685788.5,
+                                      "y1":  -389791.5,
+                                      "x2":  685788.5,
+                                      "y2":  -387353.1,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685839.3,
+                                      "y1":  -389791.5,
+                                      "x2":  685839.3,
+                                      "y2":  -387353.1,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -387353.1,
+                                      "x2":  685928.2,
+                                      "y2":  -389791.5,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  694462.4,
+                                      "y1":  -393753.9,
+                                      "x2":  694462.4,
+                                      "y2":  -390007.4,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -386603.8,
+                                      "x2":  690906.6,
+                                      "y2":  -386603.8,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -386654.6,
+                                      "x2":  690906.6,
+                                      "y2":  -386654.6,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -386743.5,
+                                      "x2":  689585.8,
+                                      "y2":  -386743.5,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -386514.9,
+                                      "x2":  689585.8,
+                                      "y2":  -386514.9,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -395201.7,
+                                      "x2":  685928.2,
+                                      "y2":  -395201.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -393144.3,
+                                      "x2":  685928.2,
+                                      "y2":  -395201.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -403202.7,
+                                      "x2":  684404.2,
+                                      "y2":  -403202.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  684175.6,
+                                      "y1":  -403431.3,
+                                      "x2":  684175.6,
+                                      "y2":  -385143.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  684404.2,
+                                      "y1":  -403202.7,
+                                      "x2":  684404.2,
+                                      "y2":  -385368.4,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  684175.6,
+                                      "y1":  -385143.3,
+                                      "x2":  697051.9,
+                                      "y2":  -384944.2,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  684404.2,
+                                      "y1":  -385368.4,
+                                      "x2":  697027.4,
+                                      "y2":  -385173.2,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -400383.3,
+                                      "x2":  685699.6,
+                                      "y2":  -400383.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  691363.8,
+                                      "y1":  -400383.3,
+                                      "x2":  690906.6,
+                                      "y2":  -400383.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691363.8,
+                                      "y1":  -400154.7,
+                                      "x2":  691135.2,
+                                      "y2":  -400154.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691363.8,
+                                      "y1":  -400383.3,
+                                      "x2":  691363.8,
+                                      "y2":  -400154.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691363.8,
+                                      "y1":  -400383.3,
+                                      "x2":  691363.8,
+                                      "y2":  -401602.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  691059.0,
+                                      "y1":  -400383.3,
+                                      "x2":  691059.0,
+                                      "y2":  -401907.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692583.0,
+                                      "y1":  -400383.3,
+                                      "x2":  692583.0,
+                                      "y2":  -402212.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  691363.8,
+                                      "y1":  -401602.5,
+                                      "x2":  692583.0,
+                                      "y2":  -401602.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  691059.0,
+                                      "y1":  -401907.3,
+                                      "x2":  692583.0,
+                                      "y2":  -401907.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -402212.1,
+                                      "x2":  692583.0,
+                                      "y2":  -402212.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  691401.9,
+                                      "y1":  -402821.7,
+                                      "x2":  690906.6,
+                                      "y2":  -402821.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -402821.7,
+                                      "x2":  690906.6,
+                                      "y2":  -403431.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  693040.2,
+                                      "y1":  -403431.3,
+                                      "x2":  693040.2,
+                                      "y2":  -402821.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  693040.2,
+                                      "y1":  -402821.7,
+                                      "x2":  692544.9,
+                                      "y2":  -402821.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -403431.3,
+                                      "x2":  685928.2,
+                                      "y2":  -402821.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -402821.7,
+                                      "x2":  685699.6,
+                                      "y2":  -402821.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -402821.7,
+                                      "x2":  685699.6,
+                                      "y2":  -403202.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  691401.9,
+                                      "y1":  -402821.7,
+                                      "x2":  691401.9,
+                                      "y2":  -402974.1,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  692544.9,
+                                      "y1":  -402821.7,
+                                      "x2":  692544.9,
+                                      "y2":  -402974.1,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691401.9,
+                                      "y1":  -402974.1,
+                                      "x2":  690906.6,
+                                      "y2":  -403431.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  692544.9,
+                                      "y1":  -402974.1,
+                                      "x2":  693040.2,
+                                      "y2":  -403431.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  694551.3,
+                                      "y1":  -389791.5,
+                                      "x2":  694551.3,
+                                      "y2":  -386514.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  694551.3,
+                                      "y1":  -386514.9,
+                                      "x2":  691135.2,
+                                      "y2":  -386514.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692544.9,
+                                      "y1":  -402821.7,
+                                      "x2":  691401.9,
+                                      "y2":  -402821.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -390020.1,
+                                      "x2":  693267.5,
+                                      "y2":  -392687.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693292.9,
+                                      "y1":  -391061.5,
+                                      "x2":  693292.9,
+                                      "y2":  -392712.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692200.7,
+                                      "y1":  -392687.1,
+                                      "x2":  693267.5,
+                                      "y2":  -392687.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692200.7,
+                                      "y1":  -392712.5,
+                                      "x2":  693292.9,
+                                      "y2":  -392712.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -392687.1,
+                                      "x2":  694322.7,
+                                      "y2":  -392687.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -391887.0,
+                                      "x2":  694322.7,
+                                      "y2":  -391887.0,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -392153.7,
+                                      "x2":  694322.7,
+                                      "y2":  -392153.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -392420.4,
+                                      "x2":  694322.7,
+                                      "y2":  -392420.4,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -391620.3,
+                                      "x2":  694322.7,
+                                      "y2":  -391620.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -391353.6,
+                                      "x2":  694322.7,
+                                      "y2":  -391353.6,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -392687.1,
+                                      "x2":  693267.5,
+                                      "y2":  -393753.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693000.8,
+                                      "y1":  -392687.1,
+                                      "x2":  693000.8,
+                                      "y2":  -393753.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692734.1,
+                                      "y1":  -392687.1,
+                                      "x2":  692734.1,
+                                      "y2":  -393753.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692467.4,
+                                      "y1":  -392687.1,
+                                      "x2":  692467.4,
+                                      "y2":  -393753.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692200.7,
+                                      "y1":  -392687.1,
+                                      "x2":  692200.7,
+                                      "y2":  -393753.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692467.4,
+                                      "y1":  -390020.1,
+                                      "x2":  692467.4,
+                                      "y2":  -391086.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692200.7,
+                                      "y1":  -390020.1,
+                                      "x2":  692200.7,
+                                      "y2":  -391086.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692734.1,
+                                      "y1":  -390020.1,
+                                      "x2":  692734.1,
+                                      "y2":  -391086.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693000.8,
+                                      "y1":  -390020.1,
+                                      "x2":  693000.8,
+                                      "y2":  -391086.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692200.7,
+                                      "y1":  -391086.9,
+                                      "x2":  694322.7,
+                                      "y2":  -391086.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692200.7,
+                                      "y1":  -391061.5,
+                                      "x2":  693292.9,
+                                      "y2":  -391061.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -391086.9,
+                                      "x2":  694334.3,
+                                      "y2":  -390610.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -391086.9,
+                                      "x2":  693800.9,
+                                      "y2":  -390020.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -392687.1,
+                                      "x2":  694322.7,
+                                      "y2":  -393220.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  693267.5,
+                                      "y1":  -392687.1,
+                                      "x2":  693800.9,
+                                      "y2":  -393753.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  691698.3,
+                                      "y1":  -390553.5,
+                                      "x2":  692750.6,
+                                      "y2":  -390553.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692750.6,
+                                      "y1":  -390553.5,
+                                      "x2":  692605.2,
+                                      "y2":  -390753.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692750.6,
+                                      "y1":  -390553.5,
+                                      "x2":  692605.2,
+                                      "y2":  -390353.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  695104.9,
+                                      "y1":  -403050.3,
+                                      "x2":  693040.2,
+                                      "y2":  -403050.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  695129.4,
+                                      "y1":  -402821.7,
+                                      "x2":  693040.2,
+                                      "y2":  -402821.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -400383.3,
+                                      "x2":  690906.6,
+                                      "y2":  -400383.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  696108.5,
+                                      "y1":  -393753.9,
+                                      "x2":  695398.7,
+                                      "y2":  -400382.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  693865.9,
+                                      "y1":  -400383.3,
+                                      "x2":  693865.9,
+                                      "y2":  -400154.7,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  694551.3,
+                                      "y1":  -393753.9,
+                                      "x2":  694551.3,
+                                      "y2":  -393982.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685699.6,
+                                      "y1":  -393144.3,
+                                      "x2":  685928.2,
+                                      "y2":  -393144.3,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -387353.1,
+                                      "x2":  685928.2,
+                                      "y2":  -386743.5,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  691135.2,
+                                      "y1":  -393753.9,
+                                      "x2":  690906.6,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -393842.8,
+                                      "x2":  690906.6,
+                                      "y2":  -393842.8,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  689585.8,
+                                      "y1":  -393893.6,
+                                      "x2":  690906.6,
+                                      "y2":  -393893.6,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -393982.5,
+                                      "x2":  689585.8,
+                                      "y2":  -393982.5,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -393753.9,
+                                      "x2":  689585.8,
+                                      "y2":  -393753.9,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  690906.6,
+                                      "y1":  -400383.3,
+                                      "x2":  690906.6,
+                                      "y2":  -402212.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  685928.2,
+                                      "y1":  -399164.1,
+                                      "x2":  685928.2,
+                                      "y2":  -395201.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  695129.4,
+                                      "y1":  -402821.7,
+                                      "x2":  695104.9,
+                                      "y2":  -403050.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -396766.0,
+                                      "x2":  669103.7,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -396766.0,
+                                      "x2":  680421.3,
+                                      "y2":  -396766.0,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  670850.4,
+                                      "y1":  -396766.0,
+                                      "x2":  670850.4,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -397530.4,
+                                      "x2":  680421.3,
+                                      "y2":  -397530.4,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -398294.8,
+                                      "x2":  680421.3,
+                                      "y2":  -398294.8,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  673434.6,
+                                      "y1":  -396766.0,
+                                      "x2":  673434.6,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  675181.3,
+                                      "y1":  -396766.0,
+                                      "x2":  675181.3,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  676927.9,
+                                      "y1":  -396766.0,
+                                      "x2":  676927.9,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  678674.6,
+                                      "y1":  -396766.0,
+                                      "x2":  678674.6,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  680421.3,
+                                      "y1":  -396766.0,
+                                      "x2":  680421.3,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -399059.2,
+                                      "x2":  680421.3,
+                                      "y2":  -399059.2,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -399823.7,
+                                      "x2":  680421.3,
+                                      "y2":  -399823.7,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -400588.1,
+                                      "x2":  680421.3,
+                                      "y2":  -400588.1,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -401352.5,
+                                      "x2":  680421.3,
+                                      "y2":  -401352.5,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -402116.9,
+                                      "x2":  680421.3,
+                                      "y2":  -402116.9,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  669103.7,
+                                      "y1":  -402789.3,
+                                      "x2":  680421.3,
+                                      "y2":  -402789.3,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  692202.0,
+                                      "y1":  -393982.5,
+                                      "x2":  692202.0,
+                                      "y2":  -393753.9,
+                                      "layer":  "Wall"
+                                  },
+                                  {
+                                      "x1":  697051.9,
+                                      "y1":  -384944.2,
+                                      "x2":  697027.4,
+                                      "y2":  -385173.2,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  678856.7,
+                                      "y1":  -387508.2,
+                                      "x2":  676913.1,
+                                      "y2":  -387508.2,
+                                      "layer":  "Lines"
+                                  },
+                                  {
+                                      "x1":  678856.7,
+                                      "y1":  -389300.2,
+                                      "x2":  676913.1,
+                                      "y2":  -389300.2,
+                                      "layer":  "Gate"
+                                  },
+                                  {
+                                      "x1":  678856.7,
+                                      "y1":  -390196.2,
+                                      "x2":  676913.1,
+                                      "y2":  -390196.2,
+                                      "layer":  "Window"
+                                  },
+                                  {
+                                      "x1":  678856.7,
+                                      "y1":  -391092.2,
+                                      "x2":  676913.1,
+                                      "y2":  -391092.2,
+                                      "layer":  "Door"
+                                  },
+                                  {
+                                      "x1":  678856.7,
+                                      "y1":  -392884.2,
+                                      "x2":  676913.1,
+                                      "y2":  -392884.2,
+                                      "layer":  "Wall"
+                                  }
+                              ],
+                 "walls":  [
+                               {
+                                   "id":  "R1",
+                                   "x1":  695282.5,
+                                   "y1":  -400394.5,
+                                   "x2":  695994.9,
+                                   "y2":  -393741.7,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  6206.1
+                               },
+                               {
+                                   "id":  "R2",
+                                   "x1":  691020.9,
+                                   "y1":  -400383.3,
+                                   "x2":  691020.9,
+                                   "y2":  -393753.9,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  5715.0
+                               },
+                               {
+                                   "id":  "R3",
+                                   "x1":  689585.8,
+                                   "y1":  -386629.2,
+                                   "x2":  685699.6,
+                                   "y2":  -386629.2,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  3657.6
+                               },
+                               {
+                                   "id":  "R4",
+                                   "x1":  685928.2,
+                                   "y1":  -393868.2,
+                                   "x2":  689585.8,
+                                   "y2":  -393868.2,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  3543.3
+                               },
+                               {
+                                   "id":  "R5",
+                                   "x1":  692739.3,
+                                   "y1":  -403757.3,
+                                   "x2":  691283.5,
+                                   "y2":  -402413.4,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "single-line",
+                                   "net_length_mm":  3557.9
+                               },
+                               {
+                                   "id":  "R6",
+                                   "x1":  691020.9,
+                                   "y1":  -390020.1,
+                                   "x2":  691020.9,
+                                   "y2":  -386514.9,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  3048.0
+                               },
+                               {
+                                   "id":  "R7",
+                                   "x1":  692202.0,
+                                   "y1":  -393868.2,
+                                   "x2":  694551.3,
+                                   "y2":  -393868.2,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  1968.3
+                               },
+                               {
+                                   "id":  "R8",
+                                   "x1":  685813.9,
+                                   "y1":  -395201.7,
+                                   "x2":  685813.9,
+                                   "y2":  -393144.3,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  1600.2
+                               },
+                               {
+                                   "id":  "R9",
+                                   "x1":  676913.1,
+                                   "y1":  -392884.2,
+                                   "x2":  678856.7,
+                                   "y2":  -392884.2,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "single-line",
+                                   "net_length_mm":  1943.6
+                               },
+                               {
+                                   "id":  "R10",
+                                   "x1":  692583.0,
+                                   "y1":  -400269.0,
+                                   "x2":  693865.9,
+                                   "y2":  -400269.0,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  901.9
+                               },
+                               {
+                                   "id":  "R11",
+                                   "x1":  685813.9,
+                                   "y1":  -400383.3,
+                                   "x2":  685813.9,
+                                   "y2":  -399164.1,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  762.0
+                               },
+                               {
+                                   "id":  "R12",
+                                   "x1":  685813.9,
+                                   "y1":  -390705.9,
+                                   "x2":  685813.9,
+                                   "y2":  -389791.5,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  914.4
+                               },
+                               {
+                                   "id":  "R13",
+                                   "x1":  685813.9,
+                                   "y1":  -387353.1,
+                                   "x2":  685813.9,
+                                   "y2":  -386514.9,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "double-line",
+                                   "net_length_mm":  381.0
+                               },
+                               {
+                                   "id":  "R14",
+                                   "x1":  690906.6,
+                                   "y1":  -400269.0,
+                                   "x2":  691363.8,
+                                   "y2":  -400269.0,
+                                   "thickness_mm":  228.6,
+                                   "material":  "Brickwall",
+                                   "kind":  "short-pier",
+                                   "net_length_mm":  228.6
+                               }
+                           ],
+                 "columns":  [
+                                 {
+                                     "id":  "C1",
+                                     "x":  694398.9,
+                                     "y":  -386667.3,
+                                     "w":  304.8,
+                                     "h":  304.8,
+                                     "rot":  0.0,
+                                     "type":  "MS Column",
+                                     "block":  "dfgfdgfdg"
+                                 },
+                                 {
+                                     "id":  "C2",
+                                     "x":  685813.9,
+                                     "y":  -386743.5,
+                                     "w":  228.6,
+                                     "h":  457.2,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "fdg3151fd6g"
+                                 },
+                                 {
+                                     "id":  "C3",
+                                     "x":  691020.9,
+                                     "y":  -386743.5,
+                                     "w":  228.6,
+                                     "h":  457.2,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "fdg3151fd6g"
+                                 },
+                                 {
+                                     "id":  "C4",
+                                     "x":  694437.0,
+                                     "y":  -389905.8,
+                                     "w":  203.2,
+                                     "h":  203.2,
+                                     "rot":  0.0,
+                                     "type":  "MS Column",
+                                     "block":  "fgdfg516"
+                                 },
+                                 {
+                                     "id":  "C5",
+                                     "x":  694360.8,
+                                     "y":  -393868.2,
+                                     "w":  381.0,
+                                     "h":  228.6,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "dfg626fdg"
+                                 },
+                                 {
+                                     "id":  "C6",
+                                     "x":  695980.6,
+                                     "y":  -393880.6,
+                                     "w":  228.6,
+                                     "h":  228.6,
+                                     "rot":  -6.5,
+                                     "type":  "RC Column",
+                                     "block":  "fdgfdg5165fd"
+                                 },
+                                 {
+                                     "id":  "C7",
+                                     "x":  685813.9,
+                                     "y":  -393982.5,
+                                     "w":  228.6,
+                                     "h":  457.2,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "fdg3151fd6g"
+                                 },
+                                 {
+                                     "id":  "C8",
+                                     "x":  691020.9,
+                                     "y":  -393982.5,
+                                     "w":  228.6,
+                                     "h":  457.2,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "fdg3151fd6g"
+                                 },
+                                 {
+                                     "id":  "C9",
+                                     "x":  685813.9,
+                                     "y":  -400154.7,
+                                     "w":  228.6,
+                                     "h":  457.2,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "fdg3151fd6g"
+                                 },
+                                 {
+                                     "id":  "C10",
+                                     "x":  691020.9,
+                                     "y":  -400154.7,
+                                     "w":  228.6,
+                                     "h":  457.2,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "fdg3151fd6g"
+                                 },
+                                 {
+                                     "id":  "C11",
+                                     "x":  695298.1,
+                                     "y":  -400255.8,
+                                     "w":  228.6,
+                                     "h":  228.6,
+                                     "rot":  -6.5,
+                                     "type":  "RC Column",
+                                     "block":  "fdgfdg5165fd"
+                                 },
+                                 {
+                                     "id":  "C12",
+                                     "x":  693675.4,
+                                     "y":  -400269.0,
+                                     "w":  381.0,
+                                     "h":  228.6,
+                                     "rot":  0.0,
+                                     "type":  "RC Column",
+                                     "block":  "dfg226fgdfg"
+                                 }
+                             ],
+                 "openings":  [
+                                  {
+                                      "id":  "O1",
+                                      "name":  "W3",
+                                      "type":  "window",
+                                      "x":  685813.9,
+                                      "y":  -391925.1,
+                                      "width_mm":  2438.4,
+                                      "in_view":  true
+                                  },
+                                  {
+                                      "id":  "O2",
+                                      "name":  "W3",
+                                      "type":  "window",
+                                      "x":  685813.9,
+                                      "y":  -388572.3,
+                                      "width_mm":  2438.4,
+                                      "in_view":  true
+                                  },
+                                  {
+                                      "id":  "O3",
+                                      "name":  "W1",
+                                      "type":  "window",
+                                      "x":  690246.2,
+                                      "y":  -386629.2,
+                                      "width_mm":  1320.8,
+                                      "in_view":  true
+                                  },
+                                  {
+                                      "id":  "O4",
+                                      "name":  "W1",
+                                      "type":  "window",
+                                      "x":  690246.2,
+                                      "y":  -393868.2,
+                                      "width_mm":  1320.8,
+                                      "in_view":  true
+                                  },
+                                  {
+                                      "id":  "O5",
+                                      "name":  "W2",
+                                      "type":  "window",
+                                      "x":  694536.7,
+                                      "y":  -400269.0,
+                                      "width_mm":  1302.9,
+                                      "in_view":  true
+                                  },
+                                  {
+                                      "id":  "O6",
+                                      "name":  "01",
+                                      "type":  "opening",
+                                      "x":  691363.8,
+                                      "y":  -400319.8,
+                                      "width_mm":  1068.0,
+                                      "in_view":  true
+                                  },
+                                  {
+                                      "id":  "O7",
+                                      "name":  "Door 1",
+                                      "type":  "door",
+                                      "x":  691401.9,
+                                      "y":  -402945.5,
+                                      "width_mm":  1001.2,
+                                      "in_view":  true
+                                  }
+                              ]
+             },
+    "volume":  {
+                   "gross_m3":  43.861,
+                   "gross_ft3":  1549.0,
+                   "deduction_m3":  3.583,
+                   "deduction_ft3":  126.5,
+                   "column_deduction_m3":  3.037,
+                   "column_deduction_ft3":  107.3,
+                   "net_m3":  37.241,
+                   "net_ft3":  1315.1,
+                   "opening_count":  6,
+                   "wall_height_mm":  3353.0
+               },
+    "api":  {
+                "total_cost_usd":  0.0,
+                "llm_used_for":  null
+            },
+    "reconciliation_warnings":  [
+                                    "Walls: 53 wall-bearing entities present in the DXF but only 15 runs reported (38 entities were dropped).",
+                                    "Openings: 10 drawn opening entities present in the DXF but only 7 in the output (an entity was dropped)."
+                                ],
+    "notes":  "Geometry-authoritative extraction. Columns, walls, openings and volume are measured from the DXF; the LLM is restricted to opening-schedule text parsing (fallback only) and never produces counts or dimensions."
+}

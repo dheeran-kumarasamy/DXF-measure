@@ -1,0 +1,559 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DXF Wall Measurement API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/analyze": {
+      "post": {
+        "summary": "Analyze",
+        "operationId": "analyze_analyze_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_analyze_analyze_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeResponseContract"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/compare": {
+      "post": {
+        "summary": "Compare Endpoint",
+        "description": "POST /compare\n\nBody (JSON): { \"analyze_result\": <the full /analyze response> }\n\nCalls Claude to produce a geometry-vs-schedule comparison table.\nReturns { comparison_rows: [...], summary: {...} }.",
+        "operationId": "compare_endpoint_compare_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles": {
+      "get": {
+        "summary": "List Profiles",
+        "operationId": "list_profiles_profiles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Profile",
+        "operationId": "create_profile_profiles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnalyzeResponseContract": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "authoritative": {
+            "type": "boolean",
+            "title": "Authoritative"
+          },
+          "source_units": {
+            "type": "string",
+            "title": "Source Units"
+          },
+          "wall_height_mm": {
+            "type": "number",
+            "title": "Wall Height Mm"
+          },
+          "wall_height_display": {
+            "type": "string",
+            "title": "Wall Height Display"
+          },
+          "length_rule": {
+            "type": "string",
+            "title": "Length Rule"
+          },
+          "length_definition": {
+            "$ref": "#/components/schemas/LengthDefinitionBlock"
+          },
+          "legend_status": {
+            "$ref": "#/components/schemas/LegendStatusBlock"
+          },
+          "legend": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Legend"
+          },
+          "walls": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Walls"
+          },
+          "columns": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "openings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Openings"
+          },
+          "opening_filter_debug": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Filter Debug"
+          },
+          "wall_gaps": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Wall Gaps"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleBlock"
+          },
+          "schedule_reconciliation": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Schedule Reconciliation"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/VolumeBlock"
+          },
+          "api": {
+            "$ref": "#/components/schemas/ApiBlock"
+          },
+          "reconciliation_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reconciliation Warnings"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "file",
+          "engine",
+          "authoritative",
+          "source_units",
+          "wall_height_mm",
+          "wall_height_display",
+          "length_rule",
+          "length_definition",
+          "legend_status",
+          "legend",
+          "walls",
+          "columns",
+          "openings",
+          "opening_filter_debug",
+          "wall_gaps",
+          "schedule",
+          "schedule_reconciliation",
+          "plan",
+          "volume",
+          "api",
+          "reconciliation_warnings",
+          "notes"
+        ],
+        "title": "AnalyzeResponseContract"
+      },
+      "ApiBlock": {
+        "properties": {
+          "total_cost_usd": {
+            "type": "number",
+            "title": "Total Cost Usd"
+          },
+          "llm_used_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Used For"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_cost_usd",
+          "llm_used_for"
+        ],
+        "title": "ApiBlock"
+      },
+      "Body_analyze_analyze_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "wall_height_mm": {
+            "type": "number",
+            "title": "Wall Height Mm",
+            "default": 3353.0
+          },
+          "profile_name": {
+            "type": "string",
+            "title": "Profile Name",
+            "default": "default"
+          },
+          "unit_override": {
+            "type": "string",
+            "title": "Unit Override",
+            "default": ""
+          },
+          "reconcile": {
+            "type": "boolean",
+            "title": "Reconcile",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_analyze_analyze_post"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LegendStatusBlock": {
+        "properties": {
+          "present": {
+            "type": "boolean",
+            "title": "Present"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "used": {
+            "type": "boolean",
+            "title": "Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "present",
+          "required",
+          "used"
+        ],
+        "title": "LegendStatusBlock"
+      },
+      "LengthDefinitionBlock": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "l_shaped_policy": {
+            "type": "string",
+            "title": "L Shaped Policy"
+          },
+          "applies_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Applies To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "l_shaped_policy",
+          "applies_to"
+        ],
+        "title": "LengthDefinitionBlock"
+      },
+      "ProfileBody": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Profile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "profile"
+        ],
+        "title": "ProfileBody"
+      },
+      "ScheduleBlock": {
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "opening_total_nos": {
+            "type": "integer",
+            "title": "Opening Total Nos"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "count",
+          "opening_total_nos",
+          "source"
+        ],
+        "title": "ScheduleBlock"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VolumeBlock": {
+        "properties": {
+          "gross_m3": {
+            "type": "number",
+            "title": "Gross M3"
+          },
+          "gross_ft3": {
+            "type": "number",
+            "title": "Gross Ft3"
+          },
+          "deduction_m3": {
+            "type": "number",
+            "title": "Deduction M3"
+          },
+          "deduction_ft3": {
+            "type": "number",
+            "title": "Deduction Ft3"
+          },
+          "deduction_thickness_source": {
+            "type": "string",
+            "title": "Deduction Thickness Source"
+          },
+          "column_deduction_m3": {
+            "type": "number",
+            "title": "Column Deduction M3"
+          },
+          "column_deduction_ft3": {
+            "type": "number",
+            "title": "Column Deduction Ft3"
+          },
+          "net_m3": {
+            "type": "number",
+            "title": "Net M3"
+          },
+          "net_ft3": {
+            "type": "number",
+            "title": "Net Ft3"
+          },
+          "opening_count": {
+            "type": "integer",
+            "title": "Opening Count"
+          },
+          "wall_height_mm": {
+            "type": "number",
+            "title": "Wall Height Mm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gross_m3",
+          "gross_ft3",
+          "deduction_m3",
+          "deduction_ft3",
+          "deduction_thickness_source",
+          "column_deduction_m3",
+          "column_deduction_ft3",
+          "net_m3",
+          "net_ft3",
+          "opening_count",
+          "wall_height_mm"
+        ],
+        "title": "VolumeBlock"
+      }
+    }
+  }
+}

@@ -1,0 +1,629 @@
+"""
+FastAPI application.
+
+POST /analyze  — accepts a DXF upload and returns ONE authoritative measurement
+                 report produced entirely by the geometry engine.
+
+Governing rule (handoff §2.1): geometry is authoritative for everything
+physically present in the file — counting and measuring entities (columns, wall
+runs/lengths, opening entities, volume). The LLM is quarantined to parsing
+Opening-Schedule MTEXT, and only as a FALLBACK when the deterministic positional
+schedule parser returns nothing. The LLM never produces, overrides, or
+supplements counts, dimensions, or entity lists. Disabling the LLM entirely
+changes nothing except, possibly, schedule rows when MTEXT parsing was needed.
+
+GET  /profiles — lists saved profiles.
+POST /profiles — saves a new profile.
+"""
+from __future__ import annotations
+import os, asyncio, tempfile, json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+from fastapi import FastAPI, File, UploadFile, Form, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
+
+from dxf_parser        import parse_dxf
+from wall_extractor    import (extract_wall_primitives, build_wall_records,
+                                group_walls_by_material, is_wall_layer,
+                                derive_wall_gaps)
+from wall_adjust       import dedupe_runs_vs_openings, subtract_columns
+from volume_calculator import calculate_net_volume
+from material_profile  import load_profile, save_profile, extract_hatch_walls
+from column_extractor  import extract_columns
+from legend_extractor  import extract_legend, legend_to_list
+from schedule_parser   import parse_opening_schedule
+from opening_extractor import extract_openings
+from reconcile         import reconcile, reconcile_schedule
+from llm_engine        import parse_schedule_with_llm
+from ftin              import mm_to_ftin
+from plan_builder      import build_plan
+from comparison        import run_comparison, build_geometry_payload, build_schedule_payload
+from vision_reconciler import reconcile as vision_reconcile
+
+app = FastAPI(title="DXF Wall Measurement API")
+
+app.add_middleware(CORSMiddleware,
+    allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+PROFILES_DIR = os.environ.get("PROFILES_DIR", "./profiles")
+MAX_MB = int(os.environ.get("MAX_FILE_SIZE_MB", 50))
+SCHEMA_VERSION = "2026-10-27.day2"
+
+# Canonical length definition, documented in the report schema (Task 5).
+LENGTH_RULE = ("Wall run length = outer-face length of each detected run. "
+               "L-shaped / perimeter walls are traced as a single continuous run "
+               "(full-perimeter trace) and are never summed across distinct runs. "
+               "Applied consistently across Path A and Path B.")
+
+
+@dataclass
+class UnaccountedEntity:
+    handle: str
+    dxftype: str
+    layer: str
+    bounding_box_mm: tuple[float, float, float, float] | None
+
+
+@dataclass
+class ReconciliationReport:
+    total_entities_in_file: int
+    entities_processed: int
+    entities_unaccounted: list[UnaccountedEntity]
+
+
+class LengthDefinitionBlock(BaseModel):
+    rule: str
+    l_shaped_policy: str
+    applies_to: list[str]
+
+
+class LegendStatusBlock(BaseModel):
+    present: bool
+    required: bool
+    used: bool
+
+
+class ScheduleBlock(BaseModel):
+    rows: list[dict[str, Any]]
+    count: int
+    opening_total_nos: int
+    source: str
+
+
+class VolumeBlock(BaseModel):
+    gross_m3: float
+    gross_ft3: float
+    deduction_m3: float
+    deduction_ft3: float
+    deduction_thickness_source: str
+    column_deduction_m3: float
+    column_deduction_ft3: float
+    net_m3: float
+    net_ft3: float
+    opening_count: int
+    wall_height_mm: float
+
+
+class ApiBlock(BaseModel):
+    total_cost_usd: float
+    llm_used_for: str | None
+
+
+class ErrorBody(BaseModel):
+    code: str
+    message: str
+    details: dict[str, Any] | None = None
+
+
+class ErrorEnvelope(BaseModel):
+    error: ErrorBody
+    detail: str
+
+
+class AnalyzeResponseContract(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    schema_version: str
+    file: str
+    engine: str
+    authoritative: bool
+    source_units: str
+    wall_height_mm: float
+    wall_height_display: str
+    length_rule: str
+    length_definition: LengthDefinitionBlock
+    legend_status: LegendStatusBlock
+    legend: list[dict[str, Any]]
+    walls: list[dict[str, Any]]
+    columns: list[dict[str, Any]]
+    openings: list[dict[str, Any]]
+    opening_filter_debug: dict[str, Any] | list[dict[str, Any]] | None
+    wall_gaps: list[dict[str, Any]]
+    schedule: ScheduleBlock
+    schedule_reconciliation: dict[str, Any]
+    plan: dict[str, Any] | None
+    volume: VolumeBlock
+    api: ApiBlock
+    reconciliation_warnings: list[str]
+    notes: str
+
+
+class ApiException(Exception):
+    def __init__(self, status_code: int, code: str, message: str,
+                 details: dict[str, Any] | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.details = details
+
+
+def _error_payload(code: str, message: str,
+                   details: dict[str, Any] | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "error": {
+            "code": code,
+            "message": message,
+        },
+        "detail": message,
+    }
+    if details is not None:
+        payload["error"]["details"] = details
+    return payload
+
+
+@app.exception_handler(ApiException)
+async def _handle_api_exception(_request: Request, exc: ApiException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=_error_payload(exc.code, exc.message, exc.details),
+    )
+
+
+# ── schedule: deterministic first, LLM text-parse only as a fallback ──────────
+
+async def _resolve_schedule(dxf):
+    """
+    Return (rows, source). Deterministic positional parser is primary. The LLM is
+    used ONLY if that returns nothing AND schedule text is present, and is given
+    ONLY raw text (never geometry). Rows from the LLM are tagged
+    schedule_source="llm_text_parse".
+    """
+    rows = parse_opening_schedule(dxf.texts)
+    if rows:
+        return rows, "deterministic"
+
+    text_lines = [t for (_x, _y, t) in getattr(dxf, "texts", [])]
+    if not any("schedule" in (t or "").lower() for t in text_lines):
+        return [], "none"
+
+    # Off-thread so the blocking API call never stalls the event loop.
+    llm_rows = await asyncio.to_thread(read_opening_schedule_text, text_lines)
+    if llm_rows:
+        return llm_rows, "llm_text_parse"
+    return [], "none"
+
+
+def read_opening_schedule_text(text_lines):
+    """LLM schedule-text parser (kept unchanged in role and call surface)."""
+    return parse_schedule_with_llm(text_lines)
+
+
+def _entity_bbox_mm(entity, u2mm):
+    if hasattr(entity, "x1") and hasattr(entity, "x2"):
+        x1, y1, x2, y2 = entity.x1 * u2mm, entity.y1 * u2mm, entity.x2 * u2mm, entity.y2 * u2mm
+        return (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+    if hasattr(entity, "vertices") and getattr(entity, "vertices", None):
+        xs = [v[0] * u2mm for v in entity.vertices]
+        ys = [v[1] * u2mm for v in entity.vertices]
+        return (min(xs), min(ys), max(xs), max(ys))
+    if hasattr(entity, "cx") and hasattr(entity, "cy"):
+        cx = float(getattr(entity, "cx", 0.0) or 0.0) * u2mm
+        cy = float(getattr(entity, "cy", 0.0) or 0.0) * u2mm
+        return (cx, cy, cx, cy)
+    return None
+
+
+def iter_all_entities(dxf):
+    """Traverse model entities and descend into placed INSERT block content."""
+    yielded = []
+    for l in getattr(dxf, "lines", []) or []:
+        yielded.append((f"line:{getattr(l, 'id', id(l))}", "LINE", getattr(l, "layer", ""), l))
+    for p in getattr(dxf, "polylines", []) or []:
+        yielded.append((f"polyline:{getattr(p, 'id', id(p))}", "LWPOLYLINE", getattr(p, "layer", ""), p))
+    for h_idx, h in enumerate(getattr(dxf, "hatches", []) or []):
+        yielded.append((f"hatch:model:{h_idx}", "HATCH", getattr(h, "layer", ""), h))
+    for ins in getattr(dxf, "inserts", []) or []:
+        iid = f"insert:{getattr(ins, 'id', id(ins))}"
+        yielded.append((iid, "INSERT", getattr(ins, "layer", ""), ins))
+
+    block_hatches = getattr(dxf, "blocks", {}) or {}
+    block_inserts = getattr(dxf, "block_inserts", {}) or {}
+
+    visited = set()
+
+    def walk_block(name):
+        if name in visited:
+            return
+        visited.add(name)
+        for i, h in enumerate(block_hatches.get(name, []) or []):
+            yielded.append((f"block:{name}:hatch:{i}", "HATCH", getattr(h, "layer", ""), h))
+        for i, nested in enumerate(block_inserts.get(name, []) or []):
+            nid = f"block:{name}:insert:{i}"
+            yielded.append((nid, "INSERT", getattr(nested, "layer", ""), nested))
+            nname = getattr(nested, "block_name", None)
+            if nname:
+                walk_block(nname)
+
+    for ins in getattr(dxf, "inserts", []) or []:
+        name = getattr(ins, "block_name", None)
+        if name:
+            walk_block(name)
+    return yielded
+
+
+# ── /analyze ─────────────────────────────────────────────────────────────────
+
+@app.post("/analyze", response_model=AnalyzeResponseContract)
+async def analyze(
+    file: UploadFile = File(...),
+    wall_height_mm: float = Form(3353.0),   # default 11 ft
+    profile_name: str = Form("default"),
+    unit_override: str = Form(""),          # reserved
+    run_reconcile: bool = Form(False, alias="reconcile"),  # opt-in reconciliation modes
+):
+    contents = await file.read()
+    if len(contents) > MAX_MB * 1024 * 1024:
+        raise ApiException(
+            413,
+            "file_too_large",
+            f"File exceeds {MAX_MB} MB limit",
+            {"max_mb": MAX_MB},
+        )
+
+    suffix = Path(file.filename).suffix.lower()
+    if suffix not in ('.dxf',):
+        raise ApiException(
+            415,
+            "unsupported_media_type",
+            "Only .dxf files are supported",
+            {"allowed_suffixes": [".dxf"]},
+        )
+
+    with tempfile.NamedTemporaryFile(suffix='.dxf', delete=False) as tmp:
+        tmp.write(contents); tmp_path = tmp.name
+
+    try:
+        # 1. Parse DXF locally — $0.
+        try:
+            dxf = parse_dxf(tmp_path)
+        except Exception as exc:
+            raise ApiException(
+                422,
+                "dxf_parse_error",
+                "Could not parse DXF file.",
+                {"reason": str(exc)},
+            ) from exc
+
+        u2mm = dxf.unit_to_mm
+
+        wall_lines = [l for l in dxf.lines if is_wall_layer(l.layer)]
+        wall_polylines = [p for p in dxf.polylines if is_wall_layer(p.layer)]
+        if not wall_lines and not wall_polylines:
+            raise ApiException(
+                422,
+                "no_wall_geometry",
+                "No wall-layer geometry found. Ensure the drawing has a wall layer "
+                "(e.g. 'Wall', 'IC_wall', 'W').",
+                {"example_layers": ["Wall", "IC_wall", "W"]},
+            )
+
+        # 2. Learn the legend (material names/roles) from the drawing.
+        profile = load_profile(PROFILES_DIR, profile_name)
+        legend_map = extract_legend(dxf.hatches, dxf.texts)
+
+        # 3. Opening schedule — deterministic, with quarantined LLM text fallback.
+        schedule, schedule_source = await _resolve_schedule(dxf)
+
+        # 4. Columns — hatch pattern + world-angle only (Change 1/2); resolved to
+        #    true world positions via the INSERT transform.
+        try:
+            columns = extract_columns(dxf)
+        except Exception:
+            columns = []
+
+        # 5. Walls (geometry authoritative):
+        #    Path B double-line + single-line + short piers (Change 5).
+        #    Fix 2: also extract closed polyline walls.
+        primitives = extract_wall_primitives(
+            wall_lines,
+            unit_to_mm=u2mm,
+            polylines=dxf.polylines,
+        )
+        wall_gaps = derive_wall_gaps(wall_lines, unit_to_mm=u2mm)
+        wall_records = build_wall_records(primitives, profile, u2mm)
+
+        # 6. Openings — measured entities, merged with schedule, then filtered
+        #    against real wall-face gaps from the merged-face pipeline.
+        openings, opening_filter_debug = extract_openings(
+            dxf,
+            schedule,
+            wall_gaps=wall_gaps,
+            wall_lines=wall_lines,
+            columns=columns,
+            return_debug=True,
+        )
+
+        #    Change 7 — drop runs that coincide with an opening (e.g. line 164).
+        wall_records, dropped_runs = dedupe_runs_vs_openings(wall_records, openings)
+        #    Change 6 — subtract embedded RC columns (net = gross − overlaps).
+        column_area_mm2 = subtract_columns(wall_records, columns)
+        #    Change 3 — Compound Wall (and any hatched wall) as its own runs.
+        existing_materials = {r.get("material") for r in wall_records}
+        wall_records.extend(extract_hatch_walls(
+            dxf.hatches, profile, u2mm,
+            exclude_materials=existing_materials, legend_map=legend_map))
+        #    Change 4 — group by material (source-aware: ANSI31@0 hatch = Compound
+        #    Wall, ANSI32 / double-line = Brickwall).
+        wall_groups = group_walls_by_material(wall_records, legend_map)
+
+        # Round-3: keep polyline runs in wall reporting, but preserve volume
+        # gross baseline by computing volume from structural runs only.
+        volume_wall_groups = []
+        for g in wall_groups:
+            runs = [r for r in (g.get("runs") or [])
+                    if r.get("kind") not in ("closed-polyline", "open-polyline")]
+            if not runs:
+                continue
+            gross_len = sum(float(r.get("gross_length_mm") or r.get("length_mm") or 0.0) for r in runs)
+            net_len = sum(float(r.get("net_length_mm") or r.get("length_mm") or 0.0) for r in runs)
+            ded_len = sum(float(r.get("column_deduction_mm") or 0.0) for r in runs)
+            volume_wall_groups.append({
+                **g,
+                "run_count": len(runs),
+                "runs": runs,
+                "gross_length_mm": round(gross_len, 1),
+                "net_length_mm": round(net_len, 1),
+                "column_deduction_mm": round(ded_len, 1),
+                "total_length_mm": round(net_len, 1),
+                "total_length_m": round(net_len / 1000.0, 3),
+                "segment_count": len(runs),
+            })
+
+        # 7. Net volume — gross walls minus openings minus embedded RC columns.
+        volume = calculate_net_volume(
+            volume_wall_groups, openings, wall_height_mm, api_cost_usd=0.0,
+            column_area_mm2=column_area_mm2,
+            profile_default_thickness_mm=230.0,
+            default_thickness_mm=230.0)
+
+        # 8. Reconciliation: integrity warnings + informational schedule map.
+        warnings = reconcile(dxf, legend_map, schedule, wall_groups, columns, openings)
+        warnings += _unconsumed_wall_warnings(dxf, wall_records + dropped_runs)
+        legend_present = bool(legend_map)
+        legend_used = any((g.get("classification_source") == "legend") for g in wall_groups)
+        if not legend_present:
+            warnings.append(
+                "Legend not detected; proceeding with profile/default material classification while preserving geometry-authoritative measurement."
+            )
+        sched_recon = reconcile_schedule(openings, schedule)
+
+        result = {
+            "schema_version": SCHEMA_VERSION,
+            "file": file.filename,
+            "engine": "geometry",
+            "authoritative": True,
+            "source_units": _unit_label(dxf.insunits),
+            "wall_height_mm": wall_height_mm,
+            "wall_height_display": _fmt_height(wall_height_mm),
+            "length_rule": LENGTH_RULE,
+            "length_definition": {
+                "rule": LENGTH_RULE,
+                "l_shaped_policy": "perimeter-trace, single run per continuous L wall",
+                "applies_to": ["Path A", "Path B"],
+            },
+            "legend_status": {
+                "present": legend_present,
+                "required": False,
+                "used": legend_used,
+            },
+            "legend": legend_to_list(legend_map),
+            "walls": wall_groups,
+            "columns": columns,
+            "openings": openings,
+            "opening_filter_debug": opening_filter_debug,
+            "wall_gaps": wall_gaps,
+            "schedule": {
+                "rows": schedule,
+                "count": len(schedule),
+                "opening_total_nos": sum(r.get("nos", 0) for r in schedule),
+                "source": schedule_source,
+            },
+            "schedule_reconciliation": sched_recon,
+            "plan": build_plan(dxf, wall_groups, columns, openings),
+            "volume": {
+                "gross_m3":      volume.gross_total_m3,
+                "gross_ft3":     volume.gross_total_ft3,
+                "deduction_m3":  volume.opening_deduction_total_m3,
+                "deduction_ft3": volume.opening_deduction_total_ft3,
+                "deduction_thickness_source": getattr(volume, "deduction_thickness_source", "profile_fallback"),
+                "column_deduction_m3":  volume.column_deduction_total_m3,
+                "column_deduction_ft3": volume.column_deduction_total_ft3,
+                "net_m3":        volume.net_total_m3,
+                "net_ft3":       volume.net_total_ft3,
+                "opening_count": volume.opening_count,
+                "wall_height_mm": wall_height_mm,
+            },
+            "api": {
+                "total_cost_usd": 0.0,            # geometry: no LLM, no cost
+                "llm_used_for": "schedule_text_parse" if schedule_source == "llm_text_parse" else None,
+            },
+            "reconciliation_warnings": warnings,
+            "notes": "Geometry-authoritative extraction. Columns, walls, openings "
+                     "and volume are measured from the DXF; the LLM is restricted "
+                     "to opening-schedule text parsing (fallback only) and never "
+                     "produces counts or dimensions. Windows are detected for "
+                     "wall\u2194wall, wall\u2194column and column\u2194column "
+                     "boundaries: a column footprint edge is treated as a valid "
+                     "opening jamb throughout clustering, gap-matching and "
+                     "single-line handling, so windows packed against or "
+                     "sandwiched between embedded columns are recovered.",
+        }
+
+        if run_reconcile:
+            all_entities = iter_all_entities(dxf)
+            all_handles = {h for (h, _t, _l, _e) in all_entities}
+            seen_handles = set()
+
+            for g in wall_groups or []:
+                for r in g.get("runs", []) or []:
+                    src = r.get("source_entity_id")
+                    if isinstance(src, list):
+                        seen_handles.update(src)
+                    elif isinstance(src, str):
+                        seen_handles.add(src)
+
+            for c in columns or []:
+                blk = c.get("block_name")
+                if blk:
+                    seen_handles.add(f"block:{blk}:hatch:0")
+                for inst in c.get("instances", []) or []:
+                    x = inst.get("x_mm")
+                    y = inst.get("y_mm")
+                    if x is not None and y is not None:
+                        seen_handles.add(f"column_instance:{x}:{y}")
+
+            for o in openings or []:
+                sid = o.get("source_entity_id")
+                if sid:
+                    seen_handles.add(str(sid))
+
+            unaccounted = []
+            for h, dtype, layer, ent in all_entities:
+                if h in seen_handles:
+                    continue
+                unaccounted.append(UnaccountedEntity(
+                    handle=h,
+                    dxftype=dtype,
+                    layer=layer or "",
+                    bounding_box_mm=_entity_bbox_mm(ent, u2mm),
+                ))
+
+            result["reconciliation_report"] = asdict(ReconciliationReport(
+                total_entities_in_file=len(all_handles),
+                entities_processed=len(seen_handles),
+                entities_unaccounted=unaccounted,
+            ))
+
+        # ── Visual reconciliation (additive, advisory, opt-in) ────────────────
+        # Read-only post-processing: renders the DXF and asks Claude Vision to
+        # cross-check the authoritative geometry counts. The geometry result is
+        # NEVER modified — `reconciliation` is the only key this can add, and it
+        # is absent unless reconcile=true was requested.
+        if run_reconcile:
+            report = await asyncio.to_thread(vision_reconcile, dxf, result)
+            result["reconciliation"] = asdict(report)
+
+        return result
+    except ApiException:
+        raise
+    except Exception as exc:
+        raise ApiException(
+            500,
+            "analyze_failed",
+            "Analyze pipeline failed unexpectedly.",
+            {"reason": str(exc)},
+        ) from exc
+    finally:
+        os.unlink(tmp_path)
+
+
+# ── /compare ─────────────────────────────────────────────────────────────────
+
+@app.post("/compare")
+async def compare_endpoint(request: Request):
+    """
+    POST /compare
+
+    Body (JSON): { "analyze_result": <the full /analyze response> }
+
+    Calls Claude to produce a geometry-vs-schedule comparison table.
+    Returns { comparison_rows: [...], summary: {...} }.
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        raise ApiException(400, "invalid_json_body", "Request body must be JSON.")
+
+    analyze_result = body.get("analyze_result")
+    if not analyze_result:
+        raise ApiException(
+            400,
+            "missing_analyze_result",
+            "Field 'analyze_result' is required (pass the full /analyze response).",
+        )
+
+    geometry_data = build_geometry_payload(analyze_result)
+    schedule_data = build_schedule_payload(analyze_result)
+
+    try:
+        result = await asyncio.to_thread(run_comparison, geometry_data, schedule_data)
+    except ValueError as e:
+        raise ApiException(400, "compare_invalid_input", str(e))
+    except RuntimeError as e:
+        raise ApiException(502, "compare_upstream_failed", str(e))
+    except json.JSONDecodeError as e:
+        raise ApiException(502, "compare_invalid_upstream_json", f"LLM returned invalid JSON: {e}")
+    except Exception as e:
+        raise ApiException(500, "compare_failed", str(e))
+
+    return JSONResponse(content=result)
+
+
+# ── /profiles ─────────────────────────────────────────────────────────────────
+
+@app.get("/profiles")
+def list_profiles():
+    d = Path(PROFILES_DIR)
+    if not d.exists(): return {"profiles": ["default"]}
+    names = [p.stem for p in d.glob("*.json")]
+    return {"profiles": names or ["default"]}
+
+class ProfileBody(BaseModel):
+    name: str
+    profile: dict
+
+@app.post("/profiles")
+def create_profile(body: ProfileBody):
+    save_profile(PROFILES_DIR, body.profile, body.name)
+    return {"saved": body.name}
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+def _unconsumed_wall_warnings(dxf, wall_records, min_len_mm: float = 200.0) -> list:
+    """Warn for any long wall-layer LINE not consumed by a wall run (a possible
+    dropped wall). Short jamb/junction lines below min_len_mm are ignored. On a
+    clean drawing this is empty — it is the backstop that would have caught the
+    missing Compound Wall and the dropped short pier."""
+    u = getattr(dxf, "unit_to_mm", 25.4)
+    consumed = {lid for r in wall_records for lid in r.get("line_ids", [])}
+    orphans = [l for l in getattr(dxf, "lines", [])
+               if "wall" in l.layer.lower() and "elev" not in l.layer.lower()
+               and l.id not in consumed and l.length * u >= min_len_mm]
+    if not orphans:
+        return []
+    ids = sorted(l.id for l in orphans)
+    return [f"{len(orphans)} wall-layer line(s) ≥ {min_len_mm:.0f}mm not "
+            f"consumed by any wall run (possible dropped wall): ids {ids[:8]}"]
+
+
+def _unit_label(code):
+    return {1:"inches",4:"mm",6:"metres"}.get(code, f"code {code}")
+
+def _fmt_height(mm):
+    ft = mm / 304.8; ft_int = int(ft)
+    inch = round((ft - ft_int) * 12)
+    return f"{ft_int}′-{inch}″  ({mm:.0f} mm)"

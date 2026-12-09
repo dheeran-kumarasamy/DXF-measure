@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+
+# Env & secrets
+.env
+
+# Saved material profiles (data, not code)
+profiles/*.json
+
+# OS
+.DS_Store
+Thumbs.db

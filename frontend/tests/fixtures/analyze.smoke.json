@@ -1,0 +1,155 @@
+{
+  "schema_version": "2026-11-01.day5-smoke",
+  "file": "smoke-sample.dxf",
+  "engine": "geometry",
+  "authoritative": true,
+  "source_units": "mm",
+  "wall_height_mm": 3353,
+  "wall_height_display": "11′-0″  (3353 mm)",
+  "length_rule": "Wall run length = outer-face length",
+  "length_definition": {
+    "rule": "Wall run length = outer-face length",
+    "l_shaped_policy": "perimeter-trace, single run per continuous L wall",
+    "applies_to": ["Path A", "Path B"]
+  },
+  "legend_status": {
+    "present": true,
+    "required": false,
+    "used": true
+  },
+  "legend": [{
+    "label": "Brickwall",
+    "material": "Brickwall",
+    "thickness_mm": 230
+  }],
+  "walls": [
+    {
+      "material": "Brickwall",
+      "thickness_mm": 230,
+      "classification_source": "legend",
+      "run_count": 2,
+      "total_length_mm": 8000,
+      "total_length_m": 8,
+      "runs": [
+        {
+          "kind": "double-line",
+          "gross_length_mm": 5000,
+          "net_length_mm": 4700,
+          "column_deduction_mm": 300,
+          "thickness_mm": 230,
+          "line_ids": [1, 2]
+        },
+        {
+          "kind": "single-line",
+          "gross_length_mm": 3000,
+          "net_length_mm": 3000,
+          "column_deduction_mm": 0,
+          "thickness_mm": 230,
+          "line_ids": [3]
+        }
+      ]
+    }
+  ],
+  "columns": [
+    {
+      "type": "RC Column",
+      "block_name": "COL-230",
+      "pattern": "ANSI31",
+      "angle_deg": 90,
+      "width_mm": 230,
+      "height_mm": 230,
+      "count": 1,
+      "embedded": true,
+      "instances": [{
+        "x_mm": 2400,
+        "y_mm": 1200,
+        "rot_deg": 0,
+        "embedded": true
+      }]
+    }
+  ],
+  "openings": [
+    {
+      "type": "window",
+      "name": "W1",
+      "measured_width_mm": 1200,
+      "height_mm": 1200,
+      "nominal_width_mm": 1200,
+      "confidence": "high",
+      "source": "geometry",
+      "source_entity_id": "arc:10"
+    },
+    {
+      "type": "door",
+      "name": "D1",
+      "measured_width_mm": 900,
+      "height_mm": 2100,
+      "nominal_width_mm": 900,
+      "confidence": "high",
+      "source": "geometry",
+      "source_entity_id": "arc:11"
+    }
+  ],
+  "opening_filter_debug": {
+    "accepted": 2,
+    "rejected": 0
+  },
+  "wall_gaps": [
+    {
+      "x1_mm": 1000,
+      "y1_mm": 0,
+      "x2_mm": 2200,
+      "y2_mm": 0,
+      "width_mm": 1200
+    }
+  ],
+  "schedule": {
+    "rows": [
+      { "name": "W1", "nos": 1, "width_mm": 1200, "height_mm": 1200 },
+      { "name": "D1", "nos": 1, "width_mm": 900, "height_mm": 2100 }
+    ],
+    "count": 2,
+    "opening_total_nos": 2,
+    "source": "deterministic"
+  },
+  "schedule_reconciliation": {
+    "matched": 2,
+    "missing_in_geometry": 0,
+    "missing_in_schedule": 0
+  },
+  "plan": {
+    "bounds": { "minx": 0, "miny": 0, "maxx": 8000, "maxy": 5000 },
+    "segments": [
+      { "x1": 0, "y1": 0, "x2": 8000, "y2": 0 }
+    ],
+    "walls": [
+      { "id": "R1", "x1": 0, "y1": 0, "x2": 5000, "y2": 0, "net_length_mm": 4700 }
+    ],
+    "columns": [
+      { "id": "C1", "x": 2400, "y": 1200, "w": 230, "h": 230, "rot": 0, "type": "RC Column" }
+    ],
+    "openings": [
+      { "id": "O1", "x": 1600, "y": 0, "width_mm": 1200, "type": "window" }
+    ]
+  },
+  "volume": {
+    "gross_m3": 6.17,
+    "gross_ft3": 217.88,
+    "deduction_m3": 0.85,
+    "deduction_ft3": 30.02,
+    "deduction_thickness_source": "profile_fallback",
+    "deduction_thickness_mm": 230,
+    "column_deduction_m3": 0.04,
+    "column_deduction_ft3": 1.41,
+    "net_m3": 5.28,
+    "net_ft3": 186.45,
+    "opening_count": 2,
+    "wall_height_mm": 3353
+  },
+  "api": {
+    "total_cost_usd": 0,
+    "llm_used_for": null
+  },
+  "reconciliation_warnings": [],
+  "notes": "smoke fixture"
+}

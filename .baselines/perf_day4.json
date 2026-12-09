@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-01.day4",
+  "budget_policy": {
+    "relative_budget_multiplier": 1.25,
+    "ground_absolute_ceiling_sec": 8.0
+  },
+  "timings": {
+    "base": {
+      "path": "C:\\Users\\230246\\Downloads\\01. Base Drawing.dxf",
+      "iterations": 3,
+      "samples_sec": [
+        0.076405,
+        0.080293,
+        0.080919
+      ],
+      "median_sec": 0.080293,
+      "p95_sec": 0.080919
+    },
+    "ground": {
+      "path": "C:\\Users\\230246\\Downloads\\02. Ground Floor.dxf",
+      "iterations": 3,
+      "samples_sec": [
+        0.063085,
+        0.040814,
+        0.041939
+      ],
+      "median_sec": 0.041939,
+      "p95_sec": 0.063085
+    },
+    "second": {
+      "path": "C:\\Users\\230246\\Downloads\\04. Second Floor.dxf",
+      "iterations": 3,
+      "samples_sec": [
+        0.04878,
+        0.058307,
+        0.082948
+      ],
+      "median_sec": 0.058307,
+      "p95_sec": 0.082948
+    }
+  }
+}

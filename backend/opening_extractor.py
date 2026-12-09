@@ -1,0 +1,1159 @@
+"""
+Geometry-based opening extractor (Fix 2) — fully deterministic, no LLM.
+
+Windows are clustered from Window-layer LINEs into symbols (not counted per
+line). Doors/gates are resolved from block ARC geometry (leaf width = arc
+radius × |xscale|; a block with ≥2 arcs is a multi-leaf gate/door). The
+Opening Schedule (Fix 6), when present, is authoritative for type, height
+(lintel − sill) and nominal width; geometry stays authoritative for what is
+physically drawn (counts/positions).
+"""
+from __future__ import annotations
+import math
+from collections import defaultdict
+
+WINDOW_GAP_MM = 300.0      # chain Window-layer lines within this gap into a symbol
+MIN_WINDOW_MM = 300.0      # ignore window scraps shorter than this
+MAX_WINDOW_MM = 2500.0     # reject oversized spans (railings/outlines/slab edges)
+WIDTH_MATCH_TOL_MM = 200.0  # schedule↔geometry width match tolerance
+WINDOW_ORIENTATION_TOL_DEG = 12.0
+WINDOW_SINGLE_LINE_LOW_CONF = True
+EDGE_NEAR_EXTENT_MARGIN_RATIO = 0.03
+WINDOW_GAP_WIDTH_TOL_MM = 300.0
+WINDOW_GAP_POSITION_TOL_MM = 150.0
+WINDOW_SHAPE_MIN_LINES = 2
+WINDOW_SHAPE_MAX_LINES = 4
+WINDOW_SHAPE_SPREAD_MAX_MM = 600.0
+WINDOW_SHAPE_LENGTH_TOL_RATIO = 0.35
+STD_DOOR_H_MM = 2100.0
+STD_WINDOW_H_MM = 1200.0
+
+# ─── Bug-1 fix: wall-path tolerance buffer ───────────────────────────────────
+# Many DXFs draw window symbols directly over an unbroken wall — there is no
+# physical "gap" entity in the polyline.  When a candidate cluster on a glass /
+# window-opening layer is parallel-to and overlaps a real wall LINE within this
+# spatial tolerance, treat it as a valid window even without a derived gap.
+WINDOW_WALL_PROXIMITY_MM = 300.0          # perpendicular tolerance to wall axis
+WINDOW_WALL_OVERLAP_FACTOR = 0.5          # ≥50% of cluster span must overlap wall
+WALL_PROXIMITY_LAYERS = (
+    "a-glass",
+    "a-window opening",
+    "a-window",
+)
+
+# ─── Column-aware opening boundaries (wall↔wall, wall↔column, column↔column) ──
+# Central invariant: a column footprint edge is a valid opening jamb, exactly
+# like a wall-face line.  These tunables drive the gap-anchored window seeding
+# and single-line column-jamb promotion that recover windows packed against, or
+# sandwiched between, embedded RC columns.
+#
+# Gap-anchored seeding: for every detected wall gap (a break in a wall face that
+# is bounded by wall material OR a column on either end), gather the glazing
+# LINEs that fall *inside* that gap span and emit one window for the gap.  This
+# is robust against the union-find cluster collapse that previously fused several
+# windows + bridging face lines into a single oversized, zero-width blob.
+GAP_SEED_MAX_MM = 3500.0          # max plausible window width (applied to a gap)
+GAP_SEED_PERP_TOL_MM = 270.0      # ≥ wall thickness so both wall faces capture
+                                  # the same glazing lines (de-duped afterwards)
+GAP_SEED_CONTAIN_MARGIN_MM = 90.0  # a glazing line must stay within the gap span
+                                   # (+margin) — this rejects long bridging/face
+                                   # lines that span solid wall between windows
+GAP_SEED_MIN_COVER_RATIO = 0.45   # a glazing line must cover ≥45% of the gap
+GAP_SEED_MIN_LINES = 1            # at least one contained glazing line
+GAP_SEED_DEDUP_MM = 200.0         # collapse the two wall-face gaps of one window
+JAMB_FACE_TOL_MM = 120.0          # endpoint "lands on a wall/column face" tol
+COLUMN_FOOTPRINT_PAD_MM = 5.0     # tolerance when masking column-edge lines
+
+
+def _column_footprints(columns, unit_to_mm):
+    """
+    Flatten the column report into axis-aligned footprint rectangles (mm).
+
+    Each instance of every column group becomes a rectangle centred on
+    (x_mm, y_mm) with the group's width/height.  These rectangles are used both
+    as *jamb-capable boundaries* (a column face can close an opening) and to mask
+    column-edge line segments out of the window line-clustering input.
+    """
+    rects = []
+    for g in columns or []:
+        w = float(g.get("width_mm") or 0.0)
+        h = float(g.get("height_mm") or 0.0)
+        if w <= 0.0 or h <= 0.0:
+            continue
+        for inst in g.get("instances", []) or []:
+            cx = float(inst.get("x_mm") or 0.0)
+            cy = float(inst.get("y_mm") or 0.0)
+            rects.append({
+                "cx": cx,
+                "cy": cy,
+                "w": w,
+                "h": h,
+                "minx": cx - w / 2.0,
+                "maxx": cx + w / 2.0,
+                "miny": cy - h / 2.0,
+                "maxy": cy + h / 2.0,
+                "type": g.get("type"),
+            })
+    return rects
+
+
+def _line_in_column_footprint(line, unit_to_mm, footprints, pad=COLUMN_FOOTPRINT_PAD_MM):
+    """True when a LINE lies on/inside a column footprint (an edge of the block)."""
+    if not footprints:
+        return False
+    x1 = line.x1 * unit_to_mm
+    y1 = line.y1 * unit_to_mm
+    x2 = line.x2 * unit_to_mm
+    y2 = line.y2 * unit_to_mm
+    for f in footprints:
+        if (f["minx"] - pad <= x1 <= f["maxx"] + pad and
+                f["minx"] - pad <= x2 <= f["maxx"] + pad and
+                f["miny"] - pad <= y1 <= f["maxy"] + pad and
+                f["miny"] - pad <= y2 <= f["maxy"] + pad):
+            return True
+    return False
+
+
+def _column_jamb_points(footprints):
+    """
+    Face-centre points of every column footprint — the locations a single
+    glazing line's open end may legitimately abut.  Returns a list of (x, y) mm.
+    """
+    pts = []
+    for f in footprints or []:
+        cx, cy = f["cx"], f["cy"]
+        pts.append((f["minx"], cy))
+        pts.append((f["maxx"], cy))
+        pts.append((cx, f["miny"]))
+        pts.append((cx, f["maxy"]))
+        # corners too (column abutting at a corner)
+        pts.append((f["minx"], f["miny"]))
+        pts.append((f["minx"], f["maxy"]))
+        pts.append((f["maxx"], f["miny"]))
+        pts.append((f["maxx"], f["maxy"]))
+    return pts
+
+
+def _line_orientation(line):
+    """'h' (horizontal), 'v' (vertical) or 'd' (diagonal) within window tol."""
+    a = (getattr(line, "angle_deg", 0.0) or 0.0) % 180.0
+    if a <= WINDOW_ORIENTATION_TOL_DEG or a >= 180.0 - WINDOW_ORIENTATION_TOL_DEG:
+        return "h"
+    if abs(a - 90.0) <= WINDOW_ORIENTATION_TOL_DEG:
+        return "v"
+    return "d"
+
+
+def _seed_windows_from_gaps(lines, wall_gaps, unit_to_mm, footprints):
+    """
+    Requirement 3 & 5 — gap/column-aware window seeding.
+
+    For each detected wall gap (already produced for wall↔wall, wall↔column and
+    column↔column boundaries, since a wall face simply breaks at the opening),
+    collect the glazing LINEs that are parallel to the gap axis and *contained*
+    within the gap span, then emit one window candidate per gap.  Long bridging
+    "face" lines (which span solid wall between windows and previously fused
+    clusters) are excluded by the containment test.
+
+    Returns (seed_syms, consumed_line_ids).
+    """
+    seeds = []
+    consumed = set()
+    if not wall_gaps:
+        return seeds, consumed
+
+    for g in wall_gaps:
+        gw = float(g.get("width_mm") or 0.0)
+        if gw < MIN_WINDOW_MM or gw > GAP_SEED_MAX_MM:
+            continue
+        ax = (g.get("axis_angle_deg") or 0.0) % 180.0
+        vertical = abs(ax - 90.0) <= WINDOW_ORIENTATION_TOL_DEG
+        gx1 = float(g.get("x1_mm", 0.0)); gy1 = float(g.get("y1_mm", 0.0))
+        gx2 = float(g.get("x2_mm", 0.0)); gy2 = float(g.get("y2_mm", 0.0))
+        if vertical:
+            g_perp = (gx1 + gx2) / 2.0
+            gt0, gt1 = sorted((gy1, gy2))
+        else:
+            g_perp = (gy1 + gy2) / 2.0
+            gt0, gt1 = sorted((gx1, gx2))
+
+        matched = []
+        for l in lines:
+            if l.id in consumed:
+                continue
+            lang = (getattr(l, "angle_deg", 0.0) or 0.0) % 180.0
+            da = abs(lang - ax)
+            da = min(da, 180.0 - da)
+            if da > WINDOW_ORIENTATION_TOL_DEG:
+                continue
+            x1 = l.x1 * unit_to_mm; y1 = l.y1 * unit_to_mm
+            x2 = l.x2 * unit_to_mm; y2 = l.y2 * unit_to_mm
+            if vertical:
+                lperp = (x1 + x2) / 2.0
+                lt0, lt1 = sorted((y1, y2))
+            else:
+                lperp = (y1 + y2) / 2.0
+                lt0, lt1 = sorted((x1, x2))
+            if abs(lperp - g_perp) > GAP_SEED_PERP_TOL_MM:
+                continue
+            # Containment: the glazing line must sit within the gap span; this
+            # rejects long face/bridge lines that run across solid wall.
+            if lt0 < gt0 - GAP_SEED_CONTAIN_MARGIN_MM:
+                continue
+            if lt1 > gt1 + GAP_SEED_CONTAIN_MARGIN_MM:
+                continue
+            if (lt1 - lt0) < GAP_SEED_MIN_COVER_RATIO * gw:
+                continue
+            matched.append(l)
+
+        if len(matched) < GAP_SEED_MIN_LINES:
+            continue
+
+        xs = [c for l in matched for c in (l.x1, l.x2)]
+        ys = [c for l in matched for c in (l.y1, l.y2)]
+        cx = sum(c for l in matched for c in (l.x1, l.x2)) / (2 * len(matched))
+        cy = sum(c for l in matched for c in (l.y1, l.y2)) / (2 * len(matched))
+        bb = {
+            "minx": min(xs) * unit_to_mm, "maxx": max(xs) * unit_to_mm,
+            "miny": min(ys) * unit_to_mm, "maxy": max(ys) * unit_to_mm,
+        }
+        for l in matched:
+            consumed.add(l.id)
+        seeds.append({
+            "measured_width_mm": round(gw, 1),
+            "n_lines": len(matched),
+            "cx": cx,
+            "cy": cy,
+            "confidence": "high",
+            "gap_id": g.get("id"),
+            "axis": ax,
+            "bbox": bb,
+            "reason": "gap_matched",
+        })
+
+    # De-duplicate the two wall-face gaps of one physical opening (they capture
+    # the same glazing lines and produce the same centre/width).  Keep the first
+    # (lowest gap id), preserving the historical widths of already-correct
+    # windows.
+    deduped = []
+    seen = set()
+    for s in seeds:
+        key = (
+            "v" if abs((s["axis"] % 180.0) - 90.0) <= WINDOW_ORIENTATION_TOL_DEG else "h",
+            round((s["cx"] * unit_to_mm) / GAP_SEED_DEDUP_MM),
+            round((s["cy"] * unit_to_mm) / GAP_SEED_DEDUP_MM),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(s)
+    return deduped, consumed
+
+
+def _split_cluster(members, unit_to_mm, footprints):
+    """
+    Requirement 2 — split an oversized cluster instead of rejecting it.
+
+    Drops long bridging/face lines (length > MAX_WINDOW_MM, which are not
+    glazing), separates the remainder by orientation (column-corner fusions mix
+    H and V edges) and re-clusters each orientation group.  Returns a list of
+    sub-clusters for independent re-evaluation.
+    """
+    glazing = [l for l in members if (l.length * unit_to_mm) <= MAX_WINDOW_MM]
+    if not glazing:
+        return []
+    horiz = [l for l in glazing if _line_orientation(l) == "h"]
+    vert = [l for l in glazing if _line_orientation(l) == "v"]
+    subs = []
+    for group in (horiz, vert):
+        if group:
+            subs.extend(_cluster_window_lines(group, unit_to_mm))
+    return subs
+
+
+def _single_line_column_jamb(line, unit_to_mm, footprints, wall_gaps):
+    """
+    Requirement 4 — promote a single glazing line when *both* of its ends abut a
+    jamb-capable edge (a wall-face/gap end or a column face).  Returns True when
+    the line is a valid window edge, else False.
+    """
+    jamb_pts = list(_column_jamb_points(footprints))
+    for g in wall_gaps or []:
+        jamb_pts.append((float(g.get("x1_mm", 0.0)), float(g.get("y1_mm", 0.0))))
+        jamb_pts.append((float(g.get("x2_mm", 0.0)), float(g.get("y2_mm", 0.0))))
+    if not jamb_pts:
+        return False
+    ends = [(line.x1 * unit_to_mm, line.y1 * unit_to_mm),
+            (line.x2 * unit_to_mm, line.y2 * unit_to_mm)]
+    bounded = 0
+    for ex, ey in ends:
+        if any(math.hypot(ex - px, ey - py) <= JAMB_FACE_TOL_MM for px, py in jamb_pts):
+            bounded += 1
+    return bounded >= 2
+
+
+def _distance_between_lines_mm(a, b, unit_to_mm):
+    pa = [(a.x1, a.y1), (a.x2, a.y2)]
+    pb = [(b.x1, b.y1), (b.x2, b.y2)]
+    return min(math.hypot((p[0] - q[0]) * unit_to_mm, (p[1] - q[1]) * unit_to_mm)
+               for p in pa for q in pb)
+
+
+def _cluster_window_and_glass_lines(window_opening_lines, glass_lines, unit_to_mm):
+    all_lines = list(window_opening_lines or []) + list(glass_lines or [])
+    clusters = []
+    used = set()
+    for i, line_a in enumerate(all_lines):
+        if i in used:
+            continue
+        cluster = [line_a]
+        used.add(i)
+        for j, line_b in enumerate(all_lines):
+            if j in used:
+                continue
+            if _distance_between_lines_mm(line_a, line_b, unit_to_mm) < 300.0:
+                cluster.append(line_b)
+                used.add(j)
+        clusters.append(cluster)
+    return clusters
+
+
+def _cluster_width_mm(members, unit_to_mm):
+    xs = [c for l in members for c in (l.x1, l.x2)]
+    ys = [c for l in members for c in (l.y1, l.y2)]
+    if not xs or not ys:
+        return 0.0
+    return max((max(xs) - min(xs)) * unit_to_mm, (max(ys) - min(ys)) * unit_to_mm)
+
+
+def _merge_double_leaf_doors(doors):
+    merged = []
+    used = set()
+
+    for i, da in enumerate(doors):
+        if i in used:
+            continue
+        partner = None
+        for j, db in enumerate(doors):
+            if j in used or j == i:
+                continue
+            same_block = da.get("block") == db.get("block")
+            opposite_mirror = da.get("mirrored") != db.get("mirrored")
+            wa = float(da.get("nominal_width_mm") or 0)
+            wb = float(db.get("nominal_width_mm") or 0)
+            similar_nom = abs(wa - wb) <= 5
+            near = math.dist((float(da.get("x_mm", 0)), float(da.get("y_mm", 0))),
+                             (float(db.get("x_mm", 0)), float(db.get("y_mm", 0)))) <= 300
+            if same_block and opposite_mirror and similar_nom and near:
+                partner = (j, db)
+                break
+
+        if partner:
+            j, db = partner
+            used.add(i)
+            used.add(j)
+            aw = float(da.get("measured_width_mm") or 0)
+            bw = float(db.get("measured_width_mm") or 0)
+            an = float(da.get("nominal_width_mm") or 0)
+            bn = float(db.get("nominal_width_mm") or 0)
+            merged.append({
+                **da,
+                "leaf_count": 2,
+                "leaf_widths_mm": [round(aw, 1), round(bw, 1)],
+                "measured_width_mm": round(aw + bw, 1),
+                "nominal_width_mm": round(an + bn, 1) if (an or bn) else None,
+                "width_mm": round((an or aw) + (bn or bw), 1),
+                "x_mm": round((float(da.get("x_mm", 0)) + float(db.get("x_mm", 0))) / 2.0, 1),
+                "y_mm": round((float(da.get("y_mm", 0)) + float(db.get("y_mm", 0))) / 2.0, 1),
+                "mirrored": None,
+            })
+        else:
+            used.add(i)
+            merged.append(da)
+
+    return merged
+
+
+def _is_window_layer(name: str) -> bool:
+    n = (name or "").lower()
+    return "window" in n and "elev" not in n
+
+
+def _is_mixed_opening_layer(name: str) -> bool:
+    n = (name or "").lower()
+    return ("door" in n and "window" in n and "elev" not in n)
+
+
+def _cluster_window_lines(lines, unit_to_mm):
+    """Union-find chain Window LINEs into symbols by nearest-endpoint gap."""
+    tol = WINDOW_GAP_MM / unit_to_mm
+    parent = {l.id: l.id for l in lines}
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]; a = parent[a]
+        return a
+
+    def gap(a, b):
+        pa = [(a.x1, a.y1), (a.x2, a.y2)]
+        pb = [(b.x1, b.y1), (b.x2, b.y2)]
+        return min(math.hypot(p[0]-q[0], p[1]-q[1]) for p in pa for q in pb)
+
+    for i in range(len(lines)):
+        for j in range(i + 1, len(lines)):
+            if gap(lines[i], lines[j]) <= tol:
+                parent[find(lines[i].id)] = find(lines[j].id)
+
+    comps = defaultdict(list)
+    for l in lines:
+        comps[find(l.id)].append(l)
+    return list(comps.values())
+
+
+def _cluster_span_mm(members, unit_to_mm):
+    xs = [c for l in members for c in (l.x1, l.x2)]
+    ys = [c for l in members for c in (l.y1, l.y2)]
+    return max(max(xs) - min(xs), max(ys) - min(ys)) * unit_to_mm
+
+
+def _cluster_bbox_mm(members, unit_to_mm):
+    xs = [c for l in members for c in (l.x1, l.x2)]
+    ys = [c for l in members for c in (l.y1, l.y2)]
+    return {
+        "minx": min(xs) * unit_to_mm,
+        "maxx": max(xs) * unit_to_mm,
+        "miny": min(ys) * unit_to_mm,
+        "maxy": max(ys) * unit_to_mm,
+    }
+
+
+def _cluster_axis_angle(members):
+    if not members:
+        return None
+    angles = []
+    for l in members:
+        a = l.angle_deg % 180
+        angles.append(a)
+    base = angles[0]
+    for a in angles[1:]:
+        da = abs(a - base)
+        da = min(da, 180 - da)
+        if da > WINDOW_ORIENTATION_TOL_DEG:
+            return None
+
+    # Stable mean on a modulo-180 axis. If a cluster straddles 0/180 wrap,
+    # unwrap large angles for averaging.
+    if (max(angles) - min(angles)) > 90:
+        unwrapped = [a - 180 if a > 90 else a for a in angles]
+        mean = sum(unwrapped) / len(unwrapped)
+        return mean % 180
+    return sum(angles) / len(angles)
+
+
+def _touches_extent(bb, extent, margin_mm):
+    if not extent:
+        return False
+    return (
+        abs(bb["minx"] - extent["minx"]) <= margin_mm or
+        abs(bb["maxx"] - extent["maxx"]) <= margin_mm or
+        abs(bb["miny"] - extent["miny"]) <= margin_mm or
+        abs(bb["maxy"] - extent["maxy"]) <= margin_mm
+    )
+
+
+def _line_extent_mm(lines, unit_to_mm):
+    if not lines:
+        return None
+    xs = [c for l in lines for c in (l.x1, l.x2)]
+    ys = [c for l in lines for c in (l.y1, l.y2)]
+    return {
+        "minx": min(xs) * unit_to_mm,
+        "maxx": max(xs) * unit_to_mm,
+        "miny": min(ys) * unit_to_mm,
+        "maxy": max(ys) * unit_to_mm,
+    }
+
+
+def _distance_point_to_segment(px, py, x1, y1, x2, y2):
+    vx, vy = x2 - x1, y2 - y1
+    wx, wy = px - x1, py - y1
+    c1 = vx * wx + vy * wy
+    if c1 <= 0:
+        return math.hypot(px - x1, py - y1)
+    c2 = vx * vx + vy * vy
+    if c2 <= c1:
+        return math.hypot(px - x2, py - y2)
+    b = c1 / c2
+    bx, by = x1 + b * vx, y1 + b * vy
+    return math.hypot(px - bx, py - by)
+
+
+def _cluster_matches_wall_gap(cx_mm, cy_mm, width_mm, axis_angle, wall_gaps):
+    if not wall_gaps:
+        return None
+    for g in wall_gaps:
+        gap_width = float(g.get("width_mm", 0) or 0)
+        if abs(gap_width - width_mm) > WINDOW_GAP_WIDTH_TOL_MM:
+            continue
+        ga = (g.get("axis_angle_deg", 0.0) or 0.0) % 180
+        da = abs((axis_angle or 0) - ga)
+        da = min(da, 180 - da)
+        if da > WINDOW_ORIENTATION_TOL_DEG:
+            continue
+        d = _distance_point_to_segment(
+            cx_mm,
+            cy_mm,
+            g.get("x1_mm", 0.0),
+            g.get("y1_mm", 0.0),
+            g.get("x2_mm", 0.0),
+            g.get("y2_mm", 0.0),
+        )
+        if d <= WINDOW_GAP_POSITION_TOL_MM:
+            return g
+    return None
+
+
+def _cluster_matches_wall_axis(
+    cx_mm,
+    cy_mm,
+    width_mm,
+    axis_angle,
+    wall_lines,
+    unit_to_mm,
+    tol_mm: float = WINDOW_WALL_PROXIMITY_MM,
+    overlap_factor: float = WINDOW_WALL_OVERLAP_FACTOR,
+):
+    """
+    Bug-1 fix: tolerance-buffer match against the actual wall LINE path.
+
+    Returns the matched wall line (or None).  A cluster matches when:
+
+      * it is parallel to the wall line (within WINDOW_ORIENTATION_TOL_DEG),
+      * its centre lies within `tol_mm` perpendicular distance of the wall axis,
+      * its longitudinal span overlaps the wall segment by at least
+        `overlap_factor` × cluster width.
+
+    This recovers windows drawn directly over a continuous wall (no derived
+    "gap" present), which previously triggered ``single_line_no_gap_match`` or
+    ``shape_not_confident_without_gap`` rejection reasons.
+    """
+    if not wall_lines or axis_angle is None or width_mm <= 0:
+        return None
+
+    half_width = width_mm * 0.5
+    min_overlap = max(0.0, overlap_factor * width_mm)
+
+    for ln in wall_lines:
+        # Native → mm endpoints.
+        x1_mm = ln.x1 * unit_to_mm
+        y1_mm = ln.y1 * unit_to_mm
+        x2_mm = ln.x2 * unit_to_mm
+        y2_mm = ln.y2 * unit_to_mm
+
+        # Parallelism test (mod 180).
+        wall_angle = (getattr(ln, "angle_deg", 0.0) or 0.0) % 180.0
+        da = abs((axis_angle % 180.0) - wall_angle)
+        da = min(da, 180 - da)
+        if da > WINDOW_ORIENTATION_TOL_DEG:
+            continue
+
+        # Perpendicular distance from cluster centre to the wall segment.
+        perp = _distance_point_to_segment(cx_mm, cy_mm, x1_mm, y1_mm, x2_mm, y2_mm)
+        if perp > tol_mm:
+            continue
+
+        # Longitudinal overlap: project both onto the wall direction.
+        wx, wy = (x2_mm - x1_mm), (y2_mm - y1_mm)
+        wlen = math.hypot(wx, wy)
+        if wlen < 1e-6:
+            continue
+        ux, uy = wx / wlen, wy / wlen
+
+        # Project the wall (t-range) and the cluster footprint (centre ± half_width).
+        wt0 = 0.0
+        wt1 = wlen
+        ct = (cx_mm - x1_mm) * ux + (cy_mm - y1_mm) * uy
+        ct0, ct1 = ct - half_width, ct + half_width
+        overlap = max(0.0, min(wt1, ct1) - max(wt0, ct0))
+        if overlap < min_overlap:
+            continue
+
+        return ln
+
+    return None
+
+
+def _is_well_formed_window_shape(members, unit_to_mm, axis_angle):
+    if axis_angle is None:
+        return False
+    if not (WINDOW_SHAPE_MIN_LINES <= len(members) <= WINDOW_SHAPE_MAX_LINES):
+        return False
+
+    lengths = [l.length * unit_to_mm for l in members]
+    if not lengths:
+        return False
+    max_len = max(lengths)
+    if max_len <= 0:
+        return False
+    # No length-ratio check here: a valid window symbol can have end-cap lines
+    # that are shorter than the main span lines.  The span filter (MIN/MAX_WINDOW_MM)
+    # already rejects outliers at the cluster level.
+
+    r = math.radians(axis_angle)
+    nx, ny = -math.sin(r), math.cos(r)
+    perp_vals = []
+    for l in members:
+        mx = (l.x1 + l.x2) / 2.0
+        my = (l.y1 + l.y2) / 2.0
+        perp_vals.append((mx * nx + my * ny) * unit_to_mm)
+    if not perp_vals:
+        return False
+    return (max(perp_vals) - min(perp_vals)) <= WINDOW_SHAPE_SPREAD_MAX_MM
+
+
+def _centroid(members):
+    xs = [c for l in members for c in (l.x1, l.x2)]
+    ys = [c for l in members for c in (l.y1, l.y2)]
+    return sum(xs) / len(xs), sum(ys) / len(ys)
+
+
+def _type_from_description(desc: str) -> str:
+    d = (desc or "").lower()
+    if "slid" in d:
+        return "door"          # sliding door
+    if "door" in d:
+        return "door"
+    if "glaz" in d or "glad" in d or "window" in d:
+        return "window"
+    if "open" in d:
+        return "opening"
+    return "window"
+
+
+def _match_schedule(width_mm, schedule, used_counts, allowed_types):
+    """
+    Nearest schedule row by width, within tolerance, restricted to compatible
+    types (so a Window-layer symbol never matches a Door row) and respecting each
+    row's Nos count (a row with Nos=2 can back two drawn symbols).
+    """
+    best, best_d = None, WIDTH_MATCH_TOL_MM
+    for r in schedule or []:
+        if _type_from_description(r["description"]) not in allowed_types:
+            continue
+        if used_counts.get(id(r), 0) >= max(1, r.get("nos", 1)):
+            continue
+        d = abs(r["width_mm"] - width_mm)
+        if d < best_d:           # strict: ties prefer the earlier schedule row
+            best, best_d = r, d
+    return best
+
+
+def physical_opening_count(dxf) -> int:
+    """
+    Independently count the opening ENTITIES physically present in the drawing —
+    window symbols (clustered Window-layer lines ≥ MIN_WINDOW_MM) plus door/gate
+    block INSERTs (blocks that contain ARCs). Used by reconciliation to detect
+    when the extractor drops an entity that exists in the file (e.g. the gate);
+    it deliberately does NOT call extract_openings, so the check is not circular.
+    """
+    u = getattr(dxf, "unit_to_mm", 25.4)
+    wlines = [l for l in getattr(dxf, "lines", []) if _is_window_layer(l.layer)]
+    n_windows = sum(1 for members in _cluster_window_lines(wlines, u)
+                    if _cluster_span_mm(members, u) >= MIN_WINDOW_MM)
+    block_arcs = getattr(dxf, "block_arcs", {}) or {}
+    n_blocks = sum(1 for ins in (getattr(dxf, "inserts", []) or [])
+                   if block_arcs.get(getattr(ins, "block_name", None)))
+    return n_windows + n_blocks
+
+
+def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
+                     columns=None, return_debug: bool = False):
+    """
+    Return one opening record per drawn symbol, merged with the schedule.
+
+    When return_debug=True, returns (openings, debug_info) where debug_info
+    contains accepted/rejected window-cluster reasons for diagnostics.
+
+    ``wall_lines`` (optional, Bug-1 fix): the structural wall LINE entities used
+    to validate window candidates against a tolerance-buffer wall match. When
+    omitted, the function falls back to scanning ``dxf.lines`` for wall layers.
+
+    ``columns`` (optional): the detected column report.  Column footprint faces
+    act as valid opening jambs, so windows bounded by wall↔column or
+    column↔column are recovered (not just wall↔wall).  This also masks
+    column-edge line segments out of the window line-clustering input so they no
+    longer fuse glazing lines into oversized zero-width blobs.
+    """
+    u = getattr(dxf, "unit_to_mm", 25.4)
+    schedule = schedule or []
+    used_counts: dict = {}     # id(row) -> how many drawn symbols matched it
+    openings = []
+    cluster_debug = []
+
+    # Resolve the set of wall lines used by the wall-axis tolerance matcher.
+    # Defer import to avoid a circular dependency at module load.
+    if wall_lines is None:
+        try:
+            from wall_extractor import is_wall_layer as _is_wall_layer  # type: ignore
+            wall_lines = [
+                l for l in (getattr(dxf, "lines", []) or [])
+                if _is_wall_layer(getattr(l, "layer", "") or "")
+            ]
+        except Exception:
+            wall_lines = []
+
+    def _dbg(members, width_mm=None, status="rejected", reason="", confidence=None, gap_id=None):
+        cx, cy = _centroid(members)
+        cluster_debug.append({
+            "n_lines": len(members),
+            "width_mm": round(float(width_mm or 0.0), 1),
+            "x_mm": round(cx * u, 1),
+            "y_mm": round(cy * u, 1),
+            "status": status,
+            "reason": reason,
+            "confidence": confidence,
+            "gap_id": gap_id,
+        })
+
+    # ── A. Windows: two-layer pairing from A-Window Opening + A-Glass ───────
+    wopen_lines = [l for l in dxf.lines if (getattr(l, "layer", "") or "").lower() == "a-window opening"]
+    glass_lines = [l for l in dxf.lines if (getattr(l, "layer", "") or "").lower() == "a-glass"]
+    wlines = [
+        l for l in dxf.lines
+        if _is_window_layer(l.layer) or _is_mixed_opening_layer(l.layer)
+        or (getattr(l, "layer", "") or "").lower() in {"a-window opening", "a-glass"}
+    ]
+    # Compute drawing extent from non-opening lines only.  If we used window-layer
+    # lines, a test (or drawing) with only window lines would make extent equal
+    # the cluster bbox, triggering a false "touches_drawing_extent" rejection.
+    non_opening_lines = [
+        l for l in (getattr(dxf, "lines", []) or [])
+        if not _is_window_layer(l.layer) and not _is_mixed_opening_layer(l.layer)
+    ]
+    extent = _line_extent_mm(non_opening_lines, u)
+    margin_mm = 0.0
+    if extent:
+        span = max(extent["maxx"] - extent["minx"], extent["maxy"] - extent["miny"])
+        margin_mm = span * EDGE_NEAR_EXTENT_MARGIN_RATIO
+
+    # Plan-extent guard: a shape-only (non gap-matched) window must lie inside the
+    # structural wall envelope.  This rejects elevation/section glazing geometry
+    # drawn below or beside the plan (e.g. on IC_elevation line) without harming
+    # gap-anchored windows, which are inherently inside the wall structure.
+    wall_extent = _line_extent_mm(wall_lines, u)
+    wall_extent_margin = 0.0
+    if wall_extent:
+        wspan = max(wall_extent["maxx"] - wall_extent["minx"],
+                    wall_extent["maxy"] - wall_extent["miny"])
+        wall_extent_margin = max(500.0, wspan * 0.02)
+
+    def _inside_wall_extent(cx_mm, cy_mm):
+        # Apply this guard only when the drawing has enough structural wall
+        # context. Some samples expose only a tiny subset of wall LINEs on
+        # wall-named layers; in those cases the extent is not representative
+        # and would falsely reject valid windows.
+        if not wall_extent or len(wall_lines or []) < 4:
+            return True
+        return (wall_extent["minx"] - wall_extent_margin <= cx_mm <= wall_extent["maxx"] + wall_extent_margin and
+                wall_extent["miny"] - wall_extent_margin <= cy_mm <= wall_extent["maxy"] + wall_extent_margin)
+
+    # Column footprints — used both as jamb-capable opening boundaries and to mask
+    # column-edge segments out of the clustering input (requirement 1).
+    col_footprints = _column_footprints(columns, u)
+
+    win_syms = []
+
+    # ── A1. Gap-anchored seeding (requirements 3 & 5) ───────────────────────
+    # A column edge is a valid jamb: wall-face gaps already exist at wall↔column
+    # and column↔column openings (the wall face simply breaks there).  Seed one
+    # window per gap that contains glazing lines.  This recovers windows packed
+    # against / sandwiched between embedded columns and consumes their glazing
+    # lines so the legacy clustering below cannot re-fuse them.
+    seed_syms, consumed_ids = _seed_windows_from_gaps(wlines, wall_gaps, u, col_footprints)
+    for s in seed_syms:
+        win_syms.append(s)
+        members_for_dbg = [l for l in wlines if l.id in consumed_ids]
+        cluster_debug.append({
+            "n_lines": s["n_lines"],
+            "width_mm": round(float(s["measured_width_mm"]), 1),
+            "x_mm": round(s["cx"] * u, 1),
+            "y_mm": round(s["cy"] * u, 1),
+            "status": "accepted",
+            "reason": s.get("reason", "gap_matched"),
+            "confidence": s.get("confidence", "high"),
+            "gap_id": s.get("gap_id"),
+        })
+
+    # ── A2. Legacy clustering on the remaining (unconsumed) glazing lines ────
+    # Mask column-edge segments (requirement 1) and exclude already-consumed
+    # glazing lines so the union-find clustering cannot rebuild oversized blobs.
+    def _avail(seq):
+        return [l for l in (seq or [])
+                if l.id not in consumed_ids
+                and not _line_in_column_footprint(l, u, col_footprints)]
+
+    clusters = _cluster_window_and_glass_lines(_avail(wopen_lines), _avail(glass_lines), u)
+    if not clusters:
+        clusters = _cluster_window_lines(_avail(wlines), u)
+
+    # Requirement 2: split oversized clusters at column footprints / orientation
+    # boundaries instead of rejecting them outright.
+    expanded = []
+    for members in clusters:
+        oversized = (
+            _cluster_span_mm(members, u) > MAX_WINDOW_MM
+            or any((l.length * u) > MAX_WINDOW_MM for l in members)
+        )
+        if oversized and len(members) > 1:
+            subs = _split_cluster(members, u, col_footprints)
+            if subs:
+                expanded.extend(subs)
+            else:
+                _dbg(members, status="rejected", reason="oversized_face_geometry_not_window")
+        else:
+            expanded.append(members)
+
+    for members in expanded:
+        width = _cluster_width_mm(members, u)
+        # Span sanity cap applied AFTER splitting (requirement: max after split).
+        if width < MIN_WINDOW_MM or width > MAX_WINDOW_MM:
+            _dbg(members, width, status="rejected", reason="cluster_span_out_of_bounds")
+            continue
+
+        bb = _cluster_bbox_mm(members, u)
+        # Fix 3c: Don't reject windows just for touching drawing extent. Perimeter 
+        # windows are normal. Only use this as part of confidence assessment.
+        touches_extent = _touches_extent(bb, extent, margin_mm) if extent else False
+
+        # Filter 2: orientation-consistent signature only (reject mixed H+V).
+        axis = _cluster_axis_angle(members)
+        if axis is None:
+            _dbg(members, width, status="rejected", reason="mixed_cluster_orientation")
+            continue
+
+        cx, cy = _centroid(members)
+        wo_count = sum(1 for l in members if (getattr(l, "layer", "") or "").lower() == "a-window opening")
+        glass_count = sum(1 for l in members if (getattr(l, "layer", "") or "").lower() == "a-glass")
+        gap_match = _cluster_matches_wall_gap(
+            cx * u,
+            cy * u,
+            width,
+            axis,
+            wall_gaps,
+        )
+
+        # Bug-1 fix: tolerance-buffer wall-path match.  When the cluster sits on
+        # an A-Glass / A-Window Opening / A-Window layer, parallel to and within
+        # 300 mm of a real wall LINE, treat that as evidence the window is real
+        # — even when no derived wall-gap exists.
+        on_wall_layer = any(
+            (getattr(l, "layer", "") or "").lower() in WALL_PROXIMITY_LAYERS
+            for l in members
+        )
+        wall_axis_match = None
+        if on_wall_layer and not gap_match:
+            wall_axis_match = _cluster_matches_wall_axis(
+                cx * u, cy * u, width, axis, wall_lines, u
+            )
+
+        # Single-line candidates with no wall-gap and no wall-axis match: promote
+        # only when *both* ends abut a jamb-capable edge — a wall face or a
+        # COLUMN face (requirement 4).  Otherwise reject with a specific reason
+        # (never the blanket ``single_line_no_gap_match``).
+        column_jamb = False
+        if (
+            WINDOW_SINGLE_LINE_LOW_CONF
+            and len(members) == 1
+            and not gap_match
+            and not wall_axis_match
+        ):
+            column_jamb = _single_line_column_jamb(members[0], u, col_footprints, wall_gaps)
+            if not column_jamb:
+                _dbg(members, width, status="rejected", reason="single_line_open_end_unbounded")
+                continue
+
+        if wo_count >= 1 and glass_count >= 1:
+            confidence = "high"
+            measured_width = width
+            gap_id = None
+            reason = "two_layer_pair"
+        elif gap_match:
+            confidence = "high"
+            measured_width = float(gap_match.get("width_mm") or width)
+            gap_id = gap_match.get("id")
+            reason = "gap_matched"
+        elif wall_axis_match is not None:
+            # Bug-1 fix: window drawn directly over a continuous wall.  Tolerance
+            # buffer (≤300 mm to wall axis) confirms the symbol overlaps a real
+            # wall path; classify as a valid window with medium confidence so
+            # the width is still deducted from the wall's net length.
+            confidence = "medium"
+            measured_width = width
+            gap_id = None
+            reason = "wall_path_overlap"
+        elif column_jamb:
+            # Single glazing line bounded on both ends by a wall/column face.
+            confidence = "medium"
+            measured_width = width
+            gap_id = None
+            reason = "column_jamb"
+        elif wo_count >= 2 and width <= MAX_WINDOW_MM:
+            confidence = "medium"
+            measured_width = width
+            gap_id = None
+            reason = "shape_only"
+        elif _is_well_formed_window_shape(members, u, axis):
+            confidence = "medium"
+            measured_width = width
+            gap_id = None
+            reason = "shape_only"
+        else:
+            _dbg(members, width, status="rejected", reason="shape_not_confident_without_gap")
+            continue
+
+        # Plan-extent guard for non gap-matched (shape/medium) candidates only.
+        if reason != "gap_matched" and not _inside_wall_extent(cx * u, cy * u):
+            _dbg(members, width, status="rejected", reason="outside_wall_extent")
+            continue
+
+        win_syms.append({
+            "measured_width_mm": measured_width,
+            "n_lines": len(members),
+            "cx": cx,
+            "cy": cy,
+            "confidence": confidence,
+            "gap_id": gap_id,
+            "axis": axis,
+            "bbox": bb,
+        })
+        _dbg(
+            members,
+            measured_width,
+            status="accepted",
+            reason=reason,
+            confidence=confidence,
+            gap_id=gap_id,
+        )
+    # Merge split adjacent window clusters (same orientation and near-contiguous
+    # span) into one physical opening. This recovers split two-layer symbols.
+    merged_syms = []
+    used_idx = set()
+    for i, a in enumerate(win_syms):
+        if i in used_idx:
+            continue
+        partner = None
+        axis_a = a.get("axis")
+        bb_a = a.get("bbox") or {}
+        if axis_a is None:
+            merged_syms.append(a)
+            used_idx.add(i)
+            continue
+
+        vertical = abs((axis_a % 180) - 90.0) <= WINDOW_ORIENTATION_TOL_DEG
+        for j, b in enumerate(win_syms):
+            if j == i or j in used_idx:
+                continue
+            axis_b = b.get("axis")
+            bb_b = b.get("bbox") or {}
+            if axis_b is None:
+                continue
+            da = abs((axis_a % 180) - (axis_b % 180))
+            da = min(da, 180 - da)
+            if da > WINDOW_ORIENTATION_TOL_DEG:
+                continue
+
+            if vertical:
+                perp_overlap = min(bb_a.get("maxx", 0), bb_b.get("maxx", 0)) - max(bb_a.get("minx", 0), bb_b.get("minx", 0))
+                gap = max(0.0, max(bb_a.get("miny", 0), bb_b.get("miny", 0)) - min(bb_a.get("maxy", 0), bb_b.get("maxy", 0)))
+                merged_width = max(bb_a.get("maxy", 0), bb_b.get("maxy", 0)) - min(bb_a.get("miny", 0), bb_b.get("miny", 0))
+            else:
+                perp_overlap = min(bb_a.get("maxy", 0), bb_b.get("maxy", 0)) - max(bb_a.get("miny", 0), bb_b.get("miny", 0))
+                gap = max(0.0, max(bb_a.get("minx", 0), bb_b.get("minx", 0)) - min(bb_a.get("maxx", 0), bb_b.get("maxx", 0)))
+                merged_width = max(bb_a.get("maxx", 0), bb_b.get("maxx", 0)) - min(bb_a.get("minx", 0), bb_b.get("minx", 0))
+
+            if perp_overlap < -300.0:
+                continue
+            if gap > 300.0:
+                continue
+            if merged_width <= 0 or merged_width > MAX_WINDOW_MM:
+                continue
+
+            partner = (j, b, merged_width)
+            break
+
+        if partner is None:
+            merged_syms.append(a)
+            used_idx.add(i)
+            continue
+
+        j, b, merged_width = partner
+        used_idx.add(i)
+        used_idx.add(j)
+        merged_syms.append({
+            "measured_width_mm": round(merged_width, 1),
+            "n_lines": int(a.get("n_lines", 0)) + int(b.get("n_lines", 0)),
+            "cx": (a.get("cx", 0.0) + b.get("cx", 0.0)) / 2.0,
+            "cy": (a.get("cy", 0.0) + b.get("cy", 0.0)) / 2.0,
+            "confidence": "high",
+            "gap_id": None,
+            "axis": axis_a,
+            "bbox": {
+                "minx": min((a.get("bbox") or {}).get("minx", 0.0), (b.get("bbox") or {}).get("minx", 0.0)),
+                "maxx": max((a.get("bbox") or {}).get("maxx", 0.0), (b.get("bbox") or {}).get("maxx", 0.0)),
+                "miny": min((a.get("bbox") or {}).get("miny", 0.0), (b.get("bbox") or {}).get("miny", 0.0)),
+                "maxy": max((a.get("bbox") or {}).get("maxy", 0.0), (b.get("bbox") or {}).get("maxy", 0.0)),
+            },
+        })
+
+    win_syms = merged_syms
+    win_syms.sort(key=lambda s: -s["measured_width_mm"])
+
+    for sym in win_syms:
+        measured_width = float(sym["measured_width_mm"])
+        n_lines = sym["n_lines"]
+        cx = sym["cx"]
+        cy = sym["cy"]
+        confidence = sym["confidence"]
+        gap_id = sym["gap_id"]
+
+        loc = {"x_mm": round(cx * u, 1), "y_mm": round(cy * u, 1)}
+        row = _match_schedule(measured_width, schedule, used_counts, {"window"})
+        if row:
+            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
+            otype = _type_from_description(row["description"])
+            openings.append({
+                "type": otype,
+                "name": row["name"],
+                "description": row["description"],
+                "measured_width_mm": round(measured_width, 1),
+                "nominal_width_mm": row["width_mm"],
+                "width_mm": round(measured_width, 1),
+                "height_mm": row["height_mm"],
+                "assumed_height_mm": row["height_mm"],       # volume-compat key
+                "height_source": "schedule",
+                "sill_level_mm": row["sill_mm"],
+                "lintel_level_mm": row["lintel_mm"],
+                "n_lines": n_lines,
+                "confidence": confidence,
+                "gap_id": gap_id,
+                "source": "geometry+schedule",
+                "source_entity_id": f"window_cluster:{round(cx * u, 1)}:{round(cy * u, 1)}",
+                **loc,
+            })
+        else:
+            openings.append({
+                "type": "window",
+                "measured_width_mm": round(measured_width, 1),
+                "nominal_width_mm": None,
+                "width_mm": round(measured_width, 1),
+                "height_mm": STD_WINDOW_H_MM,
+                "assumed_height_mm": STD_WINDOW_H_MM,
+                "height_source": "assumed_standard",
+                "n_lines": n_lines,
+                "confidence": confidence,
+                "gap_id": gap_id,
+                "source": "geometry",
+                "source_entity_id": f"window_cluster:{round(cx * u, 1)}:{round(cy * u, 1)}",
+                **loc,
+            })
+
+    # ── B. Doors / gates: resolve INSERTs of blocks that contain ARCs ────────
+    # Fix 3a: Only accept doors on door-keyword layers and reject extremely out-of-extent
+    block_arcs = getattr(dxf, "block_arcs", {}) or {}
+    door_records = []
+    for ins in getattr(dxf, "inserts", []) or []:
+        radii = block_arcs.get(getattr(ins, "block_name", None))
+        if not radii:
+            continue
+        
+        # Fix 3a: Filter by layer - must be on door-keyword layer
+        ins_layer = getattr(ins, "layer", "").lower()
+        if "door" not in ins_layer:
+            continue  # Not a door layer
+        
+        # Fix 3a: Filter by extent - must be inside drawing extent with reasonable margin
+        # Only reject doors that are EXTREMELY far outside (>50× the building extent span)
+        x_mm = round(ins.x * u, 1)
+        y_mm = round(ins.y * u, 1)
+        if extent:
+            extent_width = extent["maxx"] - extent["minx"]
+            extent_height = extent["maxy"] - extent["miny"]
+            extent_span = max(extent_width, extent_height)
+            
+            # Reject if door is outside drawing extent by more than a small margin.
+            # Margin follows the same extent-relative principle used for window-edge checks.
+            max_margin = max(1000.0, extent_span * EDGE_NEAR_EXTENT_MARGIN_RATIO)
+            if (x_mm < extent["minx"] - max_margin or x_mm > extent["maxx"] + max_margin or
+                y_mm < extent["miny"] - max_margin or y_mm > extent["maxy"] + max_margin):
+                continue  # Too far outside
+        
+        xs = abs(getattr(ins, "scale_x", 1.0) or 1.0)
+        sx_raw = getattr(ins, "scale_x", 1.0) or 1.0  # For Fix 3b: get raw xscale (with sign)
+        leaves = sorted((r * xs * u for r in radii), reverse=True)
+        leaf_count = len(leaves)
+        total_width = round(sum(leaves), 1)
+        is_gate = leaf_count >= 2
+
+        # Fix 3b: nominal_width from xscale (the insert's X-scale encodes leaf width)
+        # Plausible door band is 500-1500 mm
+        nominal_width_mm = None
+        if abs(sx_raw) > 0:
+            nominal_width_mm = abs(sx_raw) * u
+            if not (500 <= nominal_width_mm <= 1500):
+                nominal_width_mm = None  # Outside plausible band
+
+        row = _match_schedule(max(leaves) if leaf_count == 1 else total_width,
+                              schedule, used_counts, {"door", "opening"})
+        rec = {
+            "type": "gate" if is_gate else "door",
+            "measured_width_mm": total_width,
+            "leaf_count": leaf_count,
+            "leaf_widths_mm": [round(x, 1) for x in leaves],
+            "block": ins.block_name,
+            "mirrored": (getattr(ins, "scale_x", 1.0) or 1.0) < 0,
+            "n_lines": 0,
+            "x_mm": x_mm,
+            "y_mm": y_mm,
+            "source_entity_id": f"insert:{getattr(ins, 'id', ins.block_name)}",
+        }
+        if x_mm == 0 and y_mm == 0:
+            rec["at_origin"] = True
+        if row:
+            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
+            rec.update({
+                "type": _type_from_description(row["description"]) if not is_gate else "gate",
+                "name": row["name"],
+                "description": row["description"],
+                "nominal_width_mm": row["width_mm"],
+                "width_mm": row["width_mm"],
+                "height_mm": row["height_mm"],
+                "assumed_height_mm": row["height_mm"],
+                "height_source": "schedule",
+                "sill_level_mm": row["sill_mm"],
+                "lintel_level_mm": row["lintel_mm"],
+                "source": "geometry+schedule",
+            })
+        else:
+            # Fix 3b: Use nominal_width_mm from xscale if available, else None
+            rec.update({
+                "nominal_width_mm": round(nominal_width_mm, 1) if nominal_width_mm else None,
+                "width_mm": total_width,
+                "height_mm": STD_DOOR_H_MM,
+                "assumed_height_mm": STD_DOOR_H_MM,
+                "height_source": "assumed_standard",
+                "source": "geometry",
+            })
+        door_records.append(rec)
+
+    door_records = _merge_double_leaf_doors(door_records)
+    openings.extend(door_records)
+
+    if return_debug:
+        accepted = sum(1 for d in cluster_debug if d["status"] == "accepted")
+        rejected = len(cluster_debug) - accepted
+        return openings, {
+            "window_candidates": cluster_debug,
+            "accepted_count": accepted,
+            "rejected_count": rejected,
+        }
+    return openings
