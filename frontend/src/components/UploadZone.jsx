@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import axios from 'axios'
 import { UploadCloud, FileBox, Loader2, AlertCircle } from 'lucide-react'
+import { api } from '../apiClient.js'
 
 const HEIGHT_PRESETS = [
   { mm: 3000, label: "3000 mm (10′)" },
@@ -19,7 +19,7 @@ export default function UploadZone({ onAnalyze, phase, error }) {
   const busy = phase === 'grouping' || phase === 'classifying'
 
   useEffect(() => {
-    axios
+    api
       .get('/profiles')
       .then(({ data }) => setProfiles(data.profiles?.length ? data.profiles : ['default']))
       .catch(() => setProfiles(['default']))

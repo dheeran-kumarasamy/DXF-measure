@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { api } from '../apiClient.js'
 
 // ── constants ────────────────────────────────────────────────────────────────
 
@@ -174,20 +175,13 @@ export default function ComparisonTable({ analysisResult }) {
     setResult(null)
 
     try {
-      const res = await fetch('/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analyze_result: analysisResult }),
+      const { data } = await api.post('/compare', {
+        analyze_result: analysisResult,
       })
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.detail || `HTTP ${res.status}`)
-      }
-
-      setResult(await res.json())
+      setResult(data)
     } catch (e) {
-      setError(e.message)
+      const msg = e?.response?.data?.detail || e?.message || 'Comparison failed.'
+      setError(typeof msg === 'string' ? msg : JSON.stringify(msg))
     } finally {
       setLoading(false)
     }

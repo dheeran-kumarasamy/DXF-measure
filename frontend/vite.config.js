@@ -10,6 +10,8 @@ export default defineConfig({
       '/analyze': 'http://localhost:8000',
       '/compare': 'http://localhost:8000',
       '/profiles': 'http://localhost:8000',
+      '/auth': 'http://localhost:8000',
+      '/health': 'http://localhost:8000',
     },
   },
   build: {

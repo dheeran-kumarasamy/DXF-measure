@@ -20,10 +20,15 @@ import os, asyncio, tempfile, json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
-from fastapi import FastAPI, File, UploadFile, Form, Request
+from fastapi import FastAPI, File, UploadFile, Form, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
+
+from auth              import (create_session_token, extract_bearer_token,
+                               get_google_client_id, is_auth_enabled,
+                               is_auth_required_flag, verify_google_id_token,
+                               verify_session_token)
 
 from dxf_parser        import parse_dxf
 from wall_extractor    import (extract_wall_primitives, build_wall_records,
@@ -43,10 +48,19 @@ from plan_builder      import build_plan
 from comparison        import run_comparison, build_geometry_payload, build_schedule_payload
 from vision_reconciler import reconcile as vision_reconcile
 
+def _cors_origins() -> list[str]:
+    raw = os.environ.get("CORS_ORIGINS", "").strip()
+    if not raw:
+        return ["*"]
+    origins = [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+    return origins or ["*"]
+
 app = FastAPI(title="DXF Wall Measurement API")
 
 app.add_middleware(CORSMiddleware,
-    allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    allow_origins=_cors_origins(),
+    allow_methods=["*"],
+    allow_headers=["*"])
 
 PROFILES_DIR = os.environ.get("PROFILES_DIR", "./profiles")
 MAX_MB = int(os.environ.get("MAX_FILE_SIZE_MB", 50))
@@ -184,6 +198,79 @@ async def _handle_api_exception(_request: Request, exc: ApiException):
     )
 
 
+def require_authenticated_user(request: Request) -> dict[str, Any] | None:
+    if not is_auth_enabled():
+        return None
+    if is_auth_required_flag() and not get_google_client_id():
+        raise ApiException(
+            503,
+            "auth_not_configured",
+            "Google authentication is required on this server, but GOOGLE_CLIENT_ID is not configured.",
+        )
+    token = extract_bearer_token(request)
+    if not token:
+        raise ApiException(401, "unauthorized", "Authentication required. Please sign in with Google.")
+    try:
+        return verify_session_token(token)
+    except PermissionError as exc:
+        raise ApiException(403, "email_not_allowed", str(exc)) from exc
+    except ValueError as exc:
+        raise ApiException(401, "unauthorized", str(exc)) from exc
+
+
+# ── /health & /auth ──────────────────────────────────────────────────────────
+
+class GoogleLoginBody(BaseModel):
+    credential: str
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/auth/config")
+def auth_config():
+    return {
+        "auth_enabled": is_auth_enabled(),
+        "google_client_id": get_google_client_id() or None,
+    }
+
+
+@app.post("/auth/google")
+async def auth_google(body: GoogleLoginBody):
+    if not get_google_client_id():
+        raise ApiException(
+            503,
+            "auth_not_configured",
+            "GOOGLE_CLIENT_ID is not configured on the server.",
+        )
+    try:
+        user = await asyncio.to_thread(verify_google_id_token, body.credential)
+    except PermissionError as exc:
+        raise ApiException(403, "email_not_allowed", str(exc)) from exc
+    except ValueError as exc:
+        raise ApiException(401, "invalid_google_token", str(exc)) from exc
+    token, expires_at = create_session_token(user)
+    return {
+        "token": token,
+        "expires_at": expires_at,
+        "user": {
+            "email": user["email"],
+            "name": user["name"],
+            "picture": user["picture"],
+        },
+    }
+
+
+@app.get("/auth/me")
+def auth_me(user: dict[str, Any] | None = Depends(require_authenticated_user)):
+    return {
+        "auth_enabled": is_auth_enabled(),
+        "user": user,
+    }
+
+
 # ── schedule: deterministic first, LLM text-parse only as a fallback ──────────
 
 async def _resolve_schedule(dxf):
@@ -275,6 +362,7 @@ async def analyze(
     profile_name: str = Form("default"),
     unit_override: str = Form(""),          # reserved
     run_reconcile: bool = Form(False, alias="reconcile"),  # opt-in reconciliation modes
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
 ):
     contents = await file.read()
     if len(contents) > MAX_MB * 1024 * 1024:
@@ -549,7 +637,10 @@ async def analyze(
 # ── /compare ─────────────────────────────────────────────────────────────────
 
 @app.post("/compare")
-async def compare_endpoint(request: Request):
+async def compare_endpoint(
+    request: Request,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+):
     """
     POST /compare
 
@@ -591,7 +682,7 @@ async def compare_endpoint(request: Request):
 # ── /profiles ─────────────────────────────────────────────────────────────────
 
 @app.get("/profiles")
-def list_profiles():
+def list_profiles(_user: dict[str, Any] | None = Depends(require_authenticated_user)):
     d = Path(PROFILES_DIR)
     if not d.exists(): return {"profiles": ["default"]}
     names = [p.stem for p in d.glob("*.json")]
@@ -602,7 +693,10 @@ class ProfileBody(BaseModel):
     profile: dict
 
 @app.post("/profiles")
-def create_profile(body: ProfileBody):
+def create_profile(
+    body: ProfileBody,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+):
     save_profile(PROFILES_DIR, body.profile, body.name)
     return {"saved": body.name}
 
@@ -632,3 +726,9 @@ def _fmt_height(mm):
     ft = mm / 304.8; ft_int = int(ft)
     inch = round((ft - ft_int) * 12)
     return f"{ft_int}′-{inch}″  ({mm:.0f} mm)"
+
+
+_STATIC_DIR = Path(os.environ.get("STATIC_FRONTEND_DIR", "frontend/dist"))
+if os.environ.get("SERVE_STATIC_FRONTEND", "").strip() in ("1", "true", "yes") and _STATIC_DIR.is_dir():
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")
