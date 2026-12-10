@@ -27,6 +27,10 @@ WINDOW_SHAPE_SPREAD_MAX_MM = 600.0
 WINDOW_SHAPE_LENGTH_TOL_RATIO = 0.35
 STD_DOOR_H_MM = 2100.0
 STD_WINDOW_H_MM = 1200.0
+HOST_WALL_THICKNESS_TOL_MM = 5.0
+HOST_WALL_PERP_PAD_MM = 120.0
+HOST_WALL_GAP_MATCH_DIST_MM = 250.0
+HOST_WALL_GAP_WIDTH_TOL_MM = 300.0
 
 # ─── Bug-1 fix: wall-path tolerance buffer ───────────────────────────────────
 # Many DXFs draw window symbols directly over an unbroken wall — there is no
@@ -667,7 +671,8 @@ def physical_opening_count(dxf) -> int:
 
 
 def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
-                     columns=None, return_debug: bool = False):
+                     columns=None, return_debug: bool = False,
+                     wall_runs=None):
     """
     Return one opening record per drawn symbol, merged with the schedule.
 
@@ -1017,6 +1022,7 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
         gap_id = sym["gap_id"]
 
         loc = {"x_mm": round(cx * u, 1), "y_mm": round(cy * u, 1)}
+        axis_val = sym.get("axis")
         row = _match_schedule(measured_width, schedule, used_counts, {"window"})
         if row:
             used_counts[id(row)] = used_counts.get(id(row), 0) + 1
@@ -1038,6 +1044,7 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
                 "gap_id": gap_id,
                 "source": "geometry+schedule",
                 "source_entity_id": f"window_cluster:{round(cx * u, 1)}:{round(cy * u, 1)}",
+                "_axis_deg": axis_val,
                 **loc,
             })
         else:
@@ -1054,6 +1061,7 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
                 "gap_id": gap_id,
                 "source": "geometry",
                 "source_entity_id": f"window_cluster:{round(cx * u, 1)}:{round(cy * u, 1)}",
+                "_axis_deg": axis_val,
                 **loc,
             })
 
@@ -1148,6 +1156,11 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
     door_records = _merge_double_leaf_doors(door_records)
     openings.extend(door_records)
 
+    if wall_runs is not None:
+        associate_opening_host_walls(openings, wall_runs, wall_gaps=wall_gaps)
+    for op in openings:
+        op.pop("_axis_deg", None)
+
     if return_debug:
         accepted = sum(1 for d in cluster_debug if d["status"] == "accepted")
         rejected = len(cluster_debug) - accepted
@@ -1156,4 +1169,195 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
             "accepted_count": accepted,
             "rejected_count": rejected,
         }
+    return openings
+
+
+def _valid_positive_float(value) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num) or num <= 0.0:
+        return None
+    return num
+
+
+def _prepare_host_wall_segments(wall_runs) -> list[dict]:
+    """Filter wall runs to segments with reliable geometric thickness and endpoints."""
+    segments = []
+    for run in wall_runs or []:
+        if not isinstance(run, dict):
+            continue
+        if run.get("kind") == "closed-polyline":
+            continue
+        if run.get("thickness_source") == "default":
+            continue
+        thickness = _valid_positive_float(run.get("thickness_mm"))
+        if thickness is None:
+            continue
+        try:
+            x1 = float(run["x1_mm"])
+            y1 = float(run["y1_mm"])
+            x2 = float(run["x2_mm"])
+            y2 = float(run["y2_mm"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not all(math.isfinite(v) for v in (x1, y1, x2, y2)):
+            continue
+        length = math.hypot(x2 - x1, y2 - y1)
+        if length < 10.0:
+            continue
+        ux, uy = (x2 - x1) / length, (y2 - y1) / length
+        nx, ny = -uy, ux
+        angle = math.degrees(math.atan2(y2 - y1, x2 - x1)) % 180.0
+        segments.append({
+            "x1": x1, "y1": y1, "x2": x2, "y2": y2,
+            "length": length,
+            "ux": ux, "uy": uy,
+            "nx": nx, "ny": ny,
+            "angle": angle,
+            "thickness": thickness,
+        })
+    return segments
+
+
+def _resolve_opening_axis(opening: dict, wall_gaps) -> float | None:
+    """Resolve an opening's axis angle (mod 180) from cluster axis or unique matching gap."""
+    raw_axis = opening.get("_axis_deg")
+    if raw_axis is None:
+        raw_axis = opening.get("axis_deg")
+    if raw_axis is not None and not isinstance(raw_axis, bool):
+        try:
+            a = float(raw_axis)
+            if math.isfinite(a):
+                return a % 180.0
+        except (TypeError, ValueError):
+            pass
+
+    if not wall_gaps:
+        return None
+
+    gap_id = opening.get("gap_id")
+    if gap_id is not None:
+        for g in wall_gaps:
+            if g.get("id") == gap_id and g.get("axis_angle_deg") is not None:
+                return float(g["axis_angle_deg"]) % 180.0
+
+    ox = opening.get("x_mm")
+    oy = opening.get("y_mm")
+    ow = _valid_positive_float(opening.get("measured_width_mm") or opening.get("width_mm"))
+    if ox is None or oy is None or ow is None:
+        return None
+
+    matched_angles = []
+    for g in wall_gaps:
+        gw = _valid_positive_float(g.get("width_mm"))
+        if gw is None or abs(gw - ow) > HOST_WALL_GAP_WIDTH_TOL_MM:
+            continue
+        if g.get("axis_angle_deg") is None:
+            continue
+        d = _distance_point_to_segment(
+            float(ox), float(oy),
+            float(g.get("x1_mm", 0.0)), float(g.get("y1_mm", 0.0)),
+            float(g.get("x2_mm", 0.0)), float(g.get("y2_mm", 0.0)),
+        )
+        if d <= HOST_WALL_GAP_MATCH_DIST_MM:
+            matched_angles.append(float(g["axis_angle_deg"]) % 180.0)
+
+    if not matched_angles:
+        return None
+    base = matched_angles[0]
+    for a in matched_angles[1:]:
+        da = abs(a - base)
+        if min(da, 180.0 - da) > WINDOW_ORIENTATION_TOL_DEG:
+            return None
+    return base
+
+
+def _resolve_opening_thickness(opening: dict, segments: list[dict], wall_gaps) -> tuple[float | None, bool]:
+    """
+    Match one opening against reliable geometric wall segments.
+    Returns (thickness_mm, is_ambiguous).
+    """
+    ox_raw, oy_raw = opening.get("x_mm"), opening.get("y_mm")
+    if ox_raw is None or oy_raw is None or not segments:
+        return None, False
+    try:
+        ox, oy = float(ox_raw), float(oy_raw)
+    except (TypeError, ValueError):
+        return None, False
+    if not (math.isfinite(ox) and math.isfinite(oy)):
+        return None, False
+
+    width = _valid_positive_float(opening.get("measured_width_mm") or opening.get("width_mm")) or 0.0
+    axis = _resolve_opening_axis(opening, wall_gaps)
+
+    candidates = []
+    for seg in segments:
+        perp = abs((ox - seg["x1"]) * seg["nx"] + (oy - seg["y1"]) * seg["ny"])
+        perp_tol = (seg["thickness"] / 2.0) + HOST_WALL_PERP_PAD_MM
+        if perp > perp_tol:
+            continue
+
+        s = (ox - seg["x1"]) * seg["ux"] + (oy - seg["y1"]) * seg["uy"]
+        if axis is not None:
+            da = abs(axis - seg["angle"])
+            if min(da, 180.0 - da) > WINDOW_ORIENTATION_TOL_DEG:
+                continue
+            overlap = 0.0
+            half_w = width * 0.5
+            if width > 0.0:
+                overlap = min(seg["length"], s + half_w) - max(0.0, s - half_w)
+                axial_gap = max(0.0, max(-(s + half_w), (s - half_w) - seg["length"]))
+                min_overlap = min(200.0, 0.5 * width)
+                if overlap < min_overlap and axial_gap > JAMB_FACE_TOL_MM:
+                    continue
+            else:
+                axial_gap = 0.0 if 0.0 <= s <= seg["length"] else min(abs(s), abs(s - seg["length"]))
+                if axial_gap > JAMB_FACE_TOL_MM:
+                    continue
+            score = (0 if overlap > 0 else 1, perp, axial_gap)
+        else:
+            axial_gap = 0.0 if 0.0 <= s <= seg["length"] else min(abs(s), abs(s - seg["length"]))
+            if axial_gap > JAMB_FACE_TOL_MM:
+                continue
+            score = (0 if axial_gap == 0.0 else 1, perp, axial_gap)
+
+        candidates.append((score, seg["thickness"]))
+
+    if not candidates:
+        return None, False
+
+    thicknesses = [t for _, t in candidates]
+    if max(thicknesses) - min(thicknesses) > HOST_WALL_THICKNESS_TOL_MM:
+        return None, True
+
+    candidates.sort(key=lambda item: item[0])
+    return round(candidates[0][1], 1), False
+
+
+def associate_opening_host_walls(openings: list[dict], wall_runs, wall_gaps=None) -> list[dict]:
+    """
+    Associate each opening with its geometric host wall thickness when reliable.
+
+    Ambiguous associations (multiple matching walls with conflicting thicknesses)
+    and unassociated openings leave ``wall_thickness_mm`` unset so downstream
+    volume calculation falls back to the dominant wall thickness.
+    """
+    segments = _prepare_host_wall_segments(wall_runs)
+    for op in openings or []:
+        if not isinstance(op, dict):
+            continue
+        if _valid_positive_float(op.get("wall_thickness_mm")) is not None:
+            op.setdefault("host_wall_ambiguous", False)
+            continue
+        thickness, ambiguous = _resolve_opening_thickness(op, segments, wall_gaps)
+        if thickness is not None:
+            op["wall_thickness_mm"] = thickness
+            op["host_wall_ambiguous"] = False
+        else:
+            op.pop("wall_thickness_mm", None)
+            op["host_wall_ambiguous"] = ambiguous
     return openings

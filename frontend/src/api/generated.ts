@@ -234,6 +234,8 @@ export interface components {
             deduction_ft3: number;
             /** Deduction Thickness Source */
             deduction_thickness_source: string;
+            /** Deduction Thickness Mm */
+            deduction_thickness_mm?: number | null;
             /** Column Deduction M3 */
             column_deduction_m3: number;
             /** Column Deduction Ft3 */

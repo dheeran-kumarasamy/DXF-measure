@@ -41,18 +41,22 @@ function buildWallRows(walls = [], wallHeightMm = 0) {
   return rows
 }
 
-function buildOpeningRows(openings = [], deductionThicknessMm = 0) {
+function buildOpeningRows(openings = [], fallbackDeductionThicknessMm = 0) {
   return openings.map((opening, index) => {
-    const width = toNumber(opening.measured_width_mm ?? opening.width_mm ?? opening.nominal_width_mm)
-    const height = toNumber(opening.height_mm ?? opening.assumed_height_mm)
-    const deductionM3 = (width * height * deductionThicknessMm) / 1e9
+    const width = toNumber(opening.width_mm ?? opening.measured_width_mm ?? opening.nominal_width_mm)
+    const height = toNumber(opening.assumed_height_mm ?? opening.height_mm)
+    const isDeducted = opening.type === 'door' || opening.type === 'window'
+    const thickness = isDeducted
+      ? toNumber(opening.deduction_thickness_mm ?? fallbackDeductionThicknessMm)
+      : 0
+    const deductionM3 = isDeducted ? (width * height * thickness) / 1e9 : 0
     return {
       'Opening #': index + 1,
       Type: opening.type || '',
       Name: opening.name || '',
       'Width Used (mm)': width,
       'Height Used (mm)': height,
-      'Deduction Thickness (mm)': deductionThicknessMm,
+      'Deduction Thickness (mm)': thickness,
       'Deduction Volume (m3)': Number(deductionM3.toFixed(6)),
       'Nominal Width (mm)': opening.nominal_width_mm ?? '',
       'Measured Width (mm)': opening.measured_width_mm ?? '',
@@ -60,8 +64,11 @@ function buildOpeningRows(openings = [], deductionThicknessMm = 0) {
       'Lintel Level (mm)': opening.lintel_level_mm ?? '',
       Confidence: opening.confidence || '',
       Source: opening.source || '',
+      'Thickness Source': opening.deduction_thickness_source || '',
       'Entity ID': opening.source_entity_id || '',
-      Calculation: `${width} × ${height} × ${deductionThicknessMm} / 1e9`,
+      Calculation: isDeducted
+        ? `${width} × ${height} × ${thickness} / 1e9`
+        : '0 (not deducted)',
     }
   })
 }
@@ -143,6 +150,8 @@ function autoFitColumns(ws, dataRows) {
     return { wch: Math.min(Math.max(maxLen + 2, 12), 50) }
   })
 }
+
+export { buildWallRows, buildOpeningRows }
 
 export function downloadMeasurementExcel(payload) {
   const r = payload.geometry || payload

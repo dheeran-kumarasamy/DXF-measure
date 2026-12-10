@@ -99,6 +99,7 @@ class VolumeBlock(BaseModel):
     deduction_m3: float
     deduction_ft3: float
     deduction_thickness_source: str
+    deduction_thickness_mm: float | None = None
     column_deduction_m3: float
     column_deduction_ft3: float
     net_m3: float
@@ -355,6 +356,7 @@ async def analyze(
             wall_lines=wall_lines,
             columns=columns,
             return_debug=True,
+            wall_runs=wall_records,
         )
 
         #    Change 7 — drop runs that coincide with an opening (e.g. line 164).
@@ -394,10 +396,12 @@ async def analyze(
             })
 
         # 7. Net volume — gross walls minus openings minus embedded RC columns.
+        raw_profile_default = profile.get("default_thickness_mm") if isinstance(profile, dict) else None
+        profile_default_thk = raw_profile_default if raw_profile_default is not None else 230.0
         volume = calculate_net_volume(
             volume_wall_groups, openings, wall_height_mm, api_cost_usd=0.0,
             column_area_mm2=column_area_mm2,
-            profile_default_thickness_mm=230.0,
+            profile_default_thickness_mm=profile_default_thk,
             default_thickness_mm=230.0)
 
         # 8. Reconciliation: integrity warnings + informational schedule map.
@@ -450,6 +454,7 @@ async def analyze(
                 "deduction_m3":  volume.opening_deduction_total_m3,
                 "deduction_ft3": volume.opening_deduction_total_ft3,
                 "deduction_thickness_source": getattr(volume, "deduction_thickness_source", "profile_fallback"),
+                "deduction_thickness_mm": getattr(volume, "deduction_thickness_mm", None),
                 "column_deduction_m3":  volume.column_deduction_total_m3,
                 "column_deduction_ft3": volume.column_deduction_total_ft3,
                 "net_m3":        volume.net_total_m3,

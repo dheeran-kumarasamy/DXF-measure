@@ -513,6 +513,17 @@
             "type": "string",
             "title": "Deduction Thickness Source"
           },
+          "deduction_thickness_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Thickness Mm"
+          },
           "column_deduction_m3": {
             "type": "number",
             "title": "Column Deduction M3"
