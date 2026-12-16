@@ -15,6 +15,8 @@ from collections import defaultdict
 WINDOW_GAP_MM = 300.0      # chain Window-layer lines within this gap into a symbol
 MIN_WINDOW_MM = 300.0      # ignore window scraps shorter than this
 MAX_WINDOW_MM = 2500.0     # reject oversized spans (railings/outlines/slab edges)
+MAX_LARGE_WINDOW_MM = 5000.0  # wide window / fixed-glass opening boxes & glass spans
+JOINERY_TAG_MATCH_DIST_MM = 1200.0
 WIDTH_MATCH_TOL_MM = 200.0  # schedule↔geometry width match tolerance
 WINDOW_ORIENTATION_TOL_DEG = 12.0
 WINDOW_SINGLE_LINE_LOW_CONF = True
@@ -627,7 +629,7 @@ def _type_from_description(desc: str) -> str:
         return "door"          # sliding door
     if "door" in d:
         return "door"
-    if "glaz" in d or "glad" in d or "window" in d:
+    if "glaz" in d or "glad" in d or "glass" in d or "window" in d or "ventilator" in d:
         return "window"
     if "open" in d:
         return "opening"
@@ -652,27 +654,298 @@ def _match_schedule(width_mm, schedule, used_counts, allowed_types):
     return best
 
 
+def _extract_plan_opening_tags(dxf, u: float) -> list[dict]:
+    """
+    Collect plan-space opening callout tags (e.g. JOINERY_LEGEND labels like W1,
+    KW1, V1, MD, J1/D1) and merge vertically stacked label tokens into pairs.
+    """
+    records = getattr(dxf, "text_records", None) or []
+    raw_tags = []
+    for x, y, txt, layer in records:
+        lyr = (layer or "").lower()
+        if not any(tok in lyr for tok in ("joinery", "legend", "tag")):
+            continue
+        t = (txt or "").strip()
+        if not t or len(t) > 16 or "schedule" in t.lower():
+            continue
+        raw_tags.append((x * u, y * u, t))
+
+    if not raw_tags:
+        return []
+
+    used = [False] * len(raw_tags)
+    clusters = []
+    for i, (xi, yi, ti) in enumerate(raw_tags):
+        if used[i]:
+            continue
+        used[i] = True
+        group = [(xi, yi, ti)]
+        for j, (xj, yj, tj) in enumerate(raw_tags):
+            if used[j]:
+                continue
+            # Vertically stacked badge tokens (e.g. J1 over D1): same X column, close in Y.
+            if abs(xi - xj) <= 200.0 and abs(yi - yj) <= 350.0:
+                used[j] = True
+                group.append((xj, yj, tj))
+        group.sort(key=lambda g: -g[1])
+        tokens = [g[2] for g in group]
+        candidates = []
+        if len(tokens) >= 2:
+            candidates.append("/".join(tokens))
+            candidates.append("/".join(reversed(tokens)))
+        candidates.extend(tokens)
+        clusters.append({
+            "x_mm": sum(g[0] for g in group) / len(group),
+            "y_mm": sum(g[1] for g in group) / len(group),
+            "candidates": candidates,
+            "consumed": False,
+        })
+    return clusters
+
+
+def _match_schedule_by_tag(
+    cx_mm: float,
+    cy_mm: float,
+    width_mm: float,
+    schedule: list,
+    used_counts: dict,
+    allowed_types: set,
+    plan_tags: list[dict],
+):
+    """Match an opening at (cx_mm, cy_mm) against the closest JOINERY_LEGEND tag + schedule."""
+    if not plan_tags or not schedule:
+        return None
+
+    nearby = []
+    for pt in plan_tags:
+        if pt.get("consumed"):
+            continue
+        dist = math.hypot(pt["x_mm"] - cx_mm, pt["y_mm"] - cy_mm)
+        if dist <= JOINERY_TAG_MATCH_DIST_MM:
+            nearby.append((dist, pt))
+    nearby.sort(key=lambda item: item[0])
+
+    for _dist, pt in nearby:
+        cand_norms = [c.strip().lower() for c in pt["candidates"] if c.strip()]
+        # 1. Exact schedule name match first
+        exact_hits = []
+        for r in schedule:
+            if _type_from_description(r.get("description", "")) not in allowed_types:
+                continue
+            if used_counts.get(id(r), 0) >= max(1, r.get("nos", 1)):
+                continue
+            rname = (r.get("name") or "").strip().lower()
+            if rname in cand_norms and abs(float(r.get("width_mm") or 0) - width_mm) <= WIDTH_MATCH_TOL_MM * 1.5:
+                exact_hits.append((abs(float(r.get("width_mm") or 0) - width_mm), r))
+        if exact_hits:
+            exact_hits.sort(key=lambda item: item[0])
+            pt["consumed"] = True
+            return exact_hits[0][1]
+
+        # 2. Prefix match (e.g. plan tag 'DO3' matching schedule row 'DO' of same width)
+        pref_hits = []
+        for r in schedule:
+            if _type_from_description(r.get("description", "")) not in allowed_types:
+                continue
+            if used_counts.get(id(r), 0) >= max(1, r.get("nos", 1)):
+                continue
+            rname = (r.get("name") or "").strip().lower()
+            if rname and any(cn.startswith(rname) for cn in cand_norms):
+                dw = abs(float(r.get("width_mm") or 0) - width_mm)
+                if dw <= WIDTH_MATCH_TOL_MM:
+                    pref_hits.append((dw, r))
+        if pref_hits:
+            pref_hits.sort(key=lambda item: item[0])
+            pt["consumed"] = True
+            return pref_hits[0][1]
+
+    return None
+
+
+def _outer_w_window_polylines(w_polys: list, u: float) -> list:
+    """Drop concentric inner glazing frames inside outer 'W' window rectangles."""
+    rects = []
+    for p in w_polys or []:
+        verts = getattr(p, "vertices", None) or []
+        if len(verts) < 3 or not getattr(p, "is_closed", False):
+            continue
+        xs = [v[0] for v in verts]
+        ys = [v[1] for v in verts]
+        minx, maxx = min(xs), max(xs)
+        miny, maxy = min(ys), max(ys)
+        w_mm = (maxx - minx) * u
+        h_mm = (maxy - miny) * u
+        rects.append((w_mm * h_mm, p, minx, maxx, miny, maxy, w_mm, h_mm))
+    rects.sort(key=lambda item: -item[0])
+
+    outer = []
+    for _area, p, minx, maxx, miny, maxy, w_mm, h_mm in rects:
+        cx = (minx + maxx) / 2.0
+        cy = (miny + maxy) / 2.0
+        is_inner = False
+        for o_minx, o_maxx, o_miny, o_maxy in outer:
+            pad = 25.0 / u
+            if (o_minx - pad <= cx <= o_maxx + pad and o_miny - pad <= cy <= o_maxy + pad
+                    and minx >= o_minx - pad and maxx <= o_maxx + pad
+                    and miny >= o_miny - pad and maxy <= o_maxy + pad):
+                is_inner = True
+                break
+        if not is_inner:
+            outer.append((minx, maxx, miny, maxy))
+            yield p, minx, maxx, miny, maxy, w_mm, h_mm
+
+
+def _transformed_door_block_metrics(dxf, ins, u: float) -> dict | None:
+    """
+    Resolve structural opening width, wall-line center, and wall axis angle from
+    transformed block LINE/POLYLINE geometry when block scale_x is a dimensionless
+    multiplier or when a door block (e.g. French Door) contains no ARC entities.
+    """
+    bn = getattr(ins, "block_name", None)
+    if not bn:
+        return None
+    blk_lines = (getattr(dxf, "block_lines", {}) or {}).get(bn, []) or []
+    blk_polys = (getattr(dxf, "block_polylines", {}) or {}).get(bn, []) or []
+    if not blk_lines and not blk_polys:
+        return None
+
+    bx, by = (getattr(dxf, "block_base", {}) or {}).get(bn, (0.0, 0.0))
+    pts_local = []
+    for ln in blk_lines:
+        pts_local.append((ln.x1 - bx, ln.y1 - by))
+        pts_local.append((ln.x2 - bx, ln.y2 - by))
+    for poly in blk_polys:
+        for vx, vy in getattr(poly, "vertices", []) or []:
+            pts_local.append((vx - bx, vy - by))
+    if len(pts_local) < 2:
+        return None
+
+    lxs = [p[0] for p in pts_local]
+    lys = [p[1] for p in pts_local]
+    min_lx, max_lx = min(lxs), max(lxs)
+    min_ly, max_ly = min(lys), max(lys)
+    dx_local = max_lx - min_lx
+    dy_local = max_ly - min_ly
+    if dx_local <= 1e-6 and dy_local <= 1e-6:
+        return None
+
+    sx = float(getattr(ins, "scale_x", 1.0) or 1.0)
+    sy = float(getattr(ins, "scale_y", 1.0) or 1.0)
+    rot_deg = float(getattr(ins, "rotation", 0.0) or 0.0)
+
+    # Identify opening width axis in block-local coordinates:
+    # 1) High-aspect blocks (e.g. double doors or French doors) align width along
+    #    the longer extent.
+    # 2) Quarter-turn swing blocks (dx ≈ dy) anchor their wall frame near local 0:
+    #    check which axis spans wider within a 10" jamb band around the base point.
+    if max(dx_local, dy_local) > 1.5 * max(min(dx_local, dy_local), 1e-6):
+        width_axis = "x" if dx_local >= dy_local else "y"
+    else:
+        band = max(10.0, 0.28 * min(dx_local, dy_local))
+        x_near_y0 = [x for (x, y) in pts_local if abs(y) <= band]
+        y_near_x0 = [y for (x, y) in pts_local if abs(x) <= band]
+        span_x_band = (max(x_near_y0) - min(x_near_y0)) if len(x_near_y0) >= 2 else 0.0
+        span_y_band = (max(y_near_x0) - min(y_near_x0)) if len(y_near_x0) >= 2 else 0.0
+        width_axis = "x" if span_x_band >= span_y_band else "y"
+
+    if width_axis == "x":
+        width_mm = dx_local * abs(sx) * u
+        mid_w = (min_lx + max_lx) / 2.0
+        band_d = [y for (x, y) in pts_local if abs(y) <= max(10.0, 0.25 * dy_local)]
+        if band_d:
+            # Center on the wall frame thickness strip rather than the swing arc tip.
+            mid_d = (min(band_d) + max(band_d)) / 2.0
+        else:
+            mid_d = (min_ly + max_ly) / 2.0
+        local_cx, local_cy = mid_w, mid_d
+        axis_deg = rot_deg % 180.0
+    else:
+        width_mm = dy_local * abs(sy) * u
+        mid_w = (min_ly + max_ly) / 2.0
+        band_d = [x for (x, y) in pts_local if abs(x) <= max(10.0, 0.25 * dx_local)]
+        if band_d:
+            mid_d = (min(band_d) + max(band_d)) / 2.0
+        else:
+            mid_d = (min_lx + max_lx) / 2.0
+        local_cx, local_cy = mid_d, mid_w
+        axis_deg = (rot_deg + 90.0) % 180.0
+
+    # Transform local wall-opening center into world space
+    rad = math.radians(rot_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+    lx_s, ly_s = local_cx * sx, local_cy * sy
+    wx = float(ins.x) + lx_s * ca - ly_s * sa
+    wy = float(ins.y) + lx_s * sa + ly_s * ca
+
+    # Transformed world span bounds along both axes
+    wpts = []
+    for x, y in ((min_lx, min_ly), (min_lx, max_ly), (max_lx, min_ly), (max_lx, max_ly)):
+        xs_i, ys_i = x * sx, y * sy
+        wpts.append((float(ins.x) + xs_i * ca - ys_i * sa, float(ins.y) + xs_i * sa + ys_i * ca))
+
+    return {
+        "width_mm": round(width_mm, 1),
+        "x_mm": round(wx * u, 1),
+        "y_mm": round(wy * u, 1),
+        "axis_deg": axis_deg,
+        "world_bbox_mm": (
+            min(p[0] for p in wpts) * u,
+            min(p[1] for p in wpts) * u,
+            max(p[0] for p in wpts) * u,
+            max(p[1] for p in wpts) * u,
+        ),
+    }
+
+
 def physical_opening_count(dxf) -> int:
     """
     Independently count the opening ENTITIES physically present in the drawing —
     window symbols (clustered Window-layer lines ≥ MIN_WINDOW_MM) plus door/gate
-    block INSERTs (blocks that contain ARCs). Used by reconciliation to detect
-    when the extractor drops an entity that exists in the file (e.g. the gate);
-    it deliberately does NOT call extract_openings, so the check is not circular.
+    block INSERTs (blocks that contain ARCs or door-layer blocks). Used by
+    reconciliation to detect when the extractor drops an entity that exists in
+    the file; deliberately does NOT call extract_openings so it stays non-circular.
     """
     u = getattr(dxf, "unit_to_mm", 25.4)
     wlines = [l for l in getattr(dxf, "lines", []) if _is_window_layer(l.layer)]
     n_windows = sum(1 for members in _cluster_window_lines(wlines, u)
                     if _cluster_span_mm(members, u) >= MIN_WINDOW_MM)
+
+    try:
+        from wall_extractor import select_wall_geometry  # type: ignore
+        _wl, _wp, conv = select_wall_geometry(dxf)
+    except Exception:
+        conv = {"w_is_windows": False}
+
+    if conv.get("w_is_windows"):
+        w_polys = [p for p in (getattr(dxf, "polylines", []) or []) if (getattr(p, "layer", "") or "").strip().lower() == "w"]
+        n_windows += sum(
+            1 for _p, _mx, _Mx, _my, _My, wm, hm in _outer_w_window_polylines(w_polys, u)
+            if MIN_WINDOW_MM <= max(wm, hm) <= MAX_LARGE_WINDOW_MM
+        )
+        for p in getattr(dxf, "polylines", []) or []:
+            if (getattr(p, "layer", "") or "").strip().lower() == "glass":
+                verts = getattr(p, "vertices", []) or []
+                if len(verts) >= 2:
+                    xs = [v[0] for v in verts]; ys = [v[1] for v in verts]
+                    span_mm = max(max(xs) - min(xs), max(ys) - min(ys)) * u
+                    if MIN_WINDOW_MM <= span_mm <= MAX_LARGE_WINDOW_MM:
+                        n_windows += 1
+
     block_arcs = getattr(dxf, "block_arcs", {}) or {}
-    n_blocks = sum(1 for ins in (getattr(dxf, "inserts", []) or [])
-                   if block_arcs.get(getattr(ins, "block_name", None)))
+    skip_layers = {"fur", "fit", "text", "title", "joinery_legend", "site", "ms_column"}
+    n_blocks = 0
+    for ins in (getattr(dxf, "inserts", []) or []):
+        ilyr = (getattr(ins, "layer", "") or "").strip().lower()
+        if ilyr in skip_layers:
+            continue
+        if ilyr == "d" or "door" in ilyr or block_arcs.get(getattr(ins, "block_name", None)):
+            n_blocks += 1
     return n_windows + n_blocks
 
 
 def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
                      columns=None, return_debug: bool = False,
-                     wall_runs=None):
+                     wall_runs=None, w_is_windows: bool | None = None):
     """
     Return one opening record per drawn symbol, merged with the schedule.
 
@@ -695,17 +968,23 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
     openings = []
     cluster_debug = []
 
-    # Resolve the set of wall lines used by the wall-axis tolerance matcher.
-    # Defer import to avoid a circular dependency at module load.
-    if wall_lines is None:
+    # Resolve the set of wall lines used by the wall-axis tolerance matcher,
+    # and resolve whether 'W' polylines represent windows instead of walls.
+    if wall_lines is None or w_is_windows is None:
         try:
-            from wall_extractor import is_wall_layer as _is_wall_layer  # type: ignore
-            wall_lines = [
-                l for l in (getattr(dxf, "lines", []) or [])
-                if _is_wall_layer(getattr(l, "layer", "") or "")
-            ]
+            from wall_extractor import select_wall_geometry  # type: ignore
+            auto_wall_lines, _wp, conv = select_wall_geometry(dxf)
+            if wall_lines is None:
+                wall_lines = auto_wall_lines
+            if w_is_windows is None:
+                w_is_windows = bool(conv.get("w_is_windows"))
         except Exception:
-            wall_lines = []
+            if wall_lines is None:
+                wall_lines = []
+            if w_is_windows is None:
+                w_is_windows = False
+
+    plan_tags = _extract_plan_opening_tags(dxf, u)
 
     def _dbg(members, width_mm=None, status="rejected", reason="", confidence=None, gap_id=None):
         cx, cy = _centroid(members)
@@ -1013,7 +1292,127 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
     win_syms = merged_syms
     win_syms.sort(key=lambda s: -s["measured_width_mm"])
 
+    # ── A3. R12 Architectural 'W' window boxes & 'GLASS' 2-vertex segments ──
+    try:
+        from dxf_parser import DXFLine as _DXFLine
+    except Exception:
+        _DXFLine = None
+
+    def _add_explicit_opening_poly(poly, kind_label: str, minx, maxx, miny, maxy, w_mm, h_mm):
+        span_mm = max(w_mm, h_mm)
+        if span_mm < MIN_WINDOW_MM or span_mm > MAX_LARGE_WINDOW_MM:
+            return
+        cx = (minx + maxx) / 2.0
+        cy = (miny + maxy) / 2.0
+        cx_mm, cy_mm = cx * u, cy * u
+        axis = 0.0 if w_mm >= h_mm else 90.0
+        bb = {
+            "minx": minx * u, "maxx": maxx * u,
+            "miny": miny * u, "maxy": maxy * u,
+        }
+        gap_match = _cluster_matches_wall_gap(cx_mm, cy_mm, span_mm, axis, wall_gaps)
+        wall_axis_match = None
+        if not gap_match and wall_lines:
+            wall_axis_match = _cluster_matches_wall_axis(cx_mm, cy_mm, span_mm, axis, wall_lines, u)
+        if not gap_match and wall_axis_match is None and not _inside_wall_extent(cx_mm, cy_mm):
+            return
+        # De-dup against any line-clustered window already accepted at the same spot
+        for existing in win_syms:
+            if (abs(existing["cx"] * u - cx_mm) <= 200.0
+                    and abs(existing["cy"] * u - cy_mm) <= 200.0):
+                return
+        if gap_match:
+            measured_w = span_mm
+            conf = "high"
+            gid = gap_match.get("id")
+            reason = f"{kind_label}_gap_matched"
+        elif wall_axis_match is not None:
+            measured_w = span_mm
+            conf = "high" if kind_label == "w_box" else "medium"
+            gid = None
+            reason = f"{kind_label}_wall_overlap"
+        else:
+            measured_w = span_mm
+            conf = "medium"
+            gid = None
+            reason = f"{kind_label}_geometry"
+
+        win_syms.append({
+            "measured_width_mm": round(measured_w, 1),
+            "n_lines": len(getattr(poly, "vertices", []) or []),
+            "cx": cx,
+            "cy": cy,
+            "confidence": conf,
+            "gap_id": gid,
+            "axis": axis,
+            "bbox": bb,
+            "source_entity_id": f"polyline:{getattr(poly, 'id', id(poly))}",
+            "_glass_only": (kind_label == "glass"),
+        })
+        cluster_debug.append({
+            "n_lines": len(getattr(poly, "vertices", []) or []),
+            "width_mm": round(measured_w, 1),
+            "x_mm": round(cx_mm, 1),
+            "y_mm": round(cy_mm, 1),
+            "status": "accepted",
+            "reason": reason,
+            "confidence": conf,
+            "gap_id": gid,
+        })
+
+    dxf_polylines = getattr(dxf, "polylines", []) or []
+    if w_is_windows:
+        w_polys = [p for p in dxf_polylines if (getattr(p, "layer", "") or "").strip().lower() == "w"]
+        for poly, minx, maxx, miny, maxy, w_mm, h_mm in _outer_w_window_polylines(w_polys, u):
+            _add_explicit_opening_poly(poly, "w_box", minx, maxx, miny, maxy, w_mm, h_mm)
+
+    for poly in dxf_polylines:
+        if (getattr(poly, "layer", "") or "").strip().lower() != "glass":
+            continue
+        verts = getattr(poly, "vertices", []) or []
+        if len(verts) < 2:
+            continue
+        xs = [v[0] for v in verts]; ys = [v[1] for v in verts]
+        minx, maxx = min(xs), max(xs)
+        miny, maxy = min(ys), max(ys)
+        _add_explicit_opening_poly(
+            poly, "glass", minx, maxx, miny, maxy,
+            (maxx - minx) * u, (maxy - miny) * u,
+        )
+
+    win_syms.sort(key=lambda s: -s["measured_width_mm"])
+
+    # Two-pass schedule attribution: match JOINERY_LEGEND plan tags first so
+    # adjacent untagged windows don't steal tagged schedule rows of the same width.
+    win_row_assignments: list[tuple[dict, dict | None]] = []
+    unmatched_win_indices = []
     for sym in win_syms:
+        measured_width = float(sym["measured_width_mm"])
+        cx_mm = round(sym["cx"] * u, 1)
+        cy_mm = round(sym["cy"] * u, 1)
+        row = _match_schedule_by_tag(
+            cx_mm, cy_mm, measured_width, schedule, used_counts, {"window"}, plan_tags
+        )
+        if row:
+            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
+            win_row_assignments.append((sym, row))
+        else:
+            unmatched_win_indices.append(len(win_row_assignments))
+            win_row_assignments.append((sym, None))
+
+    for idx in unmatched_win_indices:
+        sym, _ = win_row_assignments[idx]
+        if sym.get("_glass_only"):
+            # For bare GLASS polylines without an FG tag, only fallback to fixed-glass rows
+            glass_rows = [r for r in schedule if "glass" in (r.get("description") or "").lower()]
+            row = _match_schedule(float(sym["measured_width_mm"]), glass_rows, used_counts, {"window"})
+        else:
+            row = _match_schedule(float(sym["measured_width_mm"]), schedule, used_counts, {"window"})
+        if row:
+            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
+            win_row_assignments[idx] = (sym, row)
+
+    for sym, row in win_row_assignments:
         measured_width = float(sym["measured_width_mm"])
         n_lines = sym["n_lines"]
         cx = sym["cx"]
@@ -1023,10 +1422,12 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
 
         loc = {"x_mm": round(cx * u, 1), "y_mm": round(cy * u, 1)}
         axis_val = sym.get("axis")
-        row = _match_schedule(measured_width, schedule, used_counts, {"window"})
+        sid = sym.get("source_entity_id") or f"window_cluster:{round(cx * u, 1)}:{round(cy * u, 1)}"
         if row:
-            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
             otype = _type_from_description(row["description"])
+            row_h = float(row.get("height_mm") or 0.0)
+            h_val = row_h if row_h > 0.0 else STD_WINDOW_H_MM
+            h_src = "schedule" if row_h > 0.0 else "assumed_standard"
             openings.append({
                 "type": otype,
                 "name": row["name"],
@@ -1034,16 +1435,16 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
                 "measured_width_mm": round(measured_width, 1),
                 "nominal_width_mm": row["width_mm"],
                 "width_mm": round(measured_width, 1),
-                "height_mm": row["height_mm"],
-                "assumed_height_mm": row["height_mm"],       # volume-compat key
-                "height_source": "schedule",
+                "height_mm": h_val,
+                "assumed_height_mm": h_val,       # volume-compat key
+                "height_source": h_src,
                 "sill_level_mm": row["sill_mm"],
                 "lintel_level_mm": row["lintel_mm"],
                 "n_lines": n_lines,
                 "confidence": confidence,
                 "gap_id": gap_id,
                 "source": "geometry+schedule",
-                "source_entity_id": f"window_cluster:{round(cx * u, 1)}:{round(cy * u, 1)}",
+                "source_entity_id": sid,
                 "_axis_deg": axis_val,
                 **loc,
             })
@@ -1060,58 +1461,113 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
                 "confidence": confidence,
                 "gap_id": gap_id,
                 "source": "geometry",
-                "source_entity_id": f"window_cluster:{round(cx * u, 1)}:{round(cy * u, 1)}",
+                "source_entity_id": sid,
                 "_axis_deg": axis_val,
                 **loc,
             })
 
-    # ── B. Doors / gates: resolve INSERTs of blocks that contain ARCs ────────
-    # Fix 3a: Only accept doors on door-keyword layers and reject extremely out-of-extent
+    # ── B. Doors / gates: resolve INSERTs of blocks on door layers ('*door*', 'D') ──
     block_arcs = getattr(dxf, "block_arcs", {}) or {}
-    door_records = []
+    door_candidates = []
     for ins in getattr(dxf, "inserts", []) or []:
-        radii = block_arcs.get(getattr(ins, "block_name", None))
-        if not radii:
+        ins_layer = (getattr(ins, "layer", "") or "").strip().lower()
+        is_door_layer = ("door" in ins_layer) or (ins_layer == "d")
+        if not is_door_layer:
             continue
-        
-        # Fix 3a: Filter by layer - must be on door-keyword layer
-        ins_layer = getattr(ins, "layer", "").lower()
-        if "door" not in ins_layer:
-            continue  # Not a door layer
-        
-        # Fix 3a: Filter by extent - must be inside drawing extent with reasonable margin
-        # Only reject doors that are EXTREMELY far outside (>50× the building extent span)
-        x_mm = round(ins.x * u, 1)
-        y_mm = round(ins.y * u, 1)
+
+        radii = block_arcs.get(getattr(ins, "block_name", None))
+        sx_raw = float(getattr(ins, "scale_x", 1.0) or 1.0)
+        xs = abs(sx_raw)
+        xscale_is_mm_nom = (500.0 <= xs * u <= 1500.0)
+        geom_metrics = _transformed_door_block_metrics(dxf, ins, u)
+
+        # Require either arc radii or transformed block geometry on a door layer.
+        if not radii and geom_metrics is None:
+            continue
+
+        # Decide whether transformed block geometry gives the structural frame width:
+        # True when there are no arcs (e.g. folding French Door FD), or on exact
+        # 'D' architectural blocks where scale_x multiplies a non-unit base block.
+        use_geom_door = (
+            geom_metrics is not None
+            and (not radii or (not xscale_is_mm_nom and (ins_layer == "d" or geom_metrics["width_mm"] > sum(r * xs * u for r in radii))))
+        )
+
+        if use_geom_door:
+            x_mm = geom_metrics["x_mm"]
+            y_mm = geom_metrics["y_mm"]
+            total_width = geom_metrics["width_mm"]
+            leaf_count = len(radii) if radii else 1
+            leaves = sorted((r * xs * u for r in radii), reverse=True) if radii else [total_width]
+            is_gate = leaf_count >= 2 and total_width > 3000.0
+            nominal_width_mm = total_width
+            axis_deg = geom_metrics["axis_deg"]
+        else:
+            x_mm = round(ins.x * u, 1)
+            y_mm = round(ins.y * u, 1)
+            leaves = sorted((r * xs * u for r in radii), reverse=True)
+            leaf_count = len(leaves)
+            total_width = round(sum(leaves), 1)
+            is_gate = leaf_count >= 2
+            nominal_width_mm = xs * u if xscale_is_mm_nom else None
+            axis_deg = None
+
         if extent:
             extent_width = extent["maxx"] - extent["minx"]
             extent_height = extent["maxy"] - extent["miny"]
             extent_span = max(extent_width, extent_height)
-            
-            # Reject if door is outside drawing extent by more than a small margin.
-            # Margin follows the same extent-relative principle used for window-edge checks.
             max_margin = max(1000.0, extent_span * EDGE_NEAR_EXTENT_MARGIN_RATIO)
             if (x_mm < extent["minx"] - max_margin or x_mm > extent["maxx"] + max_margin or
                 y_mm < extent["miny"] - max_margin or y_mm > extent["maxy"] + max_margin):
-                continue  # Too far outside
-        
-        xs = abs(getattr(ins, "scale_x", 1.0) or 1.0)
-        sx_raw = getattr(ins, "scale_x", 1.0) or 1.0  # For Fix 3b: get raw xscale (with sign)
-        leaves = sorted((r * xs * u for r in radii), reverse=True)
-        leaf_count = len(leaves)
-        total_width = round(sum(leaves), 1)
-        is_gate = leaf_count >= 2
+                continue
 
-        # Fix 3b: nominal_width from xscale (the insert's X-scale encodes leaf width)
-        # Plausible door band is 500-1500 mm
-        nominal_width_mm = None
-        if abs(sx_raw) > 0:
-            nominal_width_mm = abs(sx_raw) * u
-            if not (500 <= nominal_width_mm <= 1500):
-                nominal_width_mm = None  # Outside plausible band
+        door_candidates.append({
+            "ins": ins,
+            "x_mm": x_mm,
+            "y_mm": y_mm,
+            "total_width": total_width,
+            "leaves": leaves,
+            "leaf_count": leaf_count,
+            "is_gate": is_gate,
+            "nominal_width_mm": nominal_width_mm,
+            "match_width": total_width if use_geom_door else (max(leaves) if leaf_count == 1 else total_width),
+            "mirrored": False if use_geom_door else ((getattr(ins, "scale_x", 1.0) or 1.0) < 0),
+            "at_origin": (round(ins.x * u, 1) == 0 and round(ins.y * u, 1) == 0),
+            "axis_deg": axis_deg,
+        })
 
-        row = _match_schedule(max(leaves) if leaf_count == 1 else total_width,
-                              schedule, used_counts, {"door", "opening"})
+    # Two-pass schedule match for doors: tag match first, then width match.
+    door_rows = []
+    unmatched_door_idx = []
+    for cand in door_candidates:
+        row = _match_schedule_by_tag(
+            cand["x_mm"], cand["y_mm"], cand["match_width"],
+            schedule, used_counts, {"door", "opening"}, plan_tags,
+        )
+        if row:
+            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
+            door_rows.append((cand, row))
+        else:
+            unmatched_door_idx.append(len(door_rows))
+            door_rows.append((cand, None))
+
+    for idx in unmatched_door_idx:
+        cand, _ = door_rows[idx]
+        row = _match_schedule(cand["match_width"], schedule, used_counts, {"door", "opening"})
+        if row:
+            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
+            door_rows[idx] = (cand, row)
+
+    door_records = []
+    for cand, row in door_rows:
+        ins = cand["ins"]
+        total_width = cand["total_width"]
+        leaves = cand["leaves"]
+        leaf_count = cand["leaf_count"]
+        is_gate = cand["is_gate"]
+        nominal_width_mm = cand["nominal_width_mm"]
+        x_mm, y_mm = cand["x_mm"], cand["y_mm"]
+
         rec = {
             "type": "gate" if is_gate else "door",
             "measured_width_mm": total_width,
@@ -1124,25 +1580,28 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
             "y_mm": y_mm,
             "source_entity_id": f"insert:{getattr(ins, 'id', ins.block_name)}",
         }
-        if x_mm == 0 and y_mm == 0:
+        if cand["axis_deg"] is not None:
+            rec["_axis_deg"] = cand["axis_deg"]
+        if cand["at_origin"]:
             rec["at_origin"] = True
         if row:
-            used_counts[id(row)] = used_counts.get(id(row), 0) + 1
+            row_h = float(row.get("height_mm") or 0.0)
+            h_val = row_h if row_h > 0.0 else STD_DOOR_H_MM
+            h_src = "schedule" if row_h > 0.0 else "assumed_standard"
             rec.update({
                 "type": _type_from_description(row["description"]) if not is_gate else "gate",
                 "name": row["name"],
                 "description": row["description"],
                 "nominal_width_mm": row["width_mm"],
                 "width_mm": row["width_mm"],
-                "height_mm": row["height_mm"],
-                "assumed_height_mm": row["height_mm"],
-                "height_source": "schedule",
+                "height_mm": h_val,
+                "assumed_height_mm": h_val,
+                "height_source": h_src,
                 "sill_level_mm": row["sill_mm"],
                 "lintel_level_mm": row["lintel_mm"],
                 "source": "geometry+schedule",
             })
         else:
-            # Fix 3b: Use nominal_width_mm from xscale if available, else None
             rec.update({
                 "nominal_width_mm": round(nominal_width_mm, 1) if nominal_width_mm else None,
                 "width_mm": total_width,

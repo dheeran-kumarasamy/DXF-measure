@@ -39,11 +39,66 @@ def _plausible(vals: list[float]) -> float | None:
     return None
 
 
+# Non-negative numbers only: in feet-inches notation the hyphen in 0'-6" is a
+# separator, NOT a sign (parsing it as -6 inches is a classic bug).
+_FT = re.compile(r"(\d+(?:\.\d+)?)\s*'")
+_FT_IN_PAIR = re.compile(r"(\d+(?:\.\d+)?)\s*'\s*[-]?\s*(\d+(?:\.\d+)?)\s*['\"]?")
+_IN = re.compile(r'(\d+(?:\.\d+)?)\s*"')
+_HEADERS = ("name", "type", "tag", "mark", "description", "sill", "lintel", "width", "size", "dimensions", "nos")
+_TITLE_KEYWORDS = (
+    "opening schedule",
+    "joineries list",
+    "joinery schedule",
+    "door schedule",
+    "window & ventilator schedule",
+    "window schedule",
+)
+
+
+def feet_inches_to_mm(s: str) -> float:
+    """Parse imperial notation like 4'-4\", 0'-6\", 8'-0\", 3'6' (or a plain mm number)."""
+    s = (s or "").strip()
+    if not s:
+        return 0.0
+    # Normalise the foot-inch separator so the inch number is read as positive.
+    s_norm = s.replace("'-", "' ")
+    pair_m = _FT_IN_PAIR.search(s_norm)
+    if pair_m:
+        ft = float(pair_m.group(1))
+        inch = float(pair_m.group(2)) if pair_m.group(2) is not None else 0.0
+        return ft * 304.8 + inch * 25.4
+    ftm = _FT.search(s_norm)
+    inm = _IN.search(s_norm)
+    if ftm or inm:
+        ft = float(ftm.group(1)) if ftm else 0.0
+        inch = float(inm.group(1)) if inm else 0.0
+        return ft * 304.8 + inch * 25.4
+    try:
+        cleaned = re.sub(r"[^0-9.]", "", s)
+        return float(cleaned) if cleaned else 0.0   # already metric
+    except ValueError:
+        return 0.0
+
+
+def _plausible_imperial_level(line: str) -> float | None:
+    """Parse an imperial feet/inches level inside 50..6000 mm if quote marks exist."""
+    if "'" not in line and '"' not in line:
+        return None
+    val = feet_inches_to_mm(line)
+    if _MIN_LEVEL_MM <= val <= _MAX_LEVEL_MM:
+        return round(val, 1)
+    return None
+
+
 def _level_for(lines: list[str], label: re.Pattern, lookahead: int = 3) -> float | None:
     """Find the level value associated with a label (same line, else next cells)."""
     for i, line in enumerate(lines):
         if not label.search(line):
             continue
+        # Check imperial feet/inches first if present (avoids grabbing line numbers like "3. ... 8'0\"")
+        imp_same = _plausible_imperial_level(line)
+        if imp_same is not None:
+            return imp_same
         # value on the same line as the label?
         same = _plausible(_numbers(line))
         if same is not None:
@@ -53,6 +108,9 @@ def _level_for(lines: list[str], label: re.Pattern, lookahead: int = 3) -> float
             # don't run into the other label's cell
             if _SILL.search(lines[j]) or _LINTEL.search(lines[j]):
                 break
+            imp_nxt = _plausible_imperial_level(lines[j])
+            if imp_nxt is not None:
+                return imp_nxt
             nxt = _plausible(_numbers(lines[j]))
             if nxt is not None:
                 return nxt
@@ -94,31 +152,6 @@ def parse_opening_heights(lines: list[str]) -> dict:
 # over a single string cannot recover it, so we reconstruct the grid from the
 # (x, y, text) cells the parser captured.
 
-# Non-negative numbers only: in feet-inches notation the hyphen in 0'-6" is a
-# separator, NOT a sign (parsing it as -6 inches is a classic bug).
-_FT = re.compile(r"(\d+(?:\.\d+)?)\s*'")
-_IN = re.compile(r'(\d+(?:\.\d+)?)\s*"')
-_HEADERS = ("name", "description", "sill", "lintel", "width", "nos")
-
-
-def feet_inches_to_mm(s: str) -> float:
-    """Parse imperial notation like 4'-4\", 0'-6\", 8'-0\" (or a plain mm number)."""
-    s = (s or "").strip()
-    if not s:
-        return 0.0
-    # Normalise the foot-inch separator so the inch number is read as positive.
-    s_norm = s.replace("'-", "' ")
-    ftm = _FT.search(s_norm)
-    inm = _IN.search(s_norm)
-    if ftm or inm:
-        ft = float(ftm.group(1)) if ftm else 0.0
-        inch = float(inm.group(1)) if inm else 0.0
-        return ft * 304.8 + inch * 25.4
-    try:
-        return float(re.sub(r"[^0-9.]", "", s))   # already metric
-    except ValueError:
-        return 0.0
-
 
 def _cluster_rows(cells, row_tol):
     """Group (x, y, text) cells into rows by shared Y."""
@@ -145,7 +178,11 @@ def parse_opening_schedule(texts, row_tol: float = 12.0, col_tol: float = 45.0) 
         return []
 
     # 1. Locate the schedule by its title.
-    title = next((c for c in texts if "opening schedule" in c[2].lower()), None)
+    title = None
+    for kw in _TITLE_KEYWORDS:
+        title = next((c for c in texts if kw in (c[2] or "").lower()), None)
+        if title is not None:
+            break
     if not title:
         return []
     title_y = title[1]
@@ -156,7 +193,12 @@ def parse_opening_schedule(texts, row_tol: float = 12.0, col_tol: float = 45.0) 
               and c[2].strip().lower() in _HEADERS]
     col_x = {}
     for x, y, t in header:
-        col_x[t.strip().lower()] = x
+        key = t.strip().lower()
+        if key in ("type", "tag", "mark"):
+            key = "name"
+        elif key == "dimensions":
+            key = "size"
+        col_x[key] = x
     if "name" not in col_x:
         return []
     header_y = min(c[1] for c in header)
@@ -181,17 +223,46 @@ def parse_opening_schedule(texts, row_tol: float = 12.0, col_tol: float = 45.0) 
         name = f.get("name", "").strip()
         if not name:
             continue
+        nl = name.lower()
+        if nl in ("name", "type", "tag", "mark") or "schedule" in nl:
+            continue
+        desc = f.get("description", "").strip()
+        size_str = f.get("size", "").strip()
+        width_str = f.get("width", "").strip()
+        if not desc and not size_str and not width_str:
+            continue
+
         sill = feet_inches_to_mm(f.get("sill", "0"))
         lintel = feet_inches_to_mm(f.get("lintel", "0"))
-        width = feet_inches_to_mm(f.get("width", "0"))
+        size_h = 0.0
+        if width_str:
+            width = feet_inches_to_mm(width_str)
+        elif size_str:
+            parts = re.split(r"\s*[x×]\s*", size_str, maxsplit=1, flags=re.I)
+            width = feet_inches_to_mm(parts[0])
+            if len(parts) > 1:
+                size_h = feet_inches_to_mm(parts[1])
+        else:
+            width = 0.0
+
+        if width <= 0.0:
+            continue
+
+        if size_h > 0.0:
+            height = size_h
+        elif lintel > sill:
+            height = lintel - sill
+        else:
+            height = 0.0
+
         nos_digits = re.sub(r"\D", "", f.get("nos", "") or "")
         schedule.append({
             "name": name,
-            "description": f.get("description", "").strip(),
+            "description": desc,
             "sill_mm": round(sill, 1),
             "lintel_mm": round(lintel, 1),
             "width_mm": round(width, 1),
-            "height_mm": round(lintel - sill, 1),
+            "height_mm": round(height, 1),
             "nos": int(nos_digits) if nos_digits else 0,
         })
     return schedule

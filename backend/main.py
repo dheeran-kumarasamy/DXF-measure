@@ -33,7 +33,7 @@ from auth              import (create_session_token, extract_bearer_token,
 from dxf_parser        import parse_dxf
 from wall_extractor    import (extract_wall_primitives, build_wall_records,
                                 group_walls_by_material, is_wall_layer,
-                                derive_wall_gaps)
+                                derive_wall_gaps, select_wall_geometry)
 from wall_adjust       import dedupe_runs_vs_openings, subtract_columns
 from volume_calculator import calculate_net_volume
 from material_profile  import load_profile, save_profile, extract_hatch_walls
@@ -399,8 +399,7 @@ async def analyze(
 
         u2mm = dxf.unit_to_mm
 
-        wall_lines = [l for l in dxf.lines if is_wall_layer(l.layer)]
-        wall_polylines = [p for p in dxf.polylines if is_wall_layer(p.layer)]
+        wall_lines, wall_polylines, wall_conv = select_wall_geometry(dxf)
         if not wall_lines and not wall_polylines:
             raise ApiException(
                 422,
@@ -430,9 +429,14 @@ async def analyze(
         primitives = extract_wall_primitives(
             wall_lines,
             unit_to_mm=u2mm,
-            polylines=dxf.polylines,
+            polylines=wall_polylines,
+            dedup_same_side=wall_conv.get("zero_is_walls", False),
         )
-        wall_gaps = derive_wall_gaps(wall_lines, unit_to_mm=u2mm)
+        wall_gaps = derive_wall_gaps(
+            wall_lines,
+            unit_to_mm=u2mm,
+            layer_pred=(lambda _lyr: True) if wall_conv.get("zero_is_walls") else None,
+        )
         wall_records = build_wall_records(primitives, profile, u2mm)
 
         # 6. Openings — measured entities, merged with schedule, then filtered
@@ -445,6 +449,7 @@ async def analyze(
             columns=columns,
             return_debug=True,
             wall_runs=wall_records,
+            w_is_windows=wall_conv.get("w_is_windows", False),
         )
 
         #    Change 7 — drop runs that coincide with an opening (e.g. line 164).

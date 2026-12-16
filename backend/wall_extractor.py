@@ -165,6 +165,95 @@ def _compute_polyline_perimeter(vertices: list) -> float:
     return total
 
 
+def _poly_bbox_mm(poly, unit_to_mm: float) -> tuple[float, float] | None:
+    verts = getattr(poly, "vertices", None) or []
+    if len(verts) < 2:
+        return None
+    xs = [v[0] for v in verts]
+    ys = [v[1] for v in verts]
+    return ((max(xs) - min(xs)) * unit_to_mm, (max(ys) - min(ys)) * unit_to_mm)
+
+
+def select_wall_geometry(dxf) -> tuple[list, list, dict]:
+    """
+    Select structural wall LINEs and POLYLINEs while resolving naming conflicts
+    in architectural CAD conventions.
+
+    Standard convention: 'Wall' / 'IC_wall' / 'A-WALL' / 'W' carry walls.
+    Alternate R12 / Indian CAD convention (e.g. Ground_Floor_Plan.dxf):
+    structural walls are drawn as parallel double-line pairs on layer '0', while
+    layer 'W' holds closed window frame rectangles (paired with outer/inner
+    boxes), 'D' holds door inserts, and 'GLASS' holds fixed glass lines.
+
+    To avoid breaking existing drawings that put wall lines on 'W', layer '0'
+    is activated only when explicit 'wall'-named layers are absent, layer 'W' has
+    no wall LINEs, any closed 'W' polylines match window frame characteristics,
+    and layer '0' provides parallel double-line structural wall pairs.
+    """
+    lines = getattr(dxf, "lines", []) or []
+    polylines = getattr(dxf, "polylines", []) or []
+    inserts = getattr(dxf, "inserts", []) or []
+    u = getattr(dxf, "unit_to_mm", 25.4)
+
+    explicit_wall_lines = [
+        l for l in lines
+        if is_wall_layer(l.layer) and (l.layer or "").strip().lower() != "w"
+    ]
+    explicit_wall_polys = [
+        p for p in polylines
+        if is_wall_layer(p.layer) and (p.layer or "").strip().lower() != "w"
+    ]
+    w_lines = [l for l in lines if (l.layer or "").strip().lower() == "w"]
+    w_polys = [p for p in polylines if (p.layer or "").strip().lower() == "w"]
+
+    if explicit_wall_lines or explicit_wall_polys or w_lines:
+        wall_polys = [p for p in polylines if is_wall_layer(p.layer)]
+        return explicit_wall_lines + w_lines, wall_polys, {
+            "zero_is_walls": False,
+            "w_is_windows": False,
+        }
+
+    # Check if 'W' polylines are window frames (rectangles in 100-300 mm depth
+    # or thin concentric inner glazing frames <= 4500 mm long) rather than a
+    # multi-vertex building perimeter wall.
+    w_looks_like_windows = False
+    if w_polys:
+        all_small_rects = True
+        for p in w_polys:
+            dims = _poly_bbox_mm(p, u)
+            if dims is None:
+                continue
+            short_mm = min(dims)
+            long_mm = max(dims)
+            if len(getattr(p, "vertices", []) or []) > 6 or long_mm > 4500.0 or short_mm > 350.0:
+                all_small_rects = False
+                break
+        w_looks_like_windows = all_small_rects
+
+    # Corroborating R12 architectural opening/joinery layers.
+    has_arch_opening_layers = any(
+        (getattr(e, "layer", "") or "").strip().lower() in ("d", "glass", "joinery_legend")
+        for e in (list(inserts) + list(polylines) + list(lines))
+    )
+
+    zero_lines = [l for l in lines if (l.layer or "").strip() == "0"]
+    zero_has_double_walls = False
+    if zero_lines and (not w_polys or w_looks_like_windows or has_arch_opening_layers):
+        # Quick check: does layer '0' actually form multiple parallel structural wall pairs?
+        probe = extract_wall_primitives(zero_lines, unit_to_mm=u)
+        dl_count = sum(1 for p in probe if p.kind in ("double-line", "short-pier"))
+        zero_has_double_walls = dl_count >= 4
+
+    if zero_has_double_walls:
+        return zero_lines, [], {
+            "zero_is_walls": True,
+            "w_is_windows": bool(w_polys) and (w_looks_like_windows or has_arch_opening_layers),
+        }
+
+    # Default fallback preserves 422 no_wall_geometry when empty and existing 'W' wall polylines.
+    return [], w_polys, {"zero_is_walls": False, "w_is_windows": False}
+
+
 def _extract_closed_polyline_walls(polylines, unit_to_mm, min_wall_mm=MIN_WALL_MM) -> list:
     """
     Extract closed polylines on wall layers as wall primitives (Fix 2).
@@ -194,7 +283,7 @@ def _extract_closed_polyline_walls(polylines, unit_to_mm, min_wall_mm=MIN_WALL_M
             continue  # Skip very short closed polylines
         
         # Compute bounding box for centroid and angle
-        if len(poly.vertices) < 2:
+        if len(poly.vertices) < 3:
             continue
         xs = [v[0] for v in poly.vertices]
         ys = [v[1] for v in poly.vertices]
@@ -261,6 +350,7 @@ def derive_wall_gaps(
     bucket_tol_mm: float = WALL_GAP_BUCKET_TOL_MM,
     gap_min_mm: float = WALL_GAP_MIN_MM,
     gap_max_mm: float = WALL_GAP_MAX_MM,
+    layer_pred=None,
 ):
     """
     Independent wall-gap pass across all wall LINE entities.
@@ -269,9 +359,10 @@ def derive_wall_gaps(
     segments grouped by orientation and perpendicular offset buckets.
     """
     buckets = {"horizontal": defaultdict(list), "vertical": defaultdict(list)}
+    accept_layer = layer_pred or is_wall_layer
 
     for ln in lines or []:
-        if not is_wall_layer(getattr(ln, "layer", "")):
+        if not accept_layer(getattr(ln, "layer", "")):
             continue
         dx = ln.x2 - ln.x1
         dy = ln.y2 - ln.y1
@@ -605,7 +696,8 @@ def _emit_chain(chain, theta, ux, uy, nx, ny, unit_to_mm,
 
 
 def _shared_face_dedup(primitives, unit_to_mm, parallel_tol_deg=PARALLEL_TOL_DEG,
-                       thickness_tol_mm=THICKNESS_TOL_MM):
+                       thickness_tol_mm=THICKNESS_TOL_MM,
+                       dedup_same_side: bool = False):
     """
     Defensive guard: collapse duplicate runs that share a physical face line.
 
@@ -614,38 +706,55 @@ def _shared_face_dedup(primitives, unit_to_mm, parallel_tol_deg=PARALLEL_TOL_DEG
     indicates they are the same run.
     """
     kept = []
-    for p in sorted(primitives, key=lambda x: -x.length_native):
+    for p in sorted(primitives, key=lambda x: (-x.length_native, -x.thickness_native)):
         p_ids = set(p.line_ids)
         duplicate = False
         for q in kept:
-            if not (p_ids & set(q.line_ids)):
-                continue
+            shares_id = bool(p_ids & set(q.line_ids))
             da = abs(p.angle_deg - q.angle_deg)
             da = min(da, 180 - da)
             if da > parallel_tol_deg:
                 continue
-            thk_mm = abs(p.thickness_native * unit_to_mm)
-            if abs((p.thickness_native - q.thickness_native) * unit_to_mm) > thickness_tol_mm:
-                continue
 
-            # Legitimate back-to-back walls can share one CAD face line (three
-            # parallel lines forming two walls). Those runs have substantial
-            # perpendicular centreline separation (~one wall thickness) and must
-            # NOT be deduped. True duplicate runs (split-face pairing bug) are
-            # nearly coincident in perpendicular offset.
             ar = math.radians(q.angle_deg)
             nx, ny = -math.sin(ar), math.cos(ar)
             perp_sep_mm = abs((p.mid_x - q.mid_x) * nx + (p.mid_y - q.mid_y) * ny) * unit_to_mm
-            if perp_sep_mm > min(max(20.0, 0.25 * thk_mm), 80.0):
-                continue
+            thk_p_mm = abs(p.thickness_native * unit_to_mm)
+            thk_q_mm = abs(q.thickness_native * unit_to_mm)
 
             ov = _overlap(
                 type("Tmp", (), {"x1": p.ax1, "y1": p.ay1, "x2": p.ax2, "y2": p.ay2})(),
                 type("Tmp", (), {"x1": q.ax1, "y1": q.ay1, "x2": q.ax2, "y2": q.ay2})(),
             )
-            if ov > 1e-6:
-                duplicate = True
-                break
+            if ov <= 1e-6:
+                continue
+
+            if shares_id:
+                thk_diff_ok = abs(thk_p_mm - thk_q_mm) <= thickness_tol_mm
+                # When dedup_same_side is enabled (layer '0' stepped/niche walls),
+                # two runs sharing a face line whose strips overlap on the same
+                # side of that face line are double-counts (e.g. a 4.5" niche
+                # paired inside a 9.0" wall using the outer 9" face).
+                strips_overlap_same_side = (
+                    dedup_same_side
+                    and perp_sep_mm <= abs(thk_q_mm - thk_p_mm) * 0.5 + 35.0
+                )
+                if thk_diff_ok and perp_sep_mm <= min(max(20.0, 0.25 * thk_p_mm), 80.0):
+                    duplicate = True
+                    break
+                if strips_overlap_same_side and ov >= 0.5 * min(p.length_native, q.length_native):
+                    duplicate = True
+                    break
+            elif dedup_same_side:
+                # Collapse near-coincident duplicate double-line/short-pier CAD traces
+                # (e.g. duplicated lines at identical midpoint & thickness).
+                if (
+                    abs(thk_p_mm - thk_q_mm) <= thickness_tol_mm
+                    and perp_sep_mm <= 25.0
+                    and ov >= 0.8 * min(p.length_native, q.length_native)
+                ):
+                    duplicate = True
+                    break
         if not duplicate:
             kept.append(p)
     return kept
@@ -680,6 +789,7 @@ def extract_wall_primitives(
     collinear_gap_max_mm: float = COLLINEAR_GAP_MAX_MM,
     return_opening_gaps: bool = False,
     polylines: list = None,  # Fix 2: optional polylines for closed-wall detection
+    dedup_same_side: bool = False,
 ) -> list[WallPrimitive]:
     """
     Detect wall runs from LINE entities. Each run is returned as its own
@@ -949,7 +1059,8 @@ def extract_wall_primitives(
 
     walls = _shared_face_dedup(walls, unit_to_mm=unit_to_mm,
                                parallel_tol_deg=ang_tol_deg,
-                               thickness_tol_mm=THICKNESS_TOL_MM)
+                               thickness_tol_mm=THICKNESS_TOL_MM,
+                               dedup_same_side=dedup_same_side)
 
     # Bug-2 fix: final guard — never emit a wall run with thickness ≤ 0 mm.
     # These would render as ``0" wall (material not classified)`` in the UI and

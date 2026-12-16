@@ -395,10 +395,90 @@ def resolve_columns(dxf) -> list:
     """
     blocks = getattr(dxf, "blocks", {}) or {}
     block_inserts = getattr(dxf, "block_inserts", {}) or {}
+    block_polylines = getattr(dxf, "block_polylines", {}) or {}
+    block_lines = getattr(dxf, "block_lines", {}) or {}
     base_map = getattr(dxf, "block_base", {}) or {}
     scale = getattr(dxf, "unit_to_mm", 25.4)
 
     leaves: list = []
+
+    def _block_diagonal_hatch_info(bname, rot_deg) -> tuple[bool, float]:
+        """Inspect nested blocks/lines inside a column block for diagonal line hatching."""
+        diag_angles = []
+        stack = [(bname, rot_deg)]
+        seen_b = set()
+        while stack:
+            cur_name, cur_rot = stack.pop()
+            if cur_name in seen_b:
+                continue
+            seen_b.add(cur_name)
+            for ln in block_lines.get(cur_name, []) or []:
+                ang = (getattr(ln, "angle_deg", 0.0) + cur_rot) % 180.0
+                if 20.0 <= ang <= 160.0 and not (_angle_near(ang, 0.0) or _angle_near(ang, 90.0)):
+                    diag_angles.append(ang)
+            for nins in block_inserts.get(cur_name, []) or []:
+                nb = getattr(nins, "block_name", None)
+                if nb:
+                    nrot = cur_rot + float(getattr(nins, "rotation", 0.0) or 0.0)
+                    stack.append((nb, nrot))
+        if diag_angles:
+            return True, round(diag_angles[0], 1)
+        return False, round(rot_deg % 180.0, 1)
+
+    def _try_polyline_column_leaf(name, ins, T, rot_world, sx_c, sy_c) -> bool:
+        """
+        Fallback for R12 architectural column blocks (e.g. layer 'MS_COLUMN' with
+        closed 'MS-COLUMN' POLYLINE outlines and nested *X* LINE-hatch blocks).
+        Triggered only when HATCH-based walk found no leaves under this block.
+        """
+        polys = [
+            p for p in (block_polylines.get(name, []) or [])
+            if getattr(p, "is_closed", False) and len(getattr(p, "vertices", []) or []) >= 3
+        ]
+        if not polys:
+            return False
+        ins_layer = (getattr(ins, "layer", "") or "").lower()
+        has_col_layer = "column" in ins_layer or any(
+            "column" in (getattr(p, "layer", "") or "").lower() for p in polys
+        )
+        if not has_col_layer:
+            return False
+
+        best_poly = None
+        best_area = -1.0
+        for p in polys:
+            verts = p.vertices
+            w_nat, h_nat = _loop_extents_native(verts)
+            w_mm = w_nat * sx_c * scale
+            h_mm = h_nat * sy_c * scale
+            if max(w_mm, h_mm) > MAX_COLUMN_MM or min(w_mm, h_mm) < MIN_COLUMN_MM:
+                continue
+            area = w_mm * h_mm
+            if area > best_area:
+                best_area = area
+                best_poly = (verts, w_mm, h_mm)
+        if best_poly is None:
+            return False
+
+        verts, w_mm, h_mm = best_poly
+        xs = [v[0] for v in verts]
+        ys = [v[1] for v in verts]
+        cx_local = (min(xs) + max(xs)) / 2.0
+        cy_local = (min(ys) + max(ys)) / 2.0
+        wx, wy = _apply(T, cx_local, cy_local)
+        has_diag, w_ang = _block_diagonal_hatch_info(name, rot_world)
+        leaves.append({
+            "type": "RC Column",
+            "block_name": name,
+            "pattern": "ANSI31" if has_diag else None,
+            "angle_deg": w_ang,
+            "x_mm": round(wx * scale, 1),
+            "y_mm": round(wy * scale, 1),
+            "rot_deg": round(rot_world, 2),
+            "width_mm": round(w_mm, 1),
+            "height_mm": round(h_mm, 1),
+        })
+        return True
 
     def walk(ins, parent_T, depth):
         if depth > MAX_DEPTH:
@@ -411,6 +491,7 @@ def resolve_columns(dxf) -> list:
         rot_world = math.degrees(math.atan2(T[1], T[0]))
         sx_c = math.hypot(T[0], T[1])
         sy_c = math.hypot(T[2], T[3])
+        before_count = len(leaves)
 
         # 1. column HATCH leaves drawn directly in this block
         for h in blocks.get(name, []) or []:
@@ -444,6 +525,10 @@ def resolve_columns(dxf) -> list:
         # 2. recurse into nested INSERTs (containers)
         for nested in block_inserts.get(name, []) or []:
             walk(nested, T, depth + 1)
+
+        # 3. fallback: block-defined polyline columns on column layers (e.g. R12 MS_COLUMN)
+        if len(leaves) == before_count:
+            _try_polyline_column_leaf(name, ins, T, rot_world, sx_c, sy_c)
 
     for ins in getattr(dxf, "inserts", []) or []:
         walk(ins, _IDENTITY, 0)

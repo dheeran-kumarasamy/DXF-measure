@@ -57,6 +57,7 @@ class DXFHatch:
 class ParsedDXF:
     insunits: int = 1         # 1=inches, 4=mm, 6=metres
     unit_to_mm: float = 25.4  # conversion factor to mm
+    acadver: str = ""         # e.g. 'AC1009' (R12), 'AC1027' (2013)
     lines: list = field(default_factory=list)
     arcs: list = field(default_factory=list)
     inserts: list = field(default_factory=list)
@@ -66,8 +67,11 @@ class ParsedDXF:
     block_arcs: dict = field(default_factory=dict)  # name → list of ARC radii (native)
     block_base: dict = field(default_factory=dict)  # name → (bx, by) BLOCK base point
     block_inserts: dict = field(default_factory=dict)  # name → [DXFInsert] nested in the block
+    block_lines: dict = field(default_factory=dict)    # name → [DXFLine] inside block
+    block_polylines: dict = field(default_factory=dict)  # name → [DXFPolyline] inside block
     mtext: list = field(default_factory=list)    # all TEXT/MTEXT in reading order
     texts: list = field(default_factory=list)    # list of (x, y, text) with positions
+    text_records: list = field(default_factory=list)  # list of (x, y, text, layer) with positions
 
 INSUNITS_TO_MM = {
     1: 25.4,      # inches
@@ -235,6 +239,8 @@ def parse_dxf(path: str) -> ParsedDXF:
                 result.unit_to_mm = INSUNITS_TO_MM.get(iu, 25.4)
             except ValueError:
                 pass
+        elif c == '9' and v.strip() == '$ACADVER' and idx + 1 < len(pairs):
+            result.acadver = pairs[idx+1][1].strip()
 
     # ── helper: split pairs into entity records by code 0 ─────────────────────
     def section_pairs(sec_name):
@@ -263,32 +269,125 @@ def parse_dxf(path: str) -> ParsedDXF:
             if c == '8': return v.strip()
         return ''
 
+    def parse_line_entity(e, lyr, lid):
+        d = {}
+        for c, v in e:
+            if c == '10': d['x1'] = float(v)
+            elif c == '20': d['y1'] = float(v)
+            elif c == '11': d['x2'] = float(v)
+            elif c == '21': d['y2'] = float(v)
+        if 'x2' in d and 'x1' in d and 'y1' in d and 'y2' in d:
+            dx = d['x2'] - d['x1']; dy = d['y2'] - d['y1']
+            L = math.hypot(dx, dy)
+            if L > 1e-6:
+                return DXFLine(
+                    id=lid, layer=lyr,
+                    x1=d['x1'], y1=d['y1'], x2=d['x2'], y2=d['y2'],
+                    length=L,
+                    angle_deg=math.degrees(math.atan2(dy, dx)) % 180,
+                    mid_x=(d['x1']+d['x2'])/2, mid_y=(d['y1']+d['y2'])/2,
+                )
+        return None
+
+    def parse_insert_entity(e, lyr, iid):
+        d = {'bn': None, 'x': 0.0, 'y': 0.0, 'sx': 1.0, 'sy': 1.0, 'rot': 0.0}
+        for c, v in e:
+            if c == '2': d['bn'] = v.strip()
+            elif c == '10': d['x'] = float(v)
+            elif c == '20': d['y'] = float(v)
+            elif c == '41': d['sx'] = float(v)
+            elif c == '42': d['sy'] = float(v)
+            elif c == '50':
+                try: d['rot'] = float(v)
+                except (ValueError, TypeError): pass
+        if d['bn']:
+            return DXFInsert(
+                layer=lyr, block_name=d['bn'],
+                x=d['x'], y=d['y'], scale_x=d['sx'], scale_y=d['sy'],
+                rotation=d['rot'], id=iid,
+            )
+        return None
+
+    def parse_polyline_with_vertices(raw_list, idx, pid):
+        """Parse LWPOLYLINE or R12 POLYLINE -> VERTEX -> SEQEND; return (poly_or_none, next_idx)."""
+        e = raw_list[idx]
+        etype = e[0][1].strip()
+        lyr = layer_of(e)
+        vertices = []
+        flags = 0
+        px = None
+        for c, v in e:
+            if c == '70':
+                try: flags = int(v)
+                except (ValueError, TypeError): flags = 0
+            elif c == '10':
+                try: px = float(v)
+                except (ValueError, TypeError): px = None
+            elif c == '20' and px is not None:
+                try:
+                    py = float(v)
+                    vertices.append((px, py))
+                except (ValueError, TypeError): pass
+                px = None
+
+        next_idx = idx + 1
+        if etype == 'POLYLINE':
+            # In AutoCAD R11/R12 (AC1009), POLYLINE vertices follow as separate
+            # VERTEX records terminated by SEQEND.
+            r12_verts = []
+            while next_idx < len(raw_list):
+                nxt = raw_list[next_idx]
+                nt = nxt[0][1].strip()
+                if nt == 'VERTEX':
+                    vx = vy = None
+                    vflags = 0
+                    for c, v in nxt:
+                        if c == '70':
+                            try: vflags = int(v)
+                            except (ValueError, TypeError): vflags = 0
+                        elif c == '10':
+                            try: vx = float(v)
+                            except (ValueError, TypeError): pass
+                        elif c == '20':
+                            try: vy = float(v)
+                            except (ValueError, TypeError): pass
+                    # Skip spline frame control points (bit 16) / 3D face records if missing XY
+                    if vx is not None and vy is not None and not (vflags & 16):
+                        r12_verts.append((vx, vy))
+                    next_idx += 1
+                elif nt == 'SEQEND':
+                    next_idx += 1
+                    break
+                else:
+                    break
+            if r12_verts:
+                vertices = r12_verts
+
+        # A closed polygon requires at least 3 vertices even if code 70 bit 0 is set.
+        is_closed = bool(flags & 1) and len(vertices) >= 3
+        if len(vertices) >= 2:
+            return DXFPolyline(
+                id=pid, layer=lyr, vertices=vertices,
+                is_closed=is_closed, is_lwpolyline=(etype == 'LWPOLYLINE'),
+            ), next_idx
+        return None, next_idx
+
     # ── ENTITIES ───────────────────────────────────────────────────────────────
     ent_id = 0
-    text_items = []   # (x, y, text) collected, then ordered top→bottom, left→right
-    for e in split_entities(section_pairs('ENTITIES')):
+    text_items = []   # (x, y, text, layer) collected, then ordered top→bottom, left→right
+    ent_records = split_entities(section_pairs('ENTITIES'))
+    ei = 0
+    while ei < len(ent_records):
+        e = ent_records[ei]
         etype = e[0][1].strip()
         lyr = layer_of(e)
 
         if etype == 'LINE':
-            d = {}
-            for c, v in e:
-                if c == '10': d['x1'] = float(v)
-                elif c == '20': d['y1'] = float(v)
-                elif c == '11': d['x2'] = float(v)
-                elif c == '21': d['y2'] = float(v)
-            if 'x2' in d:
-                dx = d['x2'] - d['x1']; dy = d['y2'] - d['y1']
-                L = math.hypot(dx, dy)
-                if L > 1e-6:
-                    result.lines.append(DXFLine(
-                        id=ent_id, layer=lyr,
-                        x1=d['x1'], y1=d['y1'], x2=d['x2'], y2=d['y2'],
-                        length=L,
-                        angle_deg=math.degrees(math.atan2(dy, dx)) % 180,
-                        mid_x=(d['x1']+d['x2'])/2, mid_y=(d['y1']+d['y2'])/2,
-                    ))
-                    ent_id += 1
+            ln = parse_line_entity(e, lyr, ent_id)
+            if ln is not None:
+                result.lines.append(ln)
+                ent_id += 1
+            ei += 1
 
         elif etype == 'ARC':
             d = {}
@@ -299,58 +398,26 @@ def parse_dxf(path: str) -> ParsedDXF:
             if 'r' in d:
                 result.arcs.append(DXFArc(layer=lyr, cx=d.get('cx',0),
                                            cy=d.get('cy',0), radius=d['r']))
+            ei += 1
 
         elif etype == 'INSERT':
-            d = {'bn': None, 'x': 0, 'y': 0, 'sx': 1.0, 'sy': 1.0, 'rot': 0.0}
-            for c, v in e:
-                if c == '2': d['bn'] = v.strip()
-                elif c == '10': d['x'] = float(v)
-                elif c == '20': d['y'] = float(v)
-                elif c == '41': d['sx'] = float(v)
-                elif c == '42': d['sy'] = float(v)
-                elif c == '50':
-                    try: d['rot'] = float(v)
-                    except (ValueError, TypeError): pass
-            if d['bn']:
-                result.inserts.append(DXFInsert(
-                    layer=lyr, block_name=d['bn'],
-                    x=d['x'], y=d['y'], scale_x=d['sx'], scale_y=d['sy'],
-                    rotation=d['rot'], id=ent_id))
+            ins = parse_insert_entity(e, lyr, ent_id)
+            if ins is not None:
+                result.inserts.append(ins)
                 ent_id += 1
+            ei += 1
 
         elif etype in ('LWPOLYLINE', 'POLYLINE'):
-            # Parse polyline/lwpolyline for Fix 1 (bare column detection).
-            # Code 90 = number of vertices, codes 10/20 = vertex x/y pairs
-            # Code 70 flags: bit 0 = closed, bit 1 = piecewise linear
-            vertices = []
-            flags = 0
-            px = None
-            for c, v in e:
-                if c == '90':
-                    pass  # vertex count (informational)
-                elif c == '70':
-                    try: flags = int(v)
-                    except (ValueError, TypeError): flags = 0
-                elif c == '10':
-                    try: px = float(v)
-                    except (ValueError, TypeError): px = None
-                elif c == '20' and px is not None:
-                    try:
-                        py = float(v)
-                        vertices.append((px, py))
-                    except (ValueError, TypeError): pass
-                    px = None
-            is_closed = bool(flags & 1)  # bit 0 = closed flag
-            if len(vertices) >= 3:  # only keep polylines with ≥3 vertices
-                result.polylines.append(DXFPolyline(
-                    id=ent_id, layer=lyr, vertices=vertices,
-                    is_closed=is_closed, is_lwpolyline=(etype == 'LWPOLYLINE')))
+            poly, ei = parse_polyline_with_vertices(ent_records, ei, ent_id)
+            if poly is not None:
+                result.polylines.append(poly)
                 ent_id += 1
 
         elif etype == 'HATCH':
             h = _parse_hatch(e, lyr)
             if h is not None:
                 result.hatches.append(h)
+            ei += 1
 
         elif etype in ('MTEXT', 'TEXT'):
             # MTEXT main text is code 1 (with 250-char chunks in code 3 before it);
@@ -367,17 +434,21 @@ def parse_dxf(path: str) -> ParsedDXF:
                     except ValueError: pass
             clean = _clean_text(''.join(chunks))
             if clean:
-                text_items.append((tx, ty, clean))
+                text_items.append((tx, ty, clean, lyr))
+            ei += 1
+
+        else:
+            ei += 1
 
     # Order text top→bottom then left→right so a schedule reads like a table.
     text_items.sort(key=lambda t: (-round(t[1], 1), round(t[0], 1)))
-    result.texts = text_items
+    result.text_records = text_items
+    result.texts = [(x, y, txt) for (x, y, txt, _lyr) in text_items]
     result.mtext = [t[2] for t in text_items]
 
     # ── BLOCKS ────────────────────────────────────────────────────────────────
     # Group each block's pairs (from its BLOCK marker up to ENDBLK), split into
-    # entity records, and collect every HATCH inside as a DXFHatch. The column
-    # extractor consumes result.blocks[name] = [DXFHatch, ...].
+    # entity records, and collect HATCH, ARC, INSERT, LINE and POLYLINE/VERTEX.
     block_sec = section_pairs('BLOCKS')
     blocks_raw = []
     cur = None
@@ -390,8 +461,8 @@ def parse_dxf(path: str) -> ParsedDXF:
         elif cur is not None:
             cur.append((c, v))
 
-    for raw in blocks_raw:
-        ents = split_entities(raw)
+    for raw_blk in blocks_raw:
+        ents = split_entities(raw_blk)
         if not ents:
             continue
         header = ents[0]   # the BLOCK record itself
@@ -411,39 +482,50 @@ def parse_dxf(path: str) -> ParsedDXF:
         hatches = []
         arc_radii = []
         nested = []        # nested INSERTs (columns are often inside a grid container)
-        for ent in ents[1:]:
+        blk_lines = []
+        blk_polys = []
+        bi = 1
+        while bi < len(ents):
+            ent = ents[bi]
             etype = ent[0][1].strip()
+            blyr = layer_of(ent)
             if etype == 'HATCH':
-                h = _parse_hatch(ent, layer_of(ent))
+                h = _parse_hatch(ent, blyr)
                 if h is not None:
                     hatches.append(h)
+                bi += 1
             elif etype == 'ARC':
                 for c, v in ent:
                     if c == '40':
                         try: arc_radii.append(float(v))
                         except (ValueError, TypeError): pass
                         break
+                bi += 1
             elif etype == 'INSERT':
-                d2 = {'bn': None, 'x': 0.0, 'y': 0.0, 'sx': 1.0, 'sy': 1.0, 'rot': 0.0}
-                for c, v in ent:
-                    if c == '2': d2['bn'] = v.strip()
-                    elif c == '10': d2['x'] = float(v)
-                    elif c == '20': d2['y'] = float(v)
-                    elif c == '41': d2['sx'] = float(v)
-                    elif c == '42': d2['sy'] = float(v)
-                    elif c == '50':
-                        try: d2['rot'] = float(v)
-                        except (ValueError, TypeError): pass
-                if d2['bn']:
-                    nested.append(DXFInsert(
-                        layer=layer_of(ent), block_name=d2['bn'],
-                        x=d2['x'], y=d2['y'], scale_x=d2['sx'], scale_y=d2['sy'],
-                        rotation=d2['rot'], id=f"blk:{name}:ins:{len(nested)}"))
+                ins = parse_insert_entity(ent, blyr, f"blk:{name}:ins:{len(nested)}")
+                if ins is not None:
+                    nested.append(ins)
+                bi += 1
+            elif etype == 'LINE':
+                ln = parse_line_entity(ent, blyr, len(blk_lines))
+                if ln is not None:
+                    blk_lines.append(ln)
+                bi += 1
+            elif etype in ('LWPOLYLINE', 'POLYLINE'):
+                poly, bi = parse_polyline_with_vertices(ents, bi, len(blk_polys))
+                if poly is not None:
+                    blk_polys.append(poly)
+            else:
+                bi += 1
         result.blocks[name] = hatches
         result.block_base[name] = (bx, by)
         if nested:
             result.block_inserts[name] = nested
         if arc_radii:
             result.block_arcs[name] = arc_radii
+        if blk_lines:
+            result.block_lines[name] = blk_lines
+        if blk_polys:
+            result.block_polylines[name] = blk_polys
 
     return result
