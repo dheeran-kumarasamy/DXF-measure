@@ -1,0 +1,19 @@
+{
+  "name": "dxf-measure",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PlanoHub / DXF-Measure Unified Pragmatic Hybrid Workspace (FastAPI DXF Engine + Express Platform API + React Frontend)",
+  "scripts": {
+    "dev:dxf": "PYTHONPATH=backend .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload",
+    "dev:platform": "npm --prefix platform-backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:platform": "npm --prefix platform-backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "typecheck:frontend": "npm --prefix frontend run typecheck:contract",
+    "smoke:frontend": "npm --prefix frontend run smoke:frontend",
+    "test:frontend": "npm --prefix frontend test",
+    "test:dxf": ".venv/bin/python -m pytest backend/tests -v",
+    "test:platform": "npm --prefix platform-backend test",
+    "migrate:platform": "npm --prefix platform-backend run migrate"
+  }
+}

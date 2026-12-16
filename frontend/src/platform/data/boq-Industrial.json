@@ -1,0 +1,184 @@
+{
+  "header": {
+    "projectTitle": "Industrial BOQ Template",
+    "source": "Seed template"
+  },
+  "rows": [
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Excavation for column pits – up to 5 ft depth",
+      "quantity": 16340.84,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Excavation for column pits – above 5 ft depth",
+      "quantity": 6276.9,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Excavation for column pits – above 5 ft depth",
+      "quantity": 4116,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Earth filling with excavated soil – compacted",
+      "quantity": 19284.19,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Earth filling with imported soil – compacted",
+      "quantity": 165157.03,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "M-sand cushion for footing",
+      "quantity": 1183.35,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Red soil filling for landscaping",
+      "quantity": 1,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "PCC 9\" thick – foundation",
+      "quantity": 1775.03,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "PCC 6\" thick – flooring",
+      "quantity": 1,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "WMM 150mm thick – for pavers",
+      "quantity": 5142.25,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "RCC M20 – footing",
+      "quantity": 2608.2,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "RCC M20 – column up to basement",
+      "quantity": 721.86,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "RCC M20 – column above basement",
+      "quantity": 687.49,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "RCC M20 – plinth beam",
+      "quantity": 1161.11,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "RCC M20 – RC wall",
+      "quantity": 1,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "RCC M20 – RC floor",
+      "quantity": 16092.75,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "RCC M20 – tie beam (6\")",
+      "quantity": 310.24,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Steel reinforcement – supply & fixing",
+      "quantity": 64.75,
+      "unit": "mt"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Flyash brick wall 9\" thick",
+      "quantity": 3597.75,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Flyash brick wall 4.5\" thick",
+      "quantity": 1,
+      "unit": "sft"
+    },
+
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Mason – NMR – lifting, loading, shifting, unloading, cleaning, etc., per day (8 hrs)",
+      "quantity": 1,
+      "unit": "per day"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "MM – NMR – lifting, loading, shifting, unloading, cleaning, etc., per day (8 hrs)",
+      "quantity": 1,
+      "unit": "per day"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "WM – NMR – lifting, loading, shifting, unloading, cleaning, etc., per day (8 hrs)",
+      "quantity": 1,
+      "unit": "per day"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Carpenter – NMR – lifting, loading, shifting, unloading, cleaning, etc., per day (8 hrs)",
+      "quantity": 1,
+      "unit": "per day"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor Civil Works",
+      "description": "Electrician – NMR – lifting, loading, shifting, unloading, cleaning, etc., per day (8 hrs)",
+      "quantity": 1,
+      "unit": "per day"
+    }
+  ]
+}

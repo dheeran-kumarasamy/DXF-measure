@@ -1,139 +1,31 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { Loader2, LogOut, Ruler } from 'lucide-react'
+import React, { Suspense, lazy, useState } from 'react'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { GoogleOAuthProvider } from '@react-oauth/google'
+import { Building2, ClipboardList, Loader2, LogOut, Ruler } from 'lucide-react'
 import UploadZone from './components/UploadZone.jsx'
 import ResultsPanel from './components/ResultsPanel.jsx'
 import GoogleLoginGate from './components/GoogleLoginGate.jsx'
+import { AuthProvider, useAuth } from './platform/auth/AuthContext.jsx'
+import { getRoleHomePath } from './platform/rolePaths.js'
 import { DEFAULT_SYSTEM } from './units.js'
-import {
-  api,
-  clearAuthSession,
-  getStoredToken,
-  getStoredUser,
-  setAuthSession,
-  setUnauthorizedHandler,
-} from './apiClient.js'
+import { api } from './apiClient.js'
 
-export default function App() {
-  const [result, setResult] = useState(null)
+const PlanRequirementsModule = lazy(() =>
+  import('./platform/pages/architect/PlanRequirementsModule.jsx'),
+)
+const PlatformAppRoutes = lazy(() => import('./platform/PlatformAppRoutes.jsx'))
+
+function DxfWorkspace({
+  result,
+  setResult,
+  requirementsRefreshKey,
+  onRequirementsSaved,
+}) {
+  const { dxfAuth, platformUser, handleDxfAuthenticated, signOutAll } = useAuth()
+  const [activeTab, setActiveTab] = useState('dxf') // 'dxf' | 'requirements'
   const [error, setError] = useState('')
   const [phase, setPhase] = useState('') // '', 'grouping', 'classifying', 'done'
-  // Unit choice lives here so it persists across uploads (display-only; the
-  // default on first load is feet-inches).
   const [units, setUnits] = useState(DEFAULT_SYSTEM)
-
-  const [authState, setAuthState] = useState({
-    loading: true,
-    authEnabled: false,
-    clientId: '',
-    user: getStoredUser(),
-    authError: '',
-  })
-
-  const signOut = useCallback((message = '') => {
-    clearAuthSession()
-    try {
-      window.google?.accounts?.id?.disableAutoSelect()
-    } catch {
-      // ignore if GSI is unavailable
-    }
-    setResult(null)
-    setError('')
-    setPhase('')
-    setAuthState((prev) => ({
-      ...prev,
-      loading: false,
-      user: null,
-      authError: message,
-    }))
-  }, [])
-
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
-      signOut('Your session has expired. Please sign in again.')
-    })
-    return () => setUnauthorizedHandler(null)
-  }, [signOut])
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function bootstrapAuth() {
-      try {
-        const { data: cfg } = await api.get('/auth/config')
-        if (cancelled) return
-
-        if (!cfg.auth_enabled) {
-          setAuthState({
-            loading: false,
-            authEnabled: false,
-            clientId: '',
-            user: null,
-            authError: '',
-          })
-          return
-        }
-
-        const token = getStoredToken()
-        if (!token) {
-          setAuthState({
-            loading: false,
-            authEnabled: true,
-            clientId: cfg.google_client_id || '',
-            user: null,
-            authError: '',
-          })
-          return
-        }
-
-        try {
-          const { data: me } = await api.get('/auth/me')
-          if (cancelled) return
-          setAuthSession(token, me.user)
-          setAuthState({
-            loading: false,
-            authEnabled: true,
-            clientId: cfg.google_client_id || '',
-            user: me.user,
-            authError: '',
-          })
-        } catch {
-          if (cancelled) return
-          clearAuthSession()
-          setAuthState({
-            loading: false,
-            authEnabled: true,
-            clientId: cfg.google_client_id || '',
-            user: null,
-            authError: '',
-          })
-        }
-      } catch {
-        if (cancelled) return
-        setAuthState({
-          loading: false,
-          authEnabled: false,
-          clientId: '',
-          user: null,
-          authError: '',
-        })
-      }
-    }
-
-    bootstrapAuth()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  function handleAuthenticated(token, user) {
-    setAuthSession(token, user)
-    setAuthState((prev) => ({
-      ...prev,
-      loading: false,
-      user,
-      authError: '',
-    }))
-  }
 
   async function analyze({ file, wallHeight, profile }) {
     setError('')
@@ -145,8 +37,6 @@ export default function App() {
     form.append('wall_height_mm', wallHeight)
     form.append('profile_name', profile)
 
-    // Geometry runs locally; we surface the labels optimistically so the user
-    // sees what is happening during the request.
     const phaseTimer = setTimeout(() => setPhase('classifying'), 1200)
 
     try {
@@ -167,7 +57,7 @@ export default function App() {
     }
   }
 
-  if (authState.loading) {
+  if (dxfAuth.loading) {
     return (
       <div className="flex min-h-screen items-center justify-center blueprint-grid text-sm text-ink/60">
         <span className="flex items-center gap-2">
@@ -177,20 +67,22 @@ export default function App() {
     )
   }
 
-  if (authState.authEnabled && !authState.user) {
+  if (dxfAuth.authEnabled && !dxfAuth.user) {
     return (
       <GoogleLoginGate
-        clientId={authState.clientId}
-        onAuthenticated={handleAuthenticated}
-        initialError={authState.authError}
+        clientId={dxfAuth.clientId}
+        onAuthenticated={handleDxfAuthenticated}
+        initialError={dxfAuth.authError}
       />
     )
   }
 
+  const platformPortalPath = platformUser ? getRoleHomePath(platformUser.role) : '/login'
+
   return (
     <div className="min-h-screen blueprint-grid">
       <header className="border-b border-border bg-white/70 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-6 py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-md bg-blueprint text-white">
               <Ruler size={18} />
@@ -200,43 +92,164 @@ export default function App() {
                 DXF Wall Measurement
               </h1>
               <p className="text-xs text-ink/50">
-                Parse · group · measure net wall volume
+                Parse · group · measure · bridge to BOQ
               </p>
             </div>
           </div>
 
-          {authState.authEnabled && authState.user && (
-            <div className="flex items-center gap-3">
-              <div className="hidden text-right sm:block">
-                <div className="text-xs font-medium text-ink">{authState.user.name}</div>
-                <div className="text-[11px] text-ink/50">{authState.user.email}</div>
-              </div>
-              {authState.user.picture && (
-                <img
-                  src={authState.user.picture}
-                  alt={authState.user.name || 'User'}
-                  className="h-8 w-8 rounded-full border border-border"
-                  referrerPolicy="no-referrer"
-                />
-              )}
+          <div className="flex flex-wrap items-center gap-3">
+            <nav className="inline-flex rounded-md border border-border bg-paper p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => signOut('')}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-2.5 py-1.5 text-xs font-medium text-ink/70 transition-colors hover:border-blueprint hover:text-blueprint"
+                onClick={() => setActiveTab('dxf')}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 font-medium transition-colors ${
+                  activeTab === 'dxf' ? 'bg-white text-blueprint shadow-sm' : 'text-ink/65 hover:text-ink'
+                }`}
               >
-                <LogOut size={13} /> Sign out
+                <Ruler size={13} /> DXF Takeoff
               </button>
-            </div>
-          )}
+              <button
+                type="button"
+                onClick={() => setActiveTab('requirements')}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 font-medium transition-colors ${
+                  activeTab === 'requirements'
+                    ? 'bg-white text-blueprint shadow-sm'
+                    : 'text-ink/65 hover:text-ink'
+                }`}
+              >
+                <ClipboardList size={13} /> Plan Requirements
+              </button>
+            </nav>
+
+            <Link
+              to={platformPortalPath}
+              className="inline-flex items-center gap-1.5 rounded-md border border-blueprint/30 bg-blueprint/5 px-2.5 py-1.5 text-xs font-medium text-blueprint transition-colors hover:bg-blueprint hover:text-white"
+            >
+              <Building2 size={13} />
+              {platformUser ? `Platform (${platformUser.role})` : 'PlanoHub Platform'}
+            </Link>
+
+            {dxfAuth.authEnabled && dxfAuth.user && (
+              <div className="flex items-center gap-3 border-l border-border pl-3">
+                <div className="hidden text-right sm:block">
+                  <div className="text-xs font-medium text-ink">{dxfAuth.user.name}</div>
+                  <div className="text-[11px] text-ink/50">{dxfAuth.user.email}</div>
+                </div>
+                {dxfAuth.user.picture && (
+                  <img
+                    src={dxfAuth.user.picture}
+                    alt={dxfAuth.user.name || 'User'}
+                    className="h-8 w-8 rounded-full border border-border"
+                    referrerPolicy="no-referrer"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResult(null)
+                    setError('')
+                    setPhase('')
+                    signOutAll('')
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-2.5 py-1.5 text-xs font-medium text-ink/70 transition-colors hover:border-blueprint hover:text-blueprint"
+                >
+                  <LogOut size={13} /> Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-6 py-8">
-        <UploadZone onAnalyze={analyze} phase={phase} error={error} />
-        {result && (
-          <ResultsPanel result={result} units={units} onUnitsChange={setUnits} />
+        {activeTab === 'dxf' ? (
+          <>
+            <UploadZone onAnalyze={analyze} phase={phase} error={error} />
+            {result && (
+              <ResultsPanel
+                result={result}
+                units={units}
+                onUnitsChange={setUnits}
+                onRequirementsSaved={onRequirementsSaved}
+              />
+            )}
+          </>
+        ) : (
+          <Suspense fallback={<div className="py-12 text-center text-xs text-ink/55">Loading Plan Requirements…</div>}>
+            <PlanRequirementsModule
+              latestAnalysis={result}
+              refreshKey={requirementsRefreshKey}
+            />
+          </Suspense>
         )}
       </main>
     </div>
+  )
+}
+
+function AppRouterShell() {
+  const { googleClientId } = useAuth()
+  const [result, setResult] = useState(null)
+  const [requirementsRefreshKey, setRequirementsRefreshKey] = useState(0)
+
+  const handleRequirementsSaved = () => setRequirementsRefreshKey((k) => k + 1)
+
+  return (
+    <GoogleOAuthProvider
+      key={googleClientId || 'unconfigured'}
+      clientId={googleClientId || 'unconfigured-client-id'}
+    >
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <DxfWorkspace
+                result={result}
+                setResult={setResult}
+                requirementsRefreshKey={requirementsRefreshKey}
+                onRequirementsSaved={handleRequirementsSaved}
+              />
+            }
+          />
+          <Route
+            path="/dxf"
+            element={
+              <DxfWorkspace
+                result={result}
+                setResult={setResult}
+                requirementsRefreshKey={requirementsRefreshKey}
+                onRequirementsSaved={handleRequirementsSaved}
+              />
+            }
+          />
+          <Route
+            path="/*"
+            element={
+              <Suspense
+                fallback={
+                  <div className="flex min-h-screen items-center justify-center text-sm text-ink/60">
+                    <Loader2 className="mr-2 animate-spin text-blueprint" size={18} /> Loading PlanoHub Platform…
+                  </div>
+                }
+              >
+                <PlatformAppRoutes
+                  latestAnalysis={result}
+                  requirementsRefreshKey={requirementsRefreshKey}
+                />
+              </Suspense>
+            }
+          />
+        </Routes>
+      </BrowserRouter>
+    </GoogleOAuthProvider>
+  )
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppRouterShell />
+    </AuthProvider>
   )
 }

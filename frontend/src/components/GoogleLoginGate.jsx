@@ -1,28 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Loader2, Ruler } from 'lucide-react'
 import { api } from '../apiClient.js'
-
-const GSI_SRC = 'https://accounts.google.com/gsi/client'
-
-function loadGsiScript() {
-  if (window.google?.accounts?.id) return Promise.resolve()
-  const existing = document.querySelector(`script[src="${GSI_SRC}"]`)
-  if (existing) {
-    return new Promise((resolve, reject) => {
-      existing.addEventListener('load', () => resolve(), { once: true })
-      existing.addEventListener('error', () => reject(new Error('Failed to load Google Sign-In script.')), { once: true })
-    })
-  }
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = GSI_SRC
-    script.async = true
-    script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Failed to load Google Sign-In script.'))
-    document.head.appendChild(script)
-  })
-}
+import { loadGsiScript } from '../platform/auth/gsiClient.js'
 
 export default function GoogleLoginGate({ clientId, onAuthenticated, initialError = '' }) {
   const buttonRef = useRef(null)
@@ -56,7 +35,7 @@ export default function GoogleLoginGate({ clientId, onAuthenticated, initialErro
               const { data } = await api.post('/auth/google', {
                 credential: response.credential,
               })
-              onAuthenticated(data.token, data.user)
+              onAuthenticated(data.token, data.user, response.credential)
             } catch (err) {
               const msg =
                 err?.response?.data?.detail ||

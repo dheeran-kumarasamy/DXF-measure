@@ -1,0 +1,1862 @@
+{
+  "header": {
+    "projectTitle": "Commercial BOQ Template",
+    "source": "Seed template"
+  },
+  "rows": [
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete.",
+      "heading2": "a. Excavation for Basement",
+      "description": "i. Upto 5'",
+      "quantity": 23385,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete.",
+      "heading2": "b. Excavation for Column pits",
+      "description": "i. Above 5'",
+      "quantity": 4247,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Supply of approved earth obtained from borrow pits within a lead of 30KM filling in layer, not exceeding 20cms thick at all heights and depths in foundations, pit trenches, sewer lines around structures, and foundation under floors other places including dressing and levelling watering, compacting etc., complete as per drawing, specifications, the measurement shall be made as per drawing.  ",
+      "heading2": "",
+      "description": "a. Basement Filling",
+      "quantity": 4287,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Supply of approved earth obtained from borrow pits within a lead of 30KM filling in layer, not exceeding 20cms thick at all heights and depths in foundations, pit trenches, sewer lines around structures, and foundation under floors other places including dressing and levelling watering, compacting etc., complete as per drawing, specifications, the measurement shall be made as per drawing.  ",
+      "heading2": "",
+      "description": "b. Earth filling for Column pits",
+      "quantity": 633,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Supply of approved earth obtained from borrow pits within a lead of 30KM filling in layer, not exceeding 20cms thick at all heights and depths in foundations, pit trenches, sewer lines around structures, and foundation under floors other places including dressing and levelling watering, compacting etc., complete as per drawing, specifications, the measurement shall be made as per drawing.  ",
+      "heading2": "",
+      "description": "c. Sand bed for Footing 4\" tk",
+      "quantity": 380,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Plain Cement Concrete (PCC)",
+      "heading2": "",
+      "description": "a. P.C.C 1:4:8 mix for foundation to 9\" thk using hard blue granite metal of 40mm size including, including laying,cost of materials,etc.,complete",
+      "quantity": 633,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,excluding cost of steel, laying,compacting, curing ,centering and scaffolding, cost  and conveyance of all materials,etc.,complete.",
+      "heading2": "",
+      "description": "a. Column footing 1st step",
+      "quantity": 2601,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,excluding cost of steel, laying,compacting, curing ,centering and scaffolding, cost  and conveyance of all materials,etc.,complete.",
+      "heading2": "",
+      "description": "b. Column upto Basement",
+      "quantity": 60,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,excluding cost of steel, laying,compacting, curing ,centering and scaffolding, cost  and conveyance of all materials,etc.,complete.",
+      "heading2": "",
+      "description": "c. Plinth beam",
+      "quantity": 823,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Brick work",
+      "heading2": "",
+      "description": "a. Brick work 9\" thk wall in C.M 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement ,sand, labour,curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 211,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Brick work",
+      "heading2": "",
+      "description": "b. Brick on edge for Plinth beams in 1:6",
+      "quantity": 635,
+      "unit": "rft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding , leveling, curing, cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "a. Outter surface wall plastering",
+      "quantity": 234,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding , leveling, curing, cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Pest control using approved agencies",
+      "quantity": 4677,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Upto Basement",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding , leveling, curing, cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Supplying Fabricating  and Fixing in position of Reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete.",
+      "quantity": 21,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "",
+      "heading2": "",
+      "description": "P.C.C 1:4:8 mix for flooring to 5\" thk using hard blue granite metal of 40mm size including, including laying,cost of materials,etc.,complete",
+      "quantity": 6182,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "a. Column",
+      "quantity": 320,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "b. Roof beam",
+      "quantity": 813,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "c. Roof slab",
+      "quantity": 2169,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "d. Lintel beam",
+      "quantity": 291,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "e. Flight slab for Staircase",
+      "quantity": 66,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Brick work",
+      "heading2": "",
+      "description": "a. Brick work 9\" thk wall in c.m 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement, sand, labour, curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 975,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "a. Inner surface wall plastering",
+      "quantity": 1205,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "b. Outter surface wall plastering",
+      "quantity": 1156,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "a. ceilling plastering",
+      "quantity": 4467,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "b. Beams and Column plastering",
+      "quantity": 678,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing white washing one coat with cement including cost and conveyance of all materials.",
+      "quantity": 7507,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats of the walls, including applying srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 3039,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats for the ceilings, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 4467,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Applying two coats of emulsion paint with specified colour and quality over the putty surface, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 7507,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supply and Fixing of Jali Ventilator to required size with all necessary fitting.",
+      "quantity": 947,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supply and Clading of External wall stone of best quality stone including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.160/Sft).",
+      "quantity": 238,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supply and laying of De-Watered Cement Flooring  including levelling, laying, curing.etc., complete, cost and conveyance of all materials.",
+      "quantity": 5326,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supply and fixing of best quality Paver stone including levelling,laying, cutting,curing,cost and conveyance of materials.etc..,complete. (basic cost of granite @ Rs.90/Sft).",
+      "quantity": 1715,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supplying Fabricating  and Fixing in position of Reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete.",
+      "quantity": 22,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Others",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Plumbing work complete ",
+      "quantity": 5544,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Electrical work complete ",
+      "quantity": 5544,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Above Basement",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supplying and fixing in position of Handrails includes cost of steel, labour charges etc. complete, cost and conveyance of all materials.",
+      "quantity": 95,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "a. Column",
+      "quantity": 440,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "b. Roof beam",
+      "quantity": 813,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "c. Roof slab",
+      "quantity": 2169,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "d. Lintel beam",
+      "quantity": 297,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "e. Flight slab for Staircase",
+      "quantity": 80,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "Brick work 9\" thk wall in c.m 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement, sand, labour, curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 3185,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "Supply and fixing of 12mm thick toughened glass partition with patch fittings including glass lifting charges and freight charges.all inclusive",
+      "quantity": 670,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "a. Inner surface wall plastering",
+      "quantity": 4394,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "b. Outter surface wall plastering",
+      "quantity": 2995,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "a. Ceilling plastering",
+      "quantity": 4533,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "b. Beams and Column plastering",
+      "quantity": 957,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing white washing one coat with cement including cost and conveyance of all materials.",
+      "quantity": 11921,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats of the walls, including applying srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 8346,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats for the ceilings, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 4533,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Applying two coats of emulsion paint with specified colour and quality over the putty surface, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 11921,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supply and Fixing of Glass doors to required size with outer frames with all necessary fitting.",
+      "quantity": 227,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supply and Fixing of Fixed with 3/4, top openable UPVC windows to required size with outer frames with all necessary fitting.",
+      "quantity": 305,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Supply and Clading of External wall stone of best quality stone including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.160/Sft).",
+      "quantity": 419,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of tiled flooring of best quality of vitrified ceramic floor tiles including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft)",
+      "quantity": 4138,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and fixing of best quality 3/4\" tk leather finished Granite floor slabs including levelling,laying, cutting,curing,cost and conveyance of materials.etc..,complete. (basic cost of granite @ Rs.220/Sft).",
+      "quantity": 620,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of 3\" ht skirting tile same as floor tiles including leveling, laying, cutting, curing, etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft).",
+      "quantity": 138,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supplying, fabricating  and fixing in position of reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete",
+      "quantity": 23,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Others",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Plumbing work complete",
+      "quantity": 4614,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Electrical work complete",
+      "quantity": 4614,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Ground Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supplying and fixing in position of Handrails includes cost of steel, labour charges etc. complete, cost and conveyance of all materials.",
+      "quantity": 110,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "a. Column",
+      "quantity": 440,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "b. Roof beam",
+      "quantity": 813,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "c. Roof slab",
+      "quantity": 2169,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "d. Lintel beam",
+      "quantity": 297,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "e. Flight slab for Staircase",
+      "quantity": 80,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "a. Brick work 9\" thk wall in c.m 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement, sand, labour, curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 3989,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "b. Brick work 4.5\" thk wall in c.m 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement, sand, labour, curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 2403,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "Supply and fixing of 12mm thick toughened glass partition with patch fittings including glass lifting charges and freight charges.all inclusive",
+      "quantity": 116,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "a. Inner surface wall plastering",
+      "quantity": 14213,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "b. Outter surface wall plastering",
+      "quantity": 2679,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "a. Ceilling plastering",
+      "quantity": 4013,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "b. Beams and Column plastering",
+      "quantity": 854,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing white washing one coat with cement including cost and conveyance of all materials.",
+      "quantity": 21758,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats of the walls, including applying srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 17745,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats for the ceilings, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 4013,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Applying two coats of emulsion paint with specified colour and quality over the putty surface, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 21758,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "40mm Flush door finished with 1mm Laminate and 12mm hardwood beading on all sides with  satin enamel finished ply frame around as per detail",
+      "quantity": 509,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "Supply and Fixing of Fixed with 3/4, top openable UPVC windows to required size with outer frames with all necessary fitting.",
+      "quantity": 457,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "Supply and Clading of External wall stone of best quality stone including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.160/Sft).",
+      "quantity": 129,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of tiled flooring of best quality of vitrified ceramic floor tiles including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft)",
+      "quantity": 3240,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and fixing of best quality 3/4\" tk leather finished Granite floor slabs including levelling,laying, cutting,curing,cost and conveyance of materials.etc..,complete. (basic cost of granite @ Rs.220/Sft).",
+      "quantity": 917,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of 3\" ht skirting tile same as floor tiles including leveling, laying, cutting, curing, etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft).",
+      "quantity": 292,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supplying, fabricating  and fixing in position of reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete",
+      "quantity": 23,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Others",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Supply and fixing of 12 mm thick Gypsum board false ceiling using Saint Gobain Gyproc GI Intermediate channel at interval not exceeding 1.1 mts and ceiling Section at 610 mm centre to centre along with the periphery, suspended using Saint Gobain Gyproc GI ceiling angle, claded with with 12.5 mm thick taper edged Gypsum board (Saint Gobain Gyproc) jointed with fibre tape and finishing done.",
+      "quantity": 841,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Plumbing work complete",
+      "quantity": 4437,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Electrical work complete",
+      "quantity": 4437,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "First Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Supplying and fixing in position of Handrails includes cost of steel, labour charges etc. complete, cost and conveyance of all materials.",
+      "quantity": 110,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "a. Column",
+      "quantity": 440,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "b. Roof beam",
+      "quantity": 813,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "c. Roof slab",
+      "quantity": 2052,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "d. Lintel beam",
+      "quantity": 297,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "e. Flight slab for Staircase",
+      "quantity": 80,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "a. Brick work 9\" thk wall in c.m 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement, sand, labour, curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 3989,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "b. Brick work 4.5\" thk wall in c.m 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement, sand, labour, curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 2403,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "Supply and fixing of 12mm thick toughened glass partition with patch fittings including glass lifting charges and freight charges.all inclusive",
+      "quantity": 116,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "a. Inner surface wall plastering",
+      "quantity": 14213,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "b. Outter surface wall plastering",
+      "quantity": 2679,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "a. Ceilling plastering",
+      "quantity": 3837,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "b. Beams and Column plastering",
+      "quantity": 854,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing white washing one coat with cement including cost and conveyance of all materials.",
+      "quantity": 21582,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats of the walls, including applying srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 17745,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats for the ceilings, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 3837,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Applying two coats of emulsion paint with specified colour and quality over the putty surface, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 21582,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "40mm Flush door finished with 1mm Laminate and 12mm hardwood beading on all sides with  satin enamel finished ply frame around as per detail",
+      "quantity": 509,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "Supply and Fixing of Fixed with 3/4, top openable UPVC windows to required size with outer frames with all necessary fitting.",
+      "quantity": 457,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "Supply and Clading of External wall stone of best quality stone including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.160/Sft).",
+      "quantity": 369,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of tiled flooring of best quality of vitrified ceramic floor tiles including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft)",
+      "quantity": 3240,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and fixing of best quality 3/4\" tk leather finished Granite floor slabs including levelling,laying, cutting,curing,cost and conveyance of materials.etc..,complete. (basic cost of granite @ Rs.220/Sft).",
+      "quantity": 917,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of 3\" ht skirting tile same as floor tiles including leveling, laying, cutting, curing, etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft).",
+      "quantity": 292,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supplying, fabricating  and fixing in position of reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete",
+      "quantity": 22,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Others",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Supply and fixing of 12 mm thick Gypsum board false ceiling using Saint Gobain Gyproc GI Intermediate channel at interval not exceeding 1.1 mts and ceiling Section at 610 mm centre to centre along with the periphery, suspended using Saint Gobain Gyproc GI ceiling angle, claded with with 12.5 mm thick taper edged Gypsum board (Saint Gobain Gyproc) jointed with fibre tape and finishing done.",
+      "quantity": 1022,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Plumbing work complete",
+      "quantity": 4437,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Electrical work complete",
+      "quantity": 4437,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Second Floor",
+      "heading1": "False ceilling for common areas",
+      "heading2": "",
+      "description": "Supplying and fixing in position of Handrails includes cost of steel, labour charges etc. complete, cost and conveyance of all materials.",
+      "quantity": 110,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "a. Column",
+      "quantity": 261,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "b. Roof beam",
+      "quantity": 448,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "c. Roof slab",
+      "quantity": 1253,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "d. Lintel beam",
+      "quantity": 307,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "e. Flight slab for Staircase",
+      "quantity": 80,
+      "unit": "cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "a. Brick work 9\" thk wall in c.m 1:6 mix using best table moulded chamber bricks of good quality, including cost of cement, sand, labour, curing etc., complete,cost and conveyance of all materials. ",
+      "quantity": 2418,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Brick Work",
+      "heading2": "",
+      "description": "Supply and fixing of 12mm thick toughened glass partition with patch fittings including glass lifting charges and freight charges.all inclusive",
+      "quantity": 284,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "a. Inner surface wall plastering",
+      "quantity": 2160,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average, including scaffolding, leveling, curing, cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "b. Outter surface wall plastering",
+      "quantity": 2143,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "a. Ceilling plastering",
+      "quantity": 2430,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "b. Beams and Column plastering",
+      "quantity": 351,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing white washing one coat with cement including cost and conveyance of all materials.",
+      "quantity": 7085,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats of the walls, including applying srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 4303,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Providing JK putty two coats for the ceilings, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 2781,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Providing Ceiling  plastering in C.M 1:3 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete. With sponge finish.",
+      "heading2": "",
+      "description": "Applying two coats of emulsion paint with specified colour and quality over the putty surface, including applying, srubbing,curing, cost and conveyance of all materials.",
+      "quantity": 7085,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "40mm Flush door finished with 1mm Laminate and 12mm hardwood beading on all sides with  satin enamel finished ply frame around as per detail",
+      "quantity": 44,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Doors",
+      "heading2": "",
+      "description": "Supply and Clading of External wall stone of best quality stone including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.160/Sft).",
+      "quantity": 766,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of tiled flooring of best quality of vitrified ceramic floor tiles including levelling, laying, cutting, curing.etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft)",
+      "quantity": 2039,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and fixing of best quality 3/4\" tk leather finished Granite floor slabs including levelling,laying, cutting,curing,cost and conveyance of materials.etc..,complete. (basic cost of granite @ Rs.220/Sft).",
+      "quantity": 179,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supply and Fixing of 3\" ht skirting tile same as floor tiles including leveling, laying, cutting, curing, etc., complete, cost and conveyance of all materials. (basic cost of tile @ Rs.250/Sft).",
+      "quantity": 53,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Weathering course using brick jelly with lime mortor and one layer of pressed clay tile of good quality and laying curing etc.complete.",
+      "quantity": 2506,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Terrace Water Proofing",
+      "quantity": 2506,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supplying, fabricating  and fixing in position of reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete",
+      "quantity": 14,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Others",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Plumbing work complete",
+      "quantity": 2590,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Electrical work complete",
+      "quantity": 2590,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Third Floor",
+      "heading1": "Flooring",
+      "heading2": "",
+      "description": "Supplying and fixing in position of Handrails includes cost of steel, labour charges etc. complete, cost and conveyance of all materials.",
+      "quantity": 100,
+      "unit": "sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "",
+      "heading2": "",
+      "description": "UG Sump",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete ",
+      "heading2": "",
+      "description": "Filling Soil & Soft Clay ",
+      "quantity": 878,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete ",
+      "heading2": "",
+      "description": "Kankar soil",
+      "quantity": 878,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete ",
+      "heading2": "",
+      "description": "P.C.C 1:4:8 mix for U.G sump foundation to 6\" thk using hard blue granite metal of 40mm size including, including laying,cost of materials, etc.,complete",
+      "quantity": 81,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "R.C.C Flooring concrete",
+      "quantity": 45,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "R.C.C Wall",
+      "quantity": 210,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "R.C.C Covering slab",
+      "quantity": 66,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "3\" thk Brick on Edge for r.c.c wall",
+      "quantity": 56,
+      "unit": "Rft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "Inner Side walls ",
+      "quantity": 408,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "3\" thk Ellis pattern",
+      "quantity": 90,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "Supplying Fabricating  and Fixing in position of reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete",
+      "quantity": 0.45,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "Septic tank",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete ",
+      "heading2": "",
+      "description": "Filling Soil & Soft Clay ",
+      "quantity": 1089,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete ",
+      "heading2": "",
+      "description": "Kankar soil",
+      "quantity": 1089,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Earth excavation in all classes of soils for foundation basement including cost and conveyance of all materials to site including removal of soil from pit dewatering, etc., complete ",
+      "heading2": "",
+      "description": "P.C.C 1:4:8 mix for U.G sump foundation to 6\" thk using hard blue granite metal of 40mm size including, including laying,cost of materials, etc.,complete",
+      "quantity": 90,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "R.C.C Flooring concrete",
+      "quantity": 68,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "R.C.C Wall",
+      "quantity": 233,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "R.C.C Covering slab",
+      "quantity": 75,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal,including cost of steel , laying,compacting ,curing ,centering and scaffolding ,cost  and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "3\" thk Brick on Edge for r.c.c wall",
+      "quantity": 126,
+      "unit": "Rft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "Inner Side walls ",
+      "quantity": 456,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "3\" thk Ellis pattern",
+      "quantity": 99,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "Supplying Fabricating  and Fixing in position of reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete",
+      "quantity": 0.45,
+      "unit": "MT"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete",
+      "heading2": "",
+      "description": "Over Head Tank",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "RCC wall",
+      "quantity": 84,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "Slab 6\" thk",
+      "quantity": 18,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "Covering slab",
+      "quantity": 13,
+      "unit": "Cft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "R.C.C 1:1.5:3 mix for concrete works  using 20mm hard blue metal, excluding cost of steel, laying,compacting, curing, centering and scaffolding, cost and conveyance of all materials.etc.,complete",
+      "heading2": "",
+      "description": "3\" thk ellis pattern",
+      "quantity": 18,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Inner surface wall plastering ",
+      "quantity": 168,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Outter surface wall plastering ",
+      "quantity": 227,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Providing white washing one coat with cement including scrubbing , cost and conveyance of all materials complete.",
+      "quantity": 227,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Supplying Fabricating  and Fixing in position of reinforcement steel for all RCC works rate includes cost of steel, labour charges and binding wire etc. complete",
+      "quantity": 0.3,
+      "unit": "Sft"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Elevator",
+      "quantity": "",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Supply and Fixing of Elevator (Kone Machine Roomless of Capacity 10 Persons), cost and conveyance of all materials. Etc. complete",
+      "quantity": 1,
+      "unit": "no"
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Basement",
+      "quantity": " -   ",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Ground Floor",
+      "quantity": " -   ",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "First Floor",
+      "quantity": " -   ",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Second Floor",
+      "quantity": " -   ",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Third Flood",
+      "quantity": " -   ",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Miscellaneous",
+      "quantity": " -   ",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Total",
+      "quantity": " -   ",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Description of Materials",
+      "quantity": "Unit",
+      "unit": "Rate Rs."
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "40 mm hard blue granite metal.",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " 20 mm hard blue granite metal.",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " 12 mm and below chips.",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " Size stones",
+      "quantity": "Each",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " Soling stones",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " River sand.",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " Gravel.",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " Bricks (First class table moulded  chamber burnt brick)",
+      "quantity": "Each",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " Brick bats (Approx. 20 mm size).",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " Slaked lime.",
+      "quantity": "Cft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Hydraulic pressed clay tiles (Size 9” x  9”)",
+      "quantity": "Each",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": " Kottayam/Birla white cement.",
+      "quantity": "Kg",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Cement paint ",
+      "quantity": "Kg",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Satin Enamel paint",
+      "quantity": "Litre",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Emulsion paint",
+      "quantity": "Litre",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Fibre mesh for plastering",
+      "quantity": "Sft",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Steel",
+      "quantity": "MT",
+      "unit": ""
+    },
+    {
+      "type": "line_item",
+      "stage": "Miscellaneous",
+      "heading1": "Providing wall plastering in C.M 1:5 mix to 12mm thk average ,including scaffolding , leveling,curing,cost and conveyance of all materials.etc.complete.",
+      "heading2": "",
+      "description": "Cement",
+      "quantity": "Bags",
+      "unit": ""
+    }
+  ]
+}

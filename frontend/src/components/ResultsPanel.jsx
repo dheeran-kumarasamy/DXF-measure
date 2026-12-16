@@ -9,9 +9,10 @@ import ReconciliationCard from './ReconciliationCard.jsx'
 import PlanView from './PlanView.jsx'
 import UnitToggle from './UnitToggle.jsx'
 import ComparisonTable from './ComparisonTable.jsx'
+import PushToBoqPanel from '../platform/bridge/PushToBoqPanel.jsx'
 import { downloadMeasurementExcel } from '../excelExport.js'
 
-export default function ResultsPanel({ result, units, onUnitsChange }) {
+export default function ResultsPanel({ result, units, onUnitsChange, onRequirementsSaved }) {
   // One authoritative geometry report (flat schema). Defensive fallback for the
   // older nested {geometry} shape.
   const r = result.geometry || result
@@ -100,6 +101,7 @@ export default function ResultsPanel({ result, units, onUnitsChange }) {
             units={units}
           />
           <ComparisonTable analysisResult={result} />
+          <PushToBoqPanel result={result} onRequirementsSaved={onRequirementsSaved} />
         </div>
         <div className="lg:sticky lg:top-4 lg:order-2">
           <PlanView

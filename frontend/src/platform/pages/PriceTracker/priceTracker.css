@@ -1,0 +1,374 @@
+.pt-page {
+  min-height: 100vh;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px;
+  background-image:
+    radial-gradient(900px 420px at 15% 10%, rgba(248, 250, 252, 0.48) 0%, rgba(248, 250, 252, 0.4) 45%, rgba(241, 245, 249, 0.38) 100%),
+    url("https://assets.architecturaldigest.in/photos/6937ed0db1937d5a47ba2aa1/master/w_1600,c_limit/DSC_6900-HDR.jpg");
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  color: #ffffff;
+}
+
+.pt-page h1 {
+  color: #ffffff;
+  text-shadow: 0 2px 14px rgba(15, 23, 42, 0.55);
+}
+
+.pt-card,
+.pt-map-wrap {
+  color: #0f172a;
+}
+
+.pt-a2hs-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #99f6e4;
+  background: #ecfeff;
+  margin-bottom: 12px;
+}
+
+.pt-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.pt-tab {
+  min-height: 44px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.pt-tab.active {
+  background: #ccfbf1;
+  border-color: #14b8a6;
+}
+
+.pt-controls {
+  margin-bottom: 10px;
+}
+
+.pt-selector-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(220px, 320px) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.pt-selector-grid label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.pt-selector-grid select {
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  background: #ffffff;
+}
+
+.pt-compare-toggle {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.pt-dealer-form-wrap {
+  margin-bottom: 14px;
+}
+
+.pt-dealer-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.pt-dealer-subtitle {
+  margin: 0 0 10px;
+  color: #334155;
+  font-size: 13px;
+}
+
+.pt-dealer-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.pt-dealer-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.pt-dealer-form select,
+.pt-dealer-form input,
+.pt-dealer-form textarea {
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.pt-dealer-spec-label {
+  grid-column: 1 / -1;
+}
+
+.pt-dealer-error {
+  grid-column: 1 / -1;
+  color: #b91c1c;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.pt-dealer-success {
+  grid-column: 1 / -1;
+  color: #0f766e;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.pt-dealer-save-btn {
+  grid-column: 1 / -1;
+  min-height: 42px;
+  border: none;
+  border-radius: 10px;
+  background: #0f766e;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pt-dealer-price-list {
+  margin-top: 14px;
+}
+
+.pt-dealer-price-list h3 {
+  margin: 0 0 8px;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+.table-wrapper table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table-wrapper th,
+.table-wrapper td {
+  border: 1px solid #e2e8f0;
+  padding: 8px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.pt-dealer-table-wrap {
+  overflow-x: auto;
+}
+
+.pt-dealer-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.pt-dealer-table-wrap th,
+.pt-dealer-table-wrap td {
+  border: 1px solid #e2e8f0;
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.pt-main-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 460px) 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.pt-map-wrap,
+.pt-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 12px;
+}
+
+/* ── Leaflet map container ── */
+.pt-leaflet-map {
+  width: 100%;
+  height: 480px;
+  border-radius: 10px;
+  z-index: 1;            /* keep below modals */
+}
+
+.pt-leaflet-map .leaflet-control-zoom a {
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+  font-size: 16px;
+}
+
+/* ── District tooltip ── */
+.pt-district-tooltip {
+  background: #fff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  padding: 6px 10px !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,.12) !important;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pt-district-tooltip::before {
+  border-top-color: #cbd5e1 !important;
+}
+
+.pt-tooltip-name {
+  font-weight: 600;
+  color: #0f172a;
+  display: block;
+}
+
+.pt-tooltip-badge {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.pt-tooltip-badge.selected {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+.pt-tooltip-badge.compared {
+  background: #dbeafe;
+  color: #2563eb;
+}
+.pt-tooltip-badge.bookmarked {
+  background: #fef9c3;
+  color: #a16207;
+}
+
+/* ── Map hover pulse animation on CircleMarkers ── */
+.leaflet-interactive:hover {
+  filter: brightness(1.15);
+}
+
+.pt-map-hint {
+  font-size: 12px;
+  color: #475569;
+  margin-top: 8px;
+}
+
+.pt-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.pt-bookmark-btn,
+.pt-alert-open-btn {
+  min-height: 44px;
+}
+
+.pt-history-block {
+  margin-top: 12px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 12px;
+}
+
+.pt-alert-list {
+  display: grid;
+  gap: 8px;
+}
+
+.pt-alert-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.pt-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  display: grid;
+  place-items: center;
+  z-index: 1200;
+  padding: 16px;
+}
+
+.pt-modal {
+  width: min(440px, 100%);
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  color: #0f172a;
+}
+
+.pt-modal h3,
+.pt-modal p,
+.pt-modal label {
+  color: #0f172a;
+}
+
+.pt-modal select,
+.pt-modal input {
+  min-height: 44px;
+  padding: 8px;
+  color: #0f172a;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+}
+
+.pt-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .pt-dealer-form {
+    grid-template-columns: 1fr;
+  }
+
+  .pt-main-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pt-selector-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pt-leaflet-map {
+    height: 350px;
+  }
+}

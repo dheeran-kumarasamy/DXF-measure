@@ -1,0 +1,545 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircle2, ClipboardCheck, Layers, LogIn, Plus, Send, AlertCircle } from 'lucide-react'
+import { useAuth } from '../auth/AuthContext.jsx'
+import { loadGsiScript } from '../auth/gsiClient.js'
+import { platformFetchJson } from '../services/platformApi.js'
+import {
+  mapDxfAnalysisToBoq,
+  mapDxfAnalysisToPlanRequirements,
+  savePlanRequirementsRecord,
+} from './dxfToBoqMapper.js'
+
+const STAGE_OPTIONS = [
+  'Ground Floor',
+  'First Floor',
+  'Second Floor',
+  'Third Floor',
+  'Basement',
+  'Terrace',
+]
+
+export default function PushToBoqPanel({ result, onRequirementsSaved }) {
+  const {
+    platformUser,
+    platformToken,
+    googleClientId,
+    loginPlatformWithPassword,
+    loginPlatformWithGoogle,
+    logoutPlatform,
+  } = useAuth()
+
+  const [targetSystem, setTargetSystem] = useState('imperial_builder')
+  const [stageName, setStageName] = useState('Ground Floor')
+  const [includeColumns, setIncludeColumns] = useState(true)
+  const [includeOpenings, setIncludeOpenings] = useState(true)
+  const [projectNameInput, setProjectNameInput] = useState('')
+  const [reqSavedMsg, setReqSavedMsg] = useState('')
+
+  // Platform login & project push state
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const gsiBtnRef = useRef(null)
+
+  const [projects, setProjects] = useState([])
+  const [projectsLoading, setProjectsLoading] = useState(false)
+  const [selectedProjectId, setSelectedProjectId] = useState('')
+  const [showNewProject, setShowNewProject] = useState(false)
+  const [newProjName, setNewProjName] = useState('')
+  const [newBlockName, setNewBlockName] = useState('Main')
+  const [newSiteAddress, setNewSiteAddress] = useState('Chennai, Tamil Nadu')
+  const [newBuildingType, setNewBuildingType] = useState('Residential')
+
+  const [materialSpecification, setMaterialSpecification] = useState('')
+  const [brandGuidance, setBrandGuidance] = useState('')
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushError, setPushError] = useState('')
+  const [pushResult, setPushResult] = useState(null)
+
+  const mapped = useMemo(
+    () =>
+      mapDxfAnalysisToBoq(result, {
+        targetSystem,
+        stageName,
+        includeColumns,
+        includeOpenings,
+      }),
+    [result, targetSystem, stageName, includeColumns, includeOpenings],
+  )
+
+  useEffect(() => {
+    const defaultTitle = String(mapped.file || 'DXF Plan').replace(/\.dxf$/i, '')
+    setProjectNameInput(defaultTitle)
+    setNewProjName(defaultTitle)
+    setReqSavedMsg('')
+    setPushResult(null)
+    setPushError('')
+  }, [mapped.file])
+
+  const loadProjects = useCallback(async () => {
+    if (!platformToken) {
+      setProjects([])
+      return
+    }
+    setProjectsLoading(true)
+    try {
+      const data = await platformFetchJson('/projects', { token: platformToken })
+      const rows = Array.isArray(data) ? data : data?.projects || []
+      setProjects(rows)
+      if (rows.length > 0) {
+        setSelectedProjectId((prev) => (rows.some((p) => p.id === prev) ? prev : rows[0].id))
+      }
+    } catch (err) {
+      setPushError(err?.message || 'Unable to load platform projects')
+    } finally {
+      setProjectsLoading(false)
+    }
+  }, [platformToken])
+
+  useEffect(() => {
+    void loadProjects()
+  }, [loadProjects])
+
+  useEffect(() => {
+    if (platformToken || !googleClientId || !gsiBtnRef.current) return undefined
+    let cancelled = false
+
+    async function mountGsi() {
+      try {
+        await loadGsiScript()
+        if (cancelled || !window.google?.accounts?.id || !gsiBtnRef.current) return
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: async (response) => {
+            if (!response?.credential) return
+            setAuthBusy(true)
+            setAuthError('')
+            try {
+              await loginPlatformWithGoogle(response.credential, 'architect')
+            } catch (err) {
+              if (!cancelled) setAuthError(err?.message || 'Google sign-in to platform failed')
+            } finally {
+              if (!cancelled) setAuthBusy(false)
+            }
+          },
+        })
+        gsiBtnRef.current.innerHTML = ''
+        window.google.accounts.id.renderButton(gsiBtnRef.current, {
+          theme: 'outline',
+          size: 'medium',
+          text: 'signin_with',
+          width: 240,
+        })
+      } catch {
+        // Silent: email/password remains usable even if GSI script fails offline
+      }
+    }
+
+    void mountGsi()
+    return () => {
+      cancelled = true
+    }
+  }, [platformToken, googleClientId, loginPlatformWithGoogle])
+
+  function handleSaveToRequirements() {
+    const record = mapDxfAnalysisToPlanRequirements(result, projectNameInput)
+    savePlanRequirementsRecord(record)
+    setReqSavedMsg(`Saved "${record.projectName}" to Plan Requirements (${record.windowsCount} windows, ${record.doorsCount} doors).`)
+    onRequirementsSaved?.(record)
+  }
+
+  async function handlePlatformPasswordLogin(e) {
+    e.preventDefault()
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      await loginPlatformWithPassword(loginEmail, loginPassword)
+      setLoginPassword('')
+    } catch (err) {
+      setAuthError(err?.message || 'Login failed')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function handleCreateProject(e) {
+    e.preventDefault()
+    if (!newProjName.trim()) return
+    setPushBusy(true)
+    setPushError('')
+    try {
+      const today = new Date().toISOString().slice(0, 10)
+      const created = await platformFetchJson('/projects', {
+        method: 'POST',
+        body: {
+          name: newProjName.trim(),
+          blockName: newBlockName.trim() || 'Main',
+          siteAddress: newSiteAddress.trim() || 'Chennai, Tamil Nadu',
+          latitude: 13.0827,
+          longitude: 80.2707,
+          startDate: today,
+          durationMonths: 12,
+          buildingType: newBuildingType,
+          floorsAboveGround: 1,
+          floorsBelowGround: 0,
+          currencyCode: 'INR',
+        },
+      })
+      const createdProject = created?.project || created
+      setShowNewProject(false)
+      await loadProjects()
+      if (createdProject?.id) {
+        setSelectedProjectId(createdProject.id)
+      }
+    } catch (err) {
+      setPushError(err?.message || 'Failed to create project')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function handlePushBoq() {
+    if (!selectedProjectId || mapped.items.length === 0) return
+    setPushBusy(true)
+    setPushError('')
+    setPushResult(null)
+    try {
+      const payload = {
+        items: mapped.items,
+        ...(materialSpecification.trim() ? { materialSpecification: materialSpecification.trim() } : {}),
+        ...(brandGuidance.trim() ? { brandGuidance: brandGuidance.trim() } : {}),
+      }
+      const res = await platformFetchJson(`/projects/${selectedProjectId}/items`, {
+        method: 'POST',
+        body: payload,
+      })
+      setPushResult(res)
+    } catch (err) {
+      setPushError(err?.message || 'Failed to push BOQ items to project')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Layers size={16} className="text-blueprint" />
+            Architect BOQ &amp; Plan Requirements Bridge
+          </h2>
+          <p className="mt-0.5 text-xs text-ink/55">
+            Converts authoritative DXF measurements into converted BOQ quantities (`cft`/`sft`/`nos` or metric `cum`/`sqm`).
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-md border border-border bg-paper p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setTargetSystem('imperial_builder')}
+            className={`rounded px-2.5 py-1 font-medium transition-colors ${
+              targetSystem === 'imperial_builder' ? 'bg-blueprint text-white' : 'text-ink/70 hover:text-ink'
+            }`}
+          >
+            Builder BOQ (cft · sft)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTargetSystem('metric_sor')}
+            className={`rounded px-2.5 py-1 font-medium transition-colors ${
+              targetSystem === 'metric_sor' ? 'bg-blueprint text-white' : 'text-ink/70 hover:text-ink'
+            }`}
+          >
+            PWD SOR Metric (cum · sqm)
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-4">
+        <label className="text-xs font-medium text-ink/70 sm:col-span-2">
+          Project / Requirement Label
+          <input
+            type="text"
+            value={projectNameInput}
+            onChange={(e) => setProjectNameInput(e.target.value)}
+            className="mt-1 w-full rounded-md border border-border px-2.5 py-1.5 text-xs text-ink focus:border-blueprint focus:outline-none"
+          />
+        </label>
+        <label className="text-xs font-medium text-ink/70">
+          BOQ Stage
+          <select
+            value={stageName}
+            onChange={(e) => setStageName(e.target.value)}
+            className="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink focus:border-blueprint focus:outline-none"
+          >
+            {STAGE_OPTIONS.map((stage) => (
+              <option key={stage} value={stage}>
+                {stage}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex flex-col justify-end gap-1.5 text-xs text-ink/75">
+          <label className="inline-flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={includeColumns}
+              onChange={(e) => setIncludeColumns(e.target.checked)}
+            />
+            Include RC Columns
+          </label>
+          <label className="inline-flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={includeOpenings}
+              onChange={(e) => setIncludeOpenings(e.target.checked)}
+            />
+            Include Doors &amp; Windows
+          </label>
+        </div>
+      </div>
+
+      {mapped.previewRows.length === 0 ? (
+        <div className="mt-4 rounded-lg border border-border bg-paper/50 px-4 py-3 text-xs text-ink/55">
+          No wall, column, or opening quantities available to map into BOQ rows.
+        </div>
+      ) : (
+        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-border bg-paper/70 uppercase tracking-wide text-ink/50">
+                <th className="px-3 py-2">BOQ Item</th>
+                <th className="px-3 py-2">Heading</th>
+                <th className="px-3 py-2 text-right">Converted Qty</th>
+                <th className="px-3 py-2">UOM</th>
+                <th className="px-3 py-2">Metric Ref</th>
+                <th className="px-3 py-2">Imperial Ref</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mapped.previewRows.map((row, idx) => (
+                <tr key={`${row.item}-${idx}`} className="border-b border-border/60 last:border-0">
+                  <td className="px-3 py-2 font-medium text-ink">{row.item}</td>
+                  <td className="px-3 py-2 text-ink/60">
+                    {row.heading1} · {row.heading2}
+                  </td>
+                  <td className="num px-3 py-2 text-right font-semibold text-blueprint">{row.qty}</td>
+                  <td className="num px-3 py-2 uppercase text-ink/70">{row.uom}</td>
+                  <td className="num px-3 py-2 text-ink/55">{row.metricReference}</td>
+                  <td className="num px-3 py-2 text-ink/55">{row.imperialReference}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <button
+          type="button"
+          onClick={handleSaveToRequirements}
+          className="inline-flex items-center gap-2 rounded-md border border-border bg-white px-3 py-2 text-xs font-medium text-ink/80 hover:border-blueprint hover:text-blueprint"
+        >
+          <ClipboardCheck size={14} /> Save to Plan Requirements
+        </button>
+
+        {reqSavedMsg && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blueprint">
+            <CheckCircle2 size={14} /> {reqSavedMsg}
+          </span>
+        )}
+      </div>
+
+      {/* Platform Project Push Section */}
+      <div className="mt-4 rounded-lg border border-border bg-paper/50 p-4">
+        {!platformToken ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                <LogIn size={14} className="text-blueprint" />
+                Sign in to PlanoHub Platform to push BOQ to a Project
+              </div>
+              {googleClientId && <div ref={gsiBtnRef} className="min-h-[32px]" />}
+            </div>
+
+            <form onSubmit={handlePlatformPasswordLogin} className="flex flex-wrap items-center gap-2">
+              <input
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="Architect email"
+                className="rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink"
+              />
+              <input
+                type="password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Password"
+                className="rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink"
+              />
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="rounded-md bg-blueprint px-3 py-1.5 text-xs font-medium text-white hover:bg-blueprint/90 disabled:opacity-50"
+              >
+                {authBusy ? 'Signing in…' : 'Sign in'}
+              </button>
+            </form>
+
+            {authError && (
+              <div className="flex items-center gap-1.5 text-xs text-red-700">
+                <AlertCircle size={14} /> {authError}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-ink/75">
+                Platform session: <strong>{platformUser?.email}</strong> ({platformUser?.role})
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowNewProject((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-1 font-medium text-ink/75 hover:border-blueprint"
+                >
+                  <Plus size={12} /> {showNewProject ? 'Cancel New Project' : 'New Project'}
+                </button>
+                <button
+                  type="button"
+                  onClick={logoutPlatform}
+                  className="rounded border border-border bg-white px-2 py-1 text-ink/60 hover:text-ink"
+                >
+                  Disconnect Platform
+                </button>
+              </div>
+            </div>
+
+            {showNewProject && (
+              <form
+                onSubmit={handleCreateProject}
+                className="grid gap-2 rounded-md border border-border bg-white p-3 sm:grid-cols-5"
+              >
+                <input
+                  type="text"
+                  required
+                  value={newProjName}
+                  onChange={(e) => setNewProjName(e.target.value)}
+                  placeholder="Project Name"
+                  className="rounded border border-border px-2 py-1 text-xs sm:col-span-2"
+                />
+                <input
+                  type="text"
+                  required
+                  value={newBlockName}
+                  onChange={(e) => setNewBlockName(e.target.value)}
+                  placeholder="Block (e.g. Main)"
+                  className="rounded border border-border px-2 py-1 text-xs"
+                />
+                <select
+                  value={newBuildingType}
+                  onChange={(e) => setNewBuildingType(e.target.value)}
+                  className="rounded border border-border bg-white px-2 py-1 text-xs"
+                >
+                  <option value="Residential">Residential</option>
+                  <option value="Commercial">Commercial</option>
+                  <option value="Industrial">Industrial</option>
+                  <option value="Multistory">Multistory</option>
+                </select>
+                <button
+                  type="submit"
+                  disabled={pushBusy}
+                  className="rounded bg-blueprint px-2.5 py-1 text-xs font-medium text-white hover:bg-blueprint/90"
+                >
+                  Create
+                </button>
+                <input
+                  type="text"
+                  required
+                  value={newSiteAddress}
+                  onChange={(e) => setNewSiteAddress(e.target.value)}
+                  placeholder="Site address"
+                  className="rounded border border-border px-2 py-1 text-xs sm:col-span-5"
+                />
+              </form>
+            )}
+
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="text-xs font-medium text-ink/70">
+                Target Project
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  disabled={projectsLoading || projects.length === 0}
+                  className="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink"
+                >
+                  {projects.length === 0 ? (
+                    <option value="">{projectsLoading ? 'Loading…' : 'No projects found — create one'}</option>
+                  ) : (
+                    projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {p.block_name ? `(${p.block_name})` : ''}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+
+              <label className="text-xs font-medium text-ink/70">
+                Material Specification (optional)
+                <input
+                  type="text"
+                  value={materialSpecification}
+                  onChange={(e) => setMaterialSpecification(e.target.value)}
+                  placeholder="e.g. AAC Blocks / First-class brick CM 1:6"
+                  className="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink"
+                />
+              </label>
+
+              <label className="text-xs font-medium text-ink/70">
+                Brand Guidance (optional)
+                <input
+                  type="text"
+                  value={brandGuidance}
+                  onChange={(e) => setBrandGuidance(e.target.value)}
+                  placeholder="e.g. Ultratech / Fenesta UPVC"
+                  className="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                disabled={pushBusy || !selectedProjectId || mapped.items.length === 0}
+                onClick={handlePushBoq}
+                className="inline-flex items-center gap-2 rounded-md bg-blueprint px-3.5 py-2 text-xs font-semibold text-white hover:bg-blueprint/90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Send size={13} />
+                {pushBusy ? 'Pushing BOQ…' : 'Push BOQ Version to Project'}
+              </button>
+
+              {pushError && (
+                <span className="flex items-center gap-1.5 text-xs text-red-700">
+                  <AlertCircle size={14} /> {pushError}
+                </span>
+              )}
+
+              {pushResult?.boq && (
+                <span className="flex items-center gap-1.5 text-xs font-medium text-blueprint">
+                  <CheckCircle2 size={14} />
+                  Saved BOQ v{pushResult.boq.version_number} ({mapped.items.length} items)
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

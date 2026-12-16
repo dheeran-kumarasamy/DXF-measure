@@ -1,0 +1,45 @@
+{
+  "name": "planohub-platform-backend",
+  "version": "1.0.0",
+  "description": "PlanoHub / Construction-ABC Domain Backend (Auth, Projects, BOQ, Estimation, Base Pricing, Price Tracker, Marketplace, Admin)",
+  "main": "dist/src/server.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "build": "tsc",
+    "start": "node dist/src/server.js",
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "migrate": "node migrate.js",
+    "seed:admin": "ts-node-dev --transpile-only src/scripts/seedAdmin.ts",
+    "seed:client": "ts-node-dev --transpile-only src/scripts/seedClient.ts",
+    "seed:prices": "ts-node-dev --transpile-only src/scripts/seed.ts",
+    "seed:sor": "ts-node-dev --transpile-only src/scripts/seedSOR.ts"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.3.1",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "google-auth-library": "^9.15.1",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.0.2",
+    "node-cron": "^4.2.1",
+    "nodemailer": "^8.0.5",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.18.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^25.9.0",
+    "@types/nodemailer": "^8.0.0",
+    "@types/pg": "^8.16.0",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,4 +1,21 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-construction_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-construction_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   dxf-measure:
     build:
       context: .
@@ -7,10 +24,76 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      - LLM_MODEL=${LLM_MODEL:-claude-sonnet-4-6}
       - PROFILES_DIR=/app/profiles
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - AUTH_REQUIRED=${AUTH_REQUIRED:-false}
+      - AUTH_SECRET=${AUTH_SECRET:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,https://planohub.in}
     volumes:
       - ./profiles:/app/profiles
     restart: unless-stopped
+
+  platform-api:
+    build:
+      context: ./platform-backend
+      dockerfile: Dockerfile
+    image: planohub-platform-api:latest
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=4000
+      - DATABASE_URL=${PLATFORM_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/construction_db}
+      - JWT_SECRET=${JWT_SECRET:-change_me_for_local_dev_only}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,https://planohub.in}
+      - CORS_ALLOW_VERCEL_PREVIEWS=${CORS_ALLOW_VERCEL_PREVIEWS:-false}
+      - FRONTEND_URL=${FRONTEND_URL:-https://planohub.in}
+      - UPLOAD_ROOT=/app/uploads
+      - SCRAPER_DATA_DIR=/app/data/raw
+      - ENABLE_SCRAPER_CRON=${ENABLE_SCRAPER_CRON:-false}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - BREVO_API_KEY=${BREVO_API_KEY:-}
+    volumes:
+      - platform_uploads:/app/uploads
+      - platform_data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: ${VITE_API_BASE:-/dxf-api}
+        VITE_PLATFORM_API_URL: ${VITE_PLATFORM_API_URL:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    image: planohub-frontend:latest
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+
+  gateway:
+    profiles: ["full"]
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    depends_on:
+      - dxf-measure
+      - platform-api
+      - frontend
+    volumes:
+      - ./infra/nginx/planohub.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  platform_uploads:
+  platform_data:

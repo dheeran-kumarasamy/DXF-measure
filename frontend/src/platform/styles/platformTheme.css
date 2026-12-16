@@ -1,0 +1,202 @@
+/* Scoped Platform UI styles derived from construction-abc, isolated under .platform-shell */
+.platform-shell {
+  min-height: 100vh;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.platform-shell .table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e5e7eb);
+}
+
+.platform-shell .table-wrapper table {
+  min-width: max(680px, 100%);
+}
+
+.platform-shell table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.platform-shell table th,
+.platform-shell table td {
+  border: 1px solid var(--border, #e5e7eb) !important;
+  vertical-align: middle;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.platform-shell table th {
+  text-align: center !important;
+  background: #f8fafc;
+  font-weight: 600;
+}
+
+.platform-shell table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.platform-shell table td {
+  text-align: left !important;
+}
+
+.platform-shell .amount-header,
+.platform-shell .num-header {
+  text-align: right !important;
+}
+
+.platform-shell .amount-cell,
+.platform-shell .num-cell {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.platform-shell .bp-work-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.platform-shell .bp-segmented {
+  width: fit-content;
+}
+
+.platform-shell .bp-pricing-table-wrap {
+  max-height: 560px;
+  overflow-y: auto;
+}
+
+.platform-shell .bp-category-sticky {
+  position: sticky;
+  position: -webkit-sticky;
+  top: calc(var(--freeze-header-top, 0px) + 40px);
+  z-index: 4;
+}
+
+/* Admin theme */
+.admin-theme {
+  --admin-surface: #ffffff;
+  --admin-border: #d8e2ec;
+  --admin-ink: #0f172a;
+  --admin-muted: #465a70;
+  --admin-accent: #0f766e;
+}
+
+.admin-theme .admin-shell {
+  animation: adminFadeIn 240ms ease-out;
+}
+
+.admin-theme .admin-shell-panel {
+  backdrop-filter: blur(3px);
+}
+
+.admin-theme .admin-content {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-theme .admin-card {
+  border: 1px solid var(--admin-border) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+}
+
+.admin-theme .admin-nav-link.is-active {
+  background: #0f766e;
+  color: #ffffff;
+}
+
+/* Builder theme */
+.builder-theme {
+  --builder-surface: #ffffff;
+  --builder-border: #d8e2ec;
+  --builder-ink: #102a43;
+  --builder-muted: #486581;
+  --builder-accent: #0f766e;
+}
+
+.builder-theme .builder-surface {
+  border: 1px solid var(--builder-border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.07);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(248, 252, 252, 0.98));
+}
+
+.builder-theme input,
+.builder-theme select,
+.builder-theme textarea {
+  border: 1px solid #c7d5e3 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #102a43 !important;
+}
+
+/* Architect theme */
+.architect-theme {
+  --architect-surface: #ffffff;
+  --architect-border: #d9e3ee;
+  --architect-ink: #0f172a;
+  --architect-muted: #475569;
+  --architect-accent: #0f766e;
+}
+
+.architect-theme .architect-surface {
+  border: 1px solid var(--architect-border) !important;
+  border-radius: 14px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 251, 255, 0.97));
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
+}
+
+.architect-theme input,
+.architect-theme select,
+.architect-theme textarea {
+  border: 1px solid #c8d6e5 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #102a43 !important;
+}
+
+/* Dealer theme */
+.dealer-theme {
+  --dealer-surface: #ffffff;
+  --dealer-border: #d6e1eb;
+  --dealer-ink: #102a43;
+  --dealer-muted: #486581;
+}
+
+.dealer-theme .dealer-surface {
+  border: 1px solid var(--dealer-border) !important;
+  border-radius: 14px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(250, 252, 254, 0.98));
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.07);
+}
+
+@keyframes adminFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .platform-shell .bp-work-grid,
+  .platform-shell .responsive-grid,
+  .platform-shell .form-grid-responsive,
+  .platform-shell .admin-theme .admin-split-grid,
+  .platform-shell .bp-metrics-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .platform-shell .table-wrapper table {
+    min-width: max(680px, 100%);
+  }
+}

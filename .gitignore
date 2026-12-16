@@ -5,15 +5,30 @@ __pycache__/
 .venv/
 venv/
 
-# Node / frontend
+# Node / frontend / platform-backend
 node_modules/
 frontend/dist/
+platform-backend/dist/
+
+# Runtime uploads, scraped raw snapshots & DB dumps
+uploads/
+platform-backend/uploads/
+platform-backend/data/
+data/raw/
+*.dump
 
 # Env & secrets
 .env
+platform-backend/.env
+frontend/.env.local
+frontend/.env.*.local
 
 # Saved material profiles (data, not code)
 profiles/*.json
+
+# Logs & local dev artifacts
+.logs/
+*.log
 
 # OS
 .DS_Store
