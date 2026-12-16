@@ -13,6 +13,7 @@ import { pageStyles } from './layouts/pageStyles'
 
 import { BackButton } from './components/BackButton'
 import GlobalLoadingOverlay from './components/GlobalLoadingOverlay'
+import BrandLogo from '../components/BrandLogo.jsx'
 
 import LoginPage from './pages/Login'
 import AcceptInvite from './pages/auth/AcceptInvite'
@@ -65,21 +66,22 @@ function PlatformNavBanner() {
 
   if (location.pathname === '/login') {
     return (
-      <div className="border-b border-border bg-white px-4 py-2 text-xs">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
+      <div className="sticky top-0 z-30 border-b border-border bg-white/95 px-4 py-2 text-xs backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+          <BrandLogo to="/" heightClass="h-7" subtitle="Construction Platform" />
           <Link to="/" className="inline-flex items-center gap-1.5 font-medium text-blueprint hover:underline">
-            <Ruler size={14} /> ← Back to DXF Wall Measurement
+            <Ruler size={14} /> ← Back to Home Screen
           </Link>
-          <span className="text-ink/55">PlanoHub Construction Platform</span>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="border-b border-border bg-white px-4 py-2 text-xs">
+    <div className="sticky top-0 z-30 border-b border-border bg-white/95 px-4 py-2 text-xs backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
+          <BrandLogo to="/" heightClass="h-7" />
           <Link
             to="/"
             className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 font-medium text-blueprint hover:border-blueprint"

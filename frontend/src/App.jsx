@@ -5,6 +5,7 @@ import { Building2, ClipboardList, Loader2, LogOut, Ruler } from 'lucide-react'
 import UploadZone from './components/UploadZone.jsx'
 import ResultsPanel from './components/ResultsPanel.jsx'
 import GoogleLoginGate from './components/GoogleLoginGate.jsx'
+import BrandLogo from './components/BrandLogo.jsx'
 import { AuthProvider, useAuth } from './platform/auth/AuthContext.jsx'
 import { getRoleHomePath } from './platform/rolePaths.js'
 import { DEFAULT_SYSTEM } from './units.js'
@@ -79,23 +80,26 @@ function DxfWorkspace({
 
   const platformPortalPath = platformUser ? getRoleHomePath(platformUser.role) : '/login'
 
+  function handleReturnHome() {
+    setResult(null)
+    setError('')
+    setPhase('')
+    setActiveTab('dxf')
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
   return (
     <div className="min-h-screen blueprint-grid">
-      <header className="border-b border-border bg-white/70 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-blueprint text-white">
-              <Ruler size={18} />
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold leading-tight">
-                DXF Wall Measurement
-              </h1>
-              <p className="text-xs text-ink/50">
-                Parse · group · measure · bridge to BOQ
-              </p>
-            </div>
-          </div>
+      <header className="sticky top-0 z-30 border-b border-border bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-3">
+          <BrandLogo
+            to="/"
+            onClick={handleReturnHome}
+            heightClass="h-8 sm:h-9"
+            subtitle="DXF Takeoff · Parse · Group · Bridge to BOQ"
+          />
 
           <div className="flex flex-wrap items-center gap-3">
             <nav className="inline-flex rounded-md border border-border bg-paper p-0.5 text-xs">
@@ -164,6 +168,50 @@ function DxfWorkspace({
       <main className="mx-auto max-w-5xl px-6 py-8">
         {activeTab === 'dxf' ? (
           <>
+            {!result && (
+              <section className="mb-6 overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                <div className="grid items-center gap-4 md:grid-cols-12">
+                  <div className="px-6 py-6 md:col-span-7">
+                    <span className="inline-flex items-center rounded-full border border-[#ea580c]/25 bg-[#fff7ed] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#ea580c]">
+                      PlanOhub.in · Construction Intelligence
+                    </span>
+                    <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                      Instant DXF Wall Measurement &amp; BOQ Takeoff
+                    </h1>
+                    <p className="mt-2 text-sm leading-relaxed text-ink/65">
+                      Upload CAD floor plans to detect walls, columns, doors, windows, and net masonry volume automatically—then bridge quantities directly into Plan Requirements, BOQs, and Tamil Nadu PWD SOR estimates.
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                      <Link
+                        to="/market-prices"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-paper px-3 py-1.5 text-xs font-medium text-ink/80 transition-colors hover:border-blueprint hover:text-blueprint"
+                      >
+                        TN Material Prices
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('requirements')}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-paper px-3 py-1.5 text-xs font-medium text-ink/80 transition-colors hover:border-blueprint hover:text-blueprint"
+                      >
+                        <ClipboardList size={13} /> Plan Requirements
+                      </button>
+                    </div>
+                  </div>
+                  <Link
+                    to="/"
+                    onClick={handleReturnHome}
+                    aria-label="PlanOhub.in Home"
+                    className="flex h-full items-center justify-center border-t border-border bg-white p-4 transition-opacity hover:opacity-90 md:col-span-5 md:border-l md:border-t-0"
+                  >
+                    <img
+                      src="/planohub-hero.jpg"
+                      alt="PlanOhub.in Hero"
+                      className="max-h-48 w-full object-contain"
+                    />
+                  </Link>
+                </div>
+              </section>
+            )}
             <UploadZone onAnalyze={analyze} phase={phase} error={error} />
             {result && (
               <ResultsPanel

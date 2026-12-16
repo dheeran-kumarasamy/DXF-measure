@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { pageStyles } from "../layouts/pageStyles";
 import { apiUrl } from "../services/api";
@@ -305,6 +305,15 @@ export default function Login() {
             : handleResetPassword
         }
       >
+        <div style={{ textAlign: "center", paddingBottom: 8, borderBottom: "1px solid #e2e8f0" }}>
+          <Link to="/" title="Return to PlanOhub.in Home" aria-label="PlanOhub.in — Return to Home Screen" style={{ display: "block" }}>
+            <img
+              src="/planohub-hero.jpg"
+              alt="PlanOhub.in"
+              style={{ display: "block", margin: "0 auto", maxHeight: 96, width: "100%", objectFit: "contain" }}
+            />
+          </Link>
+        </div>
         <h2 style={pageStyles.title}>{mode === "login" ? "Login" : mode === "register" ? "Register" : "Reset Password"}</h2>
 
         <div style={{ ...pageStyles.card, background: "#f8fafc", border: "1px solid #cbd5e1", padding: "10px 12px", marginBottom: 6 }}>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Loader2, Ruler } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertCircle, Loader2 } from 'lucide-react'
 import { api } from '../apiClient.js'
 import { loadGsiScript } from '../platform/auth/gsiClient.js'
 
@@ -69,19 +70,26 @@ export default function GoogleLoginGate({ clientId, onAuthenticated, initialErro
   }, [clientId, onAuthenticated])
 
   return (
-    <div className="flex min-h-screen items-center justify-center blueprint-grid px-6">
-      <div className="w-full max-w-md rounded-xl border border-border bg-white p-8 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-blueprint text-white">
-            <Ruler size={20} />
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold leading-tight">DXF Wall Measurement</h1>
-            <p className="text-xs text-ink/50">Sign in with Google to analyze drawings</p>
-          </div>
+    <div className="flex min-h-screen items-center justify-center blueprint-grid px-6 py-10">
+      <div className="w-full max-w-md overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+        <div className="border-b border-border bg-white px-6 py-5 text-center">
+          <Link
+            to="/"
+            aria-label="PlanOhub.in — Return to Home Screen"
+            title="PlanOhub.in"
+            className="block transition-opacity hover:opacity-90"
+          >
+            <img
+              src="/planohub-hero.jpg"
+              alt="PlanOhub.in"
+              className="mx-auto max-h-28 w-full object-contain"
+            />
+          </Link>
+          <h1 className="mt-1 text-base font-semibold leading-tight text-ink">DXF Wall Measurement</h1>
+          <p className="mt-0.5 text-xs text-ink/55">Sign in with Google to analyze drawings &amp; access BOQ tools</p>
         </div>
 
-        <div className="mt-6 border-t border-border pt-6">
+        <div className="p-7 pt-5">
           {error && (
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
