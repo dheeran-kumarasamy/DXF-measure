@@ -21,6 +21,8 @@ class DXFLine:
 class DXFArc:
     layer: str
     cx: float; cy: float; radius: float
+    start_angle_deg: float = 0.0
+    end_angle_deg: float = 360.0
 
 @dataclass
 class DXFInsert:
@@ -65,6 +67,7 @@ class ParsedDXF:
     polylines: list = field(default_factory=list)  # LWPOLYLINE/POLYLINE entities (Fix 1)
     blocks: dict = field(default_factory=dict)   # name → list of DXFHatch in the block
     block_arcs: dict = field(default_factory=dict)  # name → list of ARC radii (native)
+    block_arc_records: dict = field(default_factory=dict)  # name → list of DXFArc
     block_base: dict = field(default_factory=dict)  # name → (bx, by) BLOCK base point
     block_inserts: dict = field(default_factory=dict)  # name → [DXFInsert] nested in the block
     block_lines: dict = field(default_factory=dict)    # name → [DXFLine] inside block
@@ -481,6 +484,7 @@ def parse_dxf(path: str) -> ParsedDXF:
             continue
         hatches = []
         arc_radii = []
+        arc_records = []
         nested = []        # nested INSERTs (columns are often inside a grid container)
         blk_lines = []
         blk_polys = []
@@ -495,11 +499,26 @@ def parse_dxf(path: str) -> ParsedDXF:
                     hatches.append(h)
                 bi += 1
             elif etype == 'ARC':
+                ad = {}
                 for c, v in ent:
-                    if c == '40':
-                        try: arc_radii.append(float(v))
-                        except (ValueError, TypeError): pass
-                        break
+                    try:
+                        if c == '10': ad['cx'] = float(v)
+                        elif c == '20': ad['cy'] = float(v)
+                        elif c == '40': ad['r'] = float(v)
+                        elif c == '50': ad['a0'] = float(v)
+                        elif c == '51': ad['a1'] = float(v)
+                    except (ValueError, TypeError):
+                        pass
+                if 'r' in ad:
+                    arc_radii.append(ad['r'])
+                    arc_records.append(DXFArc(
+                        layer=blyr,
+                        cx=ad.get('cx', 0.0),
+                        cy=ad.get('cy', 0.0),
+                        radius=ad['r'],
+                        start_angle_deg=ad.get('a0', 0.0),
+                        end_angle_deg=ad.get('a1', 360.0),
+                    ))
                 bi += 1
             elif etype == 'INSERT':
                 ins = parse_insert_entity(ent, blyr, f"blk:{name}:ins:{len(nested)}")
@@ -523,6 +542,7 @@ def parse_dxf(path: str) -> ParsedDXF:
             result.block_inserts[name] = nested
         if arc_radii:
             result.block_arcs[name] = arc_radii
+            result.block_arc_records[name] = arc_records
         if blk_lines:
             result.block_lines[name] = blk_lines
         if blk_polys:

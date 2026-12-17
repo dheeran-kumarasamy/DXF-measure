@@ -18,8 +18,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import main
 from column_extractor import extract_columns
 from dxf_parser import parse_dxf
+from opening_extractor import extract_openings, physical_opening_count
 from schedule_parser import feet_inches_to_mm, parse_opening_heights, parse_opening_schedule
-from wall_extractor import is_wall_layer, select_wall_geometry
+from wall_extractor import extract_wall_primitives, is_wall_layer, select_wall_geometry
 
 
 def _kv(*pairs) -> str:
@@ -287,3 +288,130 @@ def test_uploaded_ground_floor_plan_end_to_end():
     assert len(windows) == 17
     names = {o.get("name") for o in data["openings"] if o.get("name")}
     assert {"MD", "PD", "FD", "W1", "W2", "W3", "W4", "KW", "KW1", "KW2", "V1", "V2", "V3", "FG", "FG1", "FG2", "FG3"} <= names
+
+
+def test_horizontal_180_0_wall_pair_does_not_corrupt_to_90_deg():
+    """Parallel horizontal faces at ~0° and ~180° must average to horizontal, never ~90°."""
+    raw = (
+        _kv((0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1009"), (0, "ENDSEC"))
+        + _kv((0, "SECTION"), (2, "ENTITIES"))
+        + _line("0", 0.0, 0.0, 120.0, 1e-6)       # angle ≈ 0.0°
+        + _line("0", 0.0, 9.0, 120.0, 9.0 - 1e-6) # angle ≈ 180.0°
+        + _kv((0, "ENDSEC"), (0, "EOF"))
+    )
+    with tempfile.NamedTemporaryFile("w", suffix=".dxf", delete=False) as f:
+        f.write(raw)
+        path = f.name
+    try:
+        dxf = parse_dxf(path)
+        prims = extract_wall_primitives(dxf.lines, unit_to_mm=25.4)
+        assert len(prims) == 1
+        p = prims[0]
+        assert min(p.angle_deg % 180.0, 180.0 - (p.angle_deg % 180.0)) < 1.0
+        assert abs(p.ax2 - p.ax1) > 100.0
+    finally:
+        os.unlink(path)
+
+
+def test_tight_schedule_rows_and_section_banners_not_fused():
+    """Rows pitched < 12 units apart (e.g. 11.4\") and 'WINDOW SCHEDULE' banners stay separate."""
+    cells = [
+        (550.0, 500.0, "JOINERIES LIST"),
+        (500.0, 480.0, "TYPE"),
+        (540.0, 480.0, "DESCRIPTION"),
+        (600.0, 480.0, "SIZE"),
+        (650.0, 480.0, "SILL"),
+        (690.0, 480.0, "LINTEL"),
+        (730.0, 480.0, "NOS"),
+        (550.0, 468.0, "DOOR SCHEDULE"),
+        # Tight ~11.4"-12.0" row spacing
+        (500.0, 456.0, "J2/D2"), (540.0, 456.3, "DOOR"), (600.0, 456.1, '3\'0"X8\'0"'), (650.0, 456.0, "--"), (690.0, 456.2, '8\'0"'),
+        (500.0, 444.0, "J3/D5"), (540.0, 444.2, "DOOR"), (600.0, 444.0, '3\'0"X8\'0"'), (650.0, 444.1, "--"), (690.0, 444.4, '8\'0"'),
+        (500.0, 432.6, "DO2"),   (540.0, 432.6, "OUTER  DOOR"), (600.0, 432.4, '4\'6"X8\'0"'), (650.0, 432.6, "--"), (690.0, 432.9, '8\'0"'),
+        (500.0, 420.5, "FD1"),   (540.0, 420.5, "FRENCH  DOOR"), (600.0, 420.2, '8\'0"X8\'0"'), (650.0, 420.5, "--"), (690.0, 420.8, '8\'0"'),
+        (550.0, 400.0, "WINDOW SCHEDULE"),
+        (500.0, 388.4, "W12"),   (540.0, 388.4, "WINDOW"), (600.0, 388.2, '6\'0"X6\'0"'), (650.0, 388.5, '2\'0"'), (690.0, 388.8, '8\'0"'),
+    ]
+    rows = parse_opening_schedule(cells)
+    by_name = {r["name"]: r for r in rows}
+    assert list(by_name) == ["J2/D2", "J3/D5", "DO2", "FD1", "W12"]
+    assert by_name["DO2"]["width_mm"] == 1371.6
+    assert by_name["FD1"]["width_mm"] == 2438.4
+    assert by_name["W12"]["description"] == "WINDOW"
+
+
+def test_ajar_two_line_door_glass_door_insert_furniture_skip_and_handrail_filter():
+    """Verify 2-line ajar door centering, GLASS door INSERT extraction, FURNITURE skip, and GLASS handrail filter."""
+    header = _kv((0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1009"), (9, "$LUNITS"), (70, 4), (0, "ENDSEC"))
+
+    # 1) 2-line ajar single-leaf door (closed leaf on x=30, open blade at 240 deg)
+    blk_ajar = (
+        _kv((0, "BLOCK"), (8, "D"), (2, "AJAR2"), (70, 0), (10, 0), (20, 0))
+        + _line("D", 30.0, 36.0, 30.0, 0.0)
+        + _line("D", 30.0, 36.0, 12.0, 4.8)
+        + _kv((0, "ARC"), (8, "D"), (10, 30.0), (20, 36.0), (40, 36.0), (50, 210.0), (51, 270.0))
+        + _kv((0, "ENDBLK"), (8, "D"))
+    )
+    # 2) Double-leaf frameless swinging entrance door on layer GLASS (72" hinge-to-hinge span)
+    blk_glass_door = (
+        _kv((0, "BLOCK"), (8, "GLASS"), (2, "GLDOOR2"), (70, 0), (10, 200.0), (20, 300.0))
+        + _line("GLASS", 200.0, 333.5, 230.0, 314.0)
+        + _line("GLASS", 272.0, 333.5, 242.0, 314.0)
+        + _kv((0, "ARC"), (8, "GLASS"), (10, 200.0), (20, 333.5), (40, 36.0), (50, 290.0), (51, 360.0))
+        + _kv((0, "ARC"), (8, "GLASS"), (10, 272.0), (20, 333.5), (40, 36.0), (50, 180.0), (51, 250.0))
+        + _kv((0, "ENDBLK"), (8, "GLASS"))
+    )
+    # 3) Furniture block containing arcs on layer FURNITURE (must not be counted as a door)
+    blk_chair = (
+        _kv((0, "BLOCK"), (8, "FURNITURE"), (2, "CHAIR"), (70, 0), (10, 0), (20, 0))
+        + _kv((0, "ARC"), (8, "FUR"), (10, 0.0), (20, 0.0), (40, 10.0), (50, 0.0), (51, 180.0))
+        + _kv((0, "ENDBLK"), (8, "FURNITURE"))
+    )
+    blocks = _kv((0, "SECTION"), (2, "BLOCKS")) + blk_ajar + blk_glass_door + blk_chair + _kv((0, "ENDSEC"))
+
+    ents = _kv((0, "SECTION"), (2, "ENTITIES"))
+    # Outer 9" (228.6 mm) room walls with a 61.5" (61.5" = 72*0.854) gap at x=0 along West wall
+    ents += _line("0", 0.0, 0.0, 240.0, 0.0) + _line("0", 0.0, 9.0, 240.0, 9.0)
+    ents += _line("0", 0.0, 200.0, 240.0, 200.0) + _line("0", 0.0, 209.0, 240.0, 209.0)
+    ents += _line("0", 0.0, 9.0, 0.0, 60.0) + _line("0", 9.0, 9.0, 9.0, 60.0)
+    ents += _line("0", 0.0, 121.5, 0.0, 200.0) + _line("0", 9.0, 121.5, 9.0, 200.0)
+    ents += _line("0", 0.0, 60.0, 9.0, 60.0) + _line("0", 0.0, 121.5, 9.0, 121.5)
+    # Interior 4.5" (114.3 mm) vertical partition at x=120..124.5 with ajar door opening at y=60..96
+    ents += _line("0", 120.0, 96.0, 120.0, 200.0) + _line("0", 124.5, 96.0, 124.5, 200.0)
+
+    # Inserts:
+    # Ajar door scaled 1x at (x=122.25 - 30 = 92.25, y=60) so closed leaf lies right along x=122.25, y=60..96
+    ents += _kv((0, "INSERT"), (8, "D"), (2, "AJAR2"), (10, 92.25), (20, 60.0), (41, 1.0), (42, 1.0), (50, 0.0))
+    # Double glass entrance door at x=4.5, rotated 90°, scaled 0.854167 -> hinges along x=4.5, y=60..121.5 (span 61.5")
+    ents += _kv((0, "INSERT"), (8, "GLASS"), (2, "GLDOOR2"), (10, 38.0), (20, 60.0), (41, -0.8541667), (42, 0.8541667), (50, 90.0))
+    # Furniture insert with arcs (must be ignored by opening count & extractor)
+    ents += _kv((0, "INSERT"), (8, "FURNITURE"), (2, "CHAIR"), (10, 180.0), (20, 100.0), (41, 1.0), (42, 1.0), (50, 0.0))
+    # Open interior glass handrail polyline (untagged, not in wall gap, labeled HANDRAILING TO DETAIL -> must be rejected)
+    ents += _r12_polyline("GLASS", [(20.0, 150.0), (210.0, 150.0)], flags=0)
+    ents += _text("TEXT", 60.0, 152.0, "HANDRAILING TO DETAIL")
+    # Valid untagged glass window polyline anchored between two perpendicular wall faces? Not needed; add 1 W window box
+    ents += _r12_polyline("W", [(150.0, 200.0), (210.0, 200.0), (210.0, 209.0), (150.0, 209.0)], flags=1)
+    ents += _kv((0, "ENDSEC"), (0, "EOF"))
+
+    with tempfile.NamedTemporaryFile("w", suffix=".dxf", delete=False) as f:
+        f.write(header + blocks + ents)
+        path = f.name
+    try:
+        dxf = parse_dxf(path)
+        assert physical_opening_count(dxf) == 3  # 1 W window + 2 doors (no furniture, no handrail)
+        client = TestClient(main.app)
+        with open(path, "rb") as fh:
+            resp = client.post("/analyze", files={"file": ("typical_like.dxf", fh, "application/dxf")})
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert not any("dropped" in w.lower() for w in data.get("reconciliation_warnings", []))
+        assert len(data["openings"]) == 3
+        doors = [o for o in data["openings"] if o["type"] == "door"]
+        assert len(doors) == 2
+        ajar = next(d for d in doors if d.get("block") == "AJAR2")
+        glass = next(d for d in doors if d.get("block") == "GLDOOR2")
+        assert ajar["wall_thickness_mm"] == 114.3
+        assert glass["wall_thickness_mm"] == 228.6
+        assert abs(glass["measured_width_mm"] - 1562.1) <= 1.0
+    finally:
+        os.unlink(path)

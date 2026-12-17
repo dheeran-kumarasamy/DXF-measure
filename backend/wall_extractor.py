@@ -502,10 +502,11 @@ def _stitch_short_face_fragments(lines, unit_to_mm, min_face_mm,
     if not short:
         return []
 
+    n_ang_buckets = max(1, round(180.0 / parallel_tol_deg))
     by_bucket = defaultdict(list)
     for ln in short:
         ang = ln.angle_deg % 180.0
-        ang_bucket = round(ang / parallel_tol_deg)
+        ang_bucket = round(ang / parallel_tol_deg) % n_ang_buckets
         theta = ang_bucket * parallel_tol_deg
         r = math.radians(theta)
         nx, ny = -math.sin(r), math.cos(r)
@@ -599,10 +600,11 @@ def _merge_collinear_faces(lines, unit_to_mm, parallel_tol_deg, collinear_gap_ma
     if not lines:
         return [], []
 
+    n_ang_buckets = max(1, round(180.0 / parallel_tol_deg))
     by_bucket = defaultdict(list)
     for ln in lines:
         ang = ln.angle_deg % 180.0
-        ang_bucket = round(ang / parallel_tol_deg)
+        ang_bucket = round(ang / parallel_tol_deg) % n_ang_buckets
         bucket_theta = ang_bucket * parallel_tol_deg
         r = math.radians(bucket_theta)
         nx, ny = -math.sin(r), math.cos(r)
@@ -761,6 +763,15 @@ def _shared_face_dedup(primitives, unit_to_mm, parallel_tol_deg=PARALLEL_TOL_DEG
 
 # ── Run axis span: project points onto a direction through their centroid ─────
 
+def _circular_mean_180(a_deg: float, b_deg: float) -> float:
+    """Circular mean of two axial angles modulo 180° (prevents 0°/180° averaging to 90°)."""
+    a = a_deg % 180.0
+    b = b_deg % 180.0
+    if abs(b - a) > 90.0:
+        b += 180.0 if b < a else -180.0
+    return ((a + b) / 2.0) % 180.0
+
+
 def _axis_endpoints(pts, angle_deg):
     """Return (x1,y1,x2,y2): the run centreline span along angle_deg through the
     centroid of pts. Used by column subtraction and opening de-dup."""
@@ -862,11 +873,11 @@ def extract_wall_primitives(
     # keep the longest pair per (thickness, orientation, midpoint) cell.
     best = set()
     for outer, a, b, t, ov in sorted(pairs, key=lambda p: -p[0]):
-        ang = (a.angle_deg + b.angle_deg) / 2
+        ang = _circular_mean_180(a.angle_deg, b.angle_deg)
         mx = (a.mid_x + b.mid_x) / 2
         my = (a.mid_y + b.mid_y) / 2
         key = (round(t * unit_to_mm),       # 1 mm thickness bucket
-               round(ang / 5),               # 5° orientation bucket
+               round(ang / 5) % 36,         # 5° orientation bucket (mod 180)
                round(mx * unit_to_mm / 152), # ~6 in midpoint bucket
                round(my * unit_to_mm / 152))
         if key in best: continue
@@ -919,7 +930,7 @@ def extract_wall_primitives(
     for clear, a, b, t, ov in sorted(pier_pairs, key=lambda p: -p[0]):
         if a.id in used_face_ids or b.id in used_face_ids: continue
         used_face_ids.add(a.id); used_face_ids.add(b.id)
-        ang = (a.angle_deg + b.angle_deg) / 2
+        ang = _circular_mean_180(a.angle_deg, b.angle_deg)
         pts = [(a.x1, a.y1), (a.x2, a.y2), (b.x1, b.y1), (b.x2, b.y2)]
         cx = sum(p[0] for p in pts) / 4; cy = sum(p[1] for p in pts) / 4
         ax = _axis_endpoints(pts, ang)

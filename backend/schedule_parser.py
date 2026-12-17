@@ -206,8 +206,34 @@ def parse_opening_schedule(texts, row_tol: float = 12.0, col_tol: float = 45.0) 
 
     # 3. Body cells: below the header, within the schedule's X-band (excludes plan
     #    tags / room labels that share a Y but sit far to the right).
+    def _is_section_banner(text: str) -> bool:
+        low = " ".join((text or "").strip().lower().split())
+        if not low:
+            return False
+        if low in ("joineries list", "joinery list", "joineries schedule"):
+            return True
+        if low.endswith("schedule") and len(low) <= 32:
+            return True
+        return False
+
     body = [c for c in texts
-            if c[1] < header_y - 1 and (x_min - col_tol) <= c[0] <= (x_max + col_tol)]
+            if c[1] < header_y - 1 and (x_min - col_tol) <= c[0] <= (x_max + col_tol)
+            and not _is_section_banner(c[2])]
+
+    # Adapt row clustering tolerance when distinct schedule rows are pitched closer
+    # than 2 * row_tol (e.g. ~11.4" row spacing in R12 CAD tables vs 12" default).
+    name_x = col_x["name"]
+    name_ys = sorted(
+        {
+            round(c[1], 2)
+            for c in body
+            if abs(c[0] - name_x) <= col_tol
+            and c[2].strip().lower() not in ("name", "type", "tag", "mark")
+        },
+        reverse=True,
+    )
+    y_gaps = [name_ys[i] - name_ys[i + 1] for i in range(len(name_ys) - 1) if (name_ys[i] - name_ys[i + 1]) > 2.0]
+    eff_row_tol = min(row_tol, max(3.0, min(y_gaps) * 0.45)) if y_gaps else row_tol
 
     def assign(row):
         fields = {}
@@ -218,7 +244,7 @@ def parse_opening_schedule(texts, row_tol: float = 12.0, col_tol: float = 45.0) 
         return fields
 
     schedule = []
-    for row in _cluster_rows(body, row_tol):
+    for row in _cluster_rows(body, eff_row_tol):
         f = assign(row)
         name = f.get("name", "").strip()
         if not name:

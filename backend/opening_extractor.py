@@ -798,7 +798,7 @@ def _outer_w_window_polylines(w_polys: list, u: float) -> list:
 def _transformed_door_block_metrics(dxf, ins, u: float) -> dict | None:
     """
     Resolve structural opening width, wall-line center, and wall axis angle from
-    transformed block LINE/POLYLINE geometry when block scale_x is a dimensionless
+    transformed block ARC/LINE/POLYLINE geometry when block scale_x is a dimensionless
     multiplier or when a door block (e.g. French Door) contains no ARC entities.
     """
     bn = getattr(ins, "block_name", None)
@@ -806,6 +806,7 @@ def _transformed_door_block_metrics(dxf, ins, u: float) -> dict | None:
         return None
     blk_lines = (getattr(dxf, "block_lines", {}) or {}).get(bn, []) or []
     blk_polys = (getattr(dxf, "block_polylines", {}) or {}).get(bn, []) or []
+    arc_recs = (getattr(dxf, "block_arc_records", {}) or {}).get(bn, []) or []
     if not blk_lines and not blk_polys:
         return None
 
@@ -832,6 +833,65 @@ def _transformed_door_block_metrics(dxf, ins, u: float) -> dict | None:
     sx = float(getattr(ins, "scale_x", 1.0) or 1.0)
     sy = float(getattr(ins, "scale_y", 1.0) or 1.0)
     rot_deg = float(getattr(ins, "rotation", 0.0) or 0.0)
+    rad = math.radians(rot_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+
+    def _to_world_mm(lx: float, ly: float) -> tuple[float, float]:
+        xs_i, ys_i = lx * sx, ly * sy
+        return (
+            (float(ins.x) + xs_i * ca - ys_i * sa) * u,
+            (float(ins.y) + xs_i * sa + ys_i * ca) * u,
+        )
+
+    wpts = []
+    for x, y in ((min_lx, min_ly), (min_lx, max_ly), (max_lx, min_ly), (max_lx, max_ly)):
+        xs_i, ys_i = x * sx, y * sy
+        wpts.append((float(ins.x) + xs_i * ca - ys_i * sa, float(ins.y) + xs_i * sa + ys_i * ca))
+    world_bbox_mm = (
+        min(p[0] for p in wpts) * u,
+        min(p[1] for p in wpts) * u,
+        max(p[0] for p in wpts) * u,
+        max(p[1] for p in wpts) * u,
+    )
+
+    # Special case: minimal 2-line open-leaf door blocks without explicit jamb lines
+    # (e.g. a 2-line ajar door symbol). Anchor centerline on the closed leaf
+    # segment bounding the arc sweep rather than averaging over the open leaf tip.
+    if len(arc_recs) == 1 and len(blk_lines) == 2 and not blk_polys:
+        arc = arc_recs[0]
+        h_tol = max(0.5, 0.1 * arc.radius)
+        for ln in blk_lines:
+            if abs(ln.length - arc.radius) > max(0.5, 0.15 * arc.radius):
+                continue
+            d1 = math.hypot(ln.x1 - arc.cx, ln.y1 - arc.cy)
+            d2 = math.hypot(ln.x2 - arc.cx, ln.y2 - arc.cy)
+            if min(d1, d2) > h_tol:
+                continue
+            tip_x, tip_y = (ln.x2, ln.y2) if d1 <= d2 else (ln.x1, ln.y1)
+            leaf_ang = math.degrees(math.atan2(tip_y - arc.cy, tip_x - arc.cx)) % 360.0
+            a_diffs = [
+                min(abs(leaf_ang - (a % 360.0)), 360.0 - abs(leaf_ang - (a % 360.0)))
+                for a in (arc.start_angle_deg, arc.end_angle_deg)
+            ]
+            if min(a_diffs) <= 5.0:
+                ldx = abs(ln.x2 - ln.x1)
+                ldy = abs(ln.y2 - ln.y1)
+                mid_lx = ((ln.x1 + ln.x2) / 2.0) - bx
+                mid_ly = ((ln.y1 + ln.y2) / 2.0) - by
+                if ldx >= ldy:
+                    w_mm = arc.radius * abs(sx) * u
+                    axis_deg = rot_deg % 180.0
+                else:
+                    w_mm = arc.radius * abs(sy) * u
+                    axis_deg = (rot_deg + 90.0) % 180.0
+                wx_mm, wy_mm = _to_world_mm(mid_lx, mid_ly)
+                return {
+                    "width_mm": round(w_mm, 1),
+                    "x_mm": round(wx_mm, 1),
+                    "y_mm": round(wy_mm, 1),
+                    "axis_deg": axis_deg,
+                    "world_bbox_mm": world_bbox_mm,
+                }
 
     # Identify opening width axis in block-local coordinates:
     # 1) High-aspect blocks (e.g. double doors or French doors) align width along
@@ -848,12 +908,36 @@ def _transformed_door_block_metrics(dxf, ins, u: float) -> dict | None:
         span_y_band = (max(y_near_x0) - min(y_near_x0)) if len(y_near_x0) >= 2 else 0.0
         width_axis = "x" if span_x_band >= span_y_band else "y"
 
+    arc_centers_local = [(a.cx - bx, a.cy - by) for a in arc_recs]
+
     if width_axis == "x":
         width_mm = dx_local * abs(sx) * u
         mid_w = (min_lx + max_lx) / 2.0
         band_d = [y for (x, y) in pts_local if abs(y) <= max(10.0, 0.25 * dy_local)]
-        if band_d:
-            # Center on the wall frame thickness strip rather than the swing arc tip.
+        if len(arc_centers_local) >= 2:
+            ays = [c[1] for c in arc_centers_local]
+            if (max(ays) - min(ays)) <= 2.0 and not band_d:
+                mid_d = sum(ays) / len(ays)
+            elif band_d:
+                mid_d = (min(band_d) + max(band_d)) / 2.0
+            else:
+                mid_d = sum(ays) / len(ays)
+        elif not arc_recs:
+            # Look for long frame/track lines running along width_axis (handles
+            # sliding/French doors whose threshold strip is offset from local y=0).
+            frame_ys = [
+                (ln.mid_y - by)
+                for ln in blk_lines
+                if ln.length >= max(4.0, 0.10 * dx_local)
+                and min(abs((ln.angle_deg % 180.0)), 180.0 - abs((ln.angle_deg % 180.0))) <= 3.0
+            ]
+            if frame_ys and (max(frame_ys) - min(frame_ys)) <= max(12.0, 0.35 * dy_local):
+                mid_d = (min(frame_ys) + max(frame_ys)) / 2.0
+            elif band_d:
+                mid_d = (min(band_d) + max(band_d)) / 2.0
+            else:
+                mid_d = (min_ly + max_ly) / 2.0
+        elif band_d:
             mid_d = (min(band_d) + max(band_d)) / 2.0
         else:
             mid_d = (min_ly + max_ly) / 2.0
@@ -863,38 +947,115 @@ def _transformed_door_block_metrics(dxf, ins, u: float) -> dict | None:
         width_mm = dy_local * abs(sy) * u
         mid_w = (min_ly + max_ly) / 2.0
         band_d = [x for (x, y) in pts_local if abs(x) <= max(10.0, 0.25 * dx_local)]
-        if band_d:
+        if len(arc_centers_local) >= 2:
+            axs = [c[0] for c in arc_centers_local]
+            if (max(axs) - min(axs)) <= 2.0 and not band_d:
+                mid_d = sum(axs) / len(axs)
+            elif band_d:
+                mid_d = (min(band_d) + max(band_d)) / 2.0
+            else:
+                mid_d = sum(axs) / len(axs)
+        elif not arc_recs:
+            frame_xs = [
+                (ln.mid_x - bx)
+                for ln in blk_lines
+                if ln.length >= max(4.0, 0.10 * dy_local)
+                and abs((ln.angle_deg % 180.0) - 90.0) <= 3.0
+            ]
+            if frame_xs and (max(frame_xs) - min(frame_xs)) <= max(12.0, 0.35 * dx_local):
+                mid_d = (min(frame_xs) + max(frame_xs)) / 2.0
+            elif band_d:
+                mid_d = (min(band_d) + max(band_d)) / 2.0
+            else:
+                mid_d = (min_lx + max_lx) / 2.0
+        elif band_d:
             mid_d = (min(band_d) + max(band_d)) / 2.0
         else:
             mid_d = (min_lx + max_lx) / 2.0
         local_cx, local_cy = mid_d, mid_w
         axis_deg = (rot_deg + 90.0) % 180.0
 
-    # Transform local wall-opening center into world space
-    rad = math.radians(rot_deg)
-    ca, sa = math.cos(rad), math.sin(rad)
-    lx_s, ly_s = local_cx * sx, local_cy * sy
-    wx = float(ins.x) + lx_s * ca - ly_s * sa
-    wy = float(ins.y) + lx_s * sa + ly_s * ca
-
-    # Transformed world span bounds along both axes
-    wpts = []
-    for x, y in ((min_lx, min_ly), (min_lx, max_ly), (max_lx, min_ly), (max_lx, max_ly)):
-        xs_i, ys_i = x * sx, y * sy
-        wpts.append((float(ins.x) + xs_i * ca - ys_i * sa, float(ins.y) + xs_i * sa + ys_i * ca))
+    wx_mm, wy_mm = _to_world_mm(local_cx, local_cy)
 
     return {
         "width_mm": round(width_mm, 1),
-        "x_mm": round(wx * u, 1),
-        "y_mm": round(wy * u, 1),
+        "x_mm": round(wx_mm, 1),
+        "y_mm": round(wy_mm, 1),
         "axis_deg": axis_deg,
-        "world_bbox_mm": (
-            min(p[0] for p in wpts) * u,
-            min(p[1] for p in wpts) * u,
-            max(p[0] for p in wpts) * u,
-            max(p[1] for p in wpts) * u,
-        ),
+        "world_bbox_mm": world_bbox_mm,
     }
+
+
+def _is_wall_glass_polyline(
+    poly,
+    wall_lines: list,
+    wall_gaps: list | None,
+    plan_tags: list[dict],
+    text_records: list,
+    u: float,
+) -> bool:
+    """
+    Distinguish structural fixed-glass wall openings (FG*) from interior mirrors,
+    office furniture glass partitions, or balcony/atrium glass railings drawn on 'GLASS'.
+    """
+    verts = getattr(poly, "vertices", []) or []
+    if len(verts) < 2:
+        return False
+    xs = [v[0] for v in verts]
+    ys = [v[1] for v in verts]
+    w_mm = (max(xs) - min(xs)) * u
+    h_mm = (max(ys) - min(ys)) * u
+    span_mm = max(w_mm, h_mm)
+    if span_mm < MIN_WINDOW_MM or span_mm > MAX_LARGE_WINDOW_MM:
+        return False
+
+    cx_mm = ((min(xs) + max(xs)) / 2.0) * u
+    cy_mm = ((min(ys) + max(ys)) / 2.0) * u
+    axis = 0.0 if w_mm >= h_mm else 90.0
+
+    # A nearby joinery window/fixed-glass badge (FG*, W*, V*, SW*) is direct evidence.
+    for pt in plan_tags or []:
+        if math.hypot(pt["x_mm"] - cx_mm, pt["y_mm"] - cy_mm) <= JOINERY_TAG_MATCH_DIST_MM:
+            for cand in pt.get("candidates", ()):
+                c = cand.strip().lower()
+                if c.startswith(("fg", "w", "kw", "sw", "v")):
+                    return True
+
+    if wall_gaps and _cluster_matches_wall_gap(cx_mm, cy_mm, span_mm, axis, wall_gaps):
+        return True
+
+    # Require structural wall jambs anchoring both ends and reject explicit railings.
+    ux, uy = (1.0, 0.0) if axis == 0.0 else (0.0, 1.0)
+    p1 = (cx_mm - ux * (span_mm * 0.5), cy_mm - uy * (span_mm * 0.5))
+    p2 = (cx_mm + ux * (span_mm * 0.5), cy_mm + uy * (span_mm * 0.5))
+
+    def _has_jamb(pt: tuple[float, float]) -> bool:
+        for ln in wall_lines or []:
+            for ex, ey in ((ln.x1 * u, ln.y1 * u), (ln.x2 * u, ln.y2 * u)):
+                if math.hypot(ex - pt[0], ey - pt[1]) <= 200.0:
+                    return True
+            lx1, ly1, lx2, ly2 = ln.x1 * u, ln.y1 * u, ln.x2 * u, ln.y2 * u
+            if (min(lx1, lx2) - 150.0 <= pt[0] <= max(lx1, lx2) + 150.0 and
+                    min(ly1, ly2) - 150.0 <= pt[1] <= max(ly1, ly2) + 150.0):
+                la = ln.angle_deg % 180.0
+                da = abs(la - axis)
+                if min(da, 180.0 - da) > 75.0:
+                    return True
+        return False
+
+    if not (_has_jamb(p1) and _has_jamb(p2)):
+        return False
+
+    for tx, ty, txt, _lyr in text_records or []:
+        if math.hypot(tx * u - cx_mm, ty * u - cy_mm) <= 1500.0:
+            low = (txt or "").lower()
+            if any(tok in low for tok in ("handrail", "railing", "balust")):
+                return False
+
+    if span_mm > 3600.0 and not _cluster_matches_wall_axis(cx_mm, cy_mm, span_mm, axis, wall_lines, u):
+        return False
+
+    return True
 
 
 def physical_opening_count(dxf) -> int:
@@ -912,8 +1073,9 @@ def physical_opening_count(dxf) -> int:
 
     try:
         from wall_extractor import select_wall_geometry  # type: ignore
-        _wl, _wp, conv = select_wall_geometry(dxf)
+        wl, _wp, conv = select_wall_geometry(dxf)
     except Exception:
+        wl = []
         conv = {"w_is_windows": False}
 
     if conv.get("w_is_windows"):
@@ -922,17 +1084,15 @@ def physical_opening_count(dxf) -> int:
             1 for _p, _mx, _Mx, _my, _My, wm, hm in _outer_w_window_polylines(w_polys, u)
             if MIN_WINDOW_MM <= max(wm, hm) <= MAX_LARGE_WINDOW_MM
         )
+        plan_tags = _extract_plan_opening_tags(dxf, u)
+        text_records = getattr(dxf, "text_records", None) or []
         for p in getattr(dxf, "polylines", []) or []:
             if (getattr(p, "layer", "") or "").strip().lower() == "glass":
-                verts = getattr(p, "vertices", []) or []
-                if len(verts) >= 2:
-                    xs = [v[0] for v in verts]; ys = [v[1] for v in verts]
-                    span_mm = max(max(xs) - min(xs), max(ys) - min(ys)) * u
-                    if MIN_WINDOW_MM <= span_mm <= MAX_LARGE_WINDOW_MM:
-                        n_windows += 1
+                if _is_wall_glass_polyline(p, wl, None, plan_tags, text_records, u):
+                    n_windows += 1
 
     block_arcs = getattr(dxf, "block_arcs", {}) or {}
-    skip_layers = {"fur", "fit", "text", "title", "joinery_legend", "site", "ms_column"}
+    skip_layers = {"fur", "furniture", "fit", "text", "title", "joinery_legend", "site", "ms_column"}
     n_blocks = 0
     for ins in (getattr(dxf, "inserts", []) or []):
         ilyr = (getattr(ins, "layer", "") or "").strip().lower()
@@ -1366,12 +1526,13 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
         for poly, minx, maxx, miny, maxy, w_mm, h_mm in _outer_w_window_polylines(w_polys, u):
             _add_explicit_opening_poly(poly, "w_box", minx, maxx, miny, maxy, w_mm, h_mm)
 
+    text_records = getattr(dxf, "text_records", None) or []
     for poly in dxf_polylines:
         if (getattr(poly, "layer", "") or "").strip().lower() != "glass":
             continue
-        verts = getattr(poly, "vertices", []) or []
-        if len(verts) < 2:
+        if not _is_wall_glass_polyline(poly, wall_lines or [], wall_gaps, plan_tags, text_records, u):
             continue
+        verts = getattr(poly, "vertices", []) or []
         xs = [v[0] for v in verts]; ys = [v[1] for v in verts]
         minx, maxx = min(xs), max(xs)
         miny, maxy = min(ys), max(ys)
@@ -1466,16 +1627,17 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
                 **loc,
             })
 
-    # ── B. Doors / gates: resolve INSERTs of blocks on door layers ('*door*', 'D') ──
+    # ── B. Doors / gates: resolve INSERTs of blocks on door layers ('*door*', 'D')
+    # and swinging glass-door INSERTs on layer 'GLASS' containing ARC swings.
     block_arcs = getattr(dxf, "block_arcs", {}) or {}
     door_candidates = []
     for ins in getattr(dxf, "inserts", []) or []:
         ins_layer = (getattr(ins, "layer", "") or "").strip().lower()
-        is_door_layer = ("door" in ins_layer) or (ins_layer == "d")
+        radii = block_arcs.get(getattr(ins, "block_name", None))
+        is_door_layer = ("door" in ins_layer) or (ins_layer == "d") or (ins_layer == "glass" and bool(radii))
         if not is_door_layer:
             continue
 
-        radii = block_arcs.get(getattr(ins, "block_name", None))
         sx_raw = float(getattr(ins, "scale_x", 1.0) or 1.0)
         xs = abs(sx_raw)
         xscale_is_mm_nom = (500.0 <= xs * u <= 1500.0)
@@ -1487,10 +1649,10 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
 
         # Decide whether transformed block geometry gives the structural frame width:
         # True when there are no arcs (e.g. folding French Door FD), or on exact
-        # 'D' architectural blocks where scale_x multiplies a non-unit base block.
+        # 'D' / 'GLASS' architectural blocks where scale_x multiplies a non-unit base block.
         use_geom_door = (
             geom_metrics is not None
-            and (not radii or (not xscale_is_mm_nom and (ins_layer == "d" or geom_metrics["width_mm"] > sum(r * xs * u for r in radii))))
+            and (not radii or (not xscale_is_mm_nom and (ins_layer in {"d", "glass"} or geom_metrics["width_mm"] > sum(r * xs * u for r in radii))))
         )
 
         if use_geom_door:
@@ -1616,7 +1778,14 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
     openings.extend(door_records)
 
     if wall_runs is not None:
-        associate_opening_host_walls(openings, wall_runs, wall_gaps=wall_gaps)
+        associate_opening_host_walls(
+            openings,
+            wall_runs,
+            wall_gaps=wall_gaps,
+            wall_lines=wall_lines,
+            columns=columns,
+            unit_to_mm=u,
+        )
     for op in openings:
         op.pop("_axis_deg", None)
 
@@ -1735,7 +1904,74 @@ def _resolve_opening_axis(opening: dict, wall_gaps) -> float | None:
     return base
 
 
-def _resolve_opening_thickness(opening: dict, segments: list[dict], wall_gaps) -> tuple[float | None, bool]:
+def _gap_has_structural_bridge(
+    ox: float,
+    oy: float,
+    width: float,
+    seg: dict,
+    s_center: float,
+    col_bboxes_mm: list[tuple[float, float, float, float]],
+    wall_lines: list,
+    u: float,
+) -> bool:
+    """
+    Check whether an axial gap (up to ~450 mm) between an opening jamb and a
+    collinear wall segment is occupied by an embedded column or short wall pier.
+    """
+    half_w = width * 0.5
+    s0_op, s1_op = s_center - half_w, s_center + half_w
+    if s1_op < 0.0:
+        g_s0, g_s1 = s1_op, 0.0
+    elif s0_op > seg["length"]:
+        g_s0, g_s1 = seg["length"], s0_op
+    else:
+        return False
+    mid_s = 0.5 * (g_s0 + g_s1)
+    gx = seg["x1"] + mid_s * seg["ux"]
+    gy = seg["y1"] + mid_s * seg["uy"]
+    half_t = seg["thickness"] * 0.5 + 30.0
+
+    for rect in col_bboxes_mm:
+        minx = rect["minx"]
+        miny = rect["miny"]
+        maxx = rect["maxx"]
+        maxy = rect["maxy"]
+        if (minx - 30.0) <= gx <= (maxx + 30.0) and (miny - 30.0) <= gy <= (maxy + 30.0):
+            return True
+
+    seg_ang = seg["angle"]
+    p0x = seg["x1"] + g_s0 * seg["ux"]
+    p0y = seg["y1"] + g_s0 * seg["uy"]
+    p1x = seg["x1"] + g_s1 * seg["ux"]
+    p1y = seg["y1"] + g_s1 * seg["uy"]
+    pad = 40.0
+    g_minx, g_maxx = min(p0x, p1x) - half_t - pad, max(p0x, p1x) + half_t + pad
+    g_miny, g_maxy = min(p0y, p1y) - half_t - pad, max(p0y, p1y) + half_t + pad
+    parallel_hits = 0
+    for ln in wall_lines or []:
+        lm = ln.length * u
+        if lm < 150.0 or lm > 600.0:
+            continue
+        la = ln.angle_deg % 180.0
+        da = abs(la - seg_ang)
+        if min(da, 180.0 - da) > WINDOW_ORIENTATION_TOL_DEG:
+            continue
+        mx, my = ln.mid_x * u, ln.mid_y * u
+        if g_minx <= mx <= g_maxx and g_miny <= my <= g_maxy:
+            perp = abs((mx - seg["x1"]) * seg["nx"] + (my - seg["y1"]) * seg["ny"])
+            if perp <= half_t:
+                parallel_hits += 1
+    return parallel_hits >= 2
+
+
+def _resolve_opening_thickness(
+    opening: dict,
+    segments: list[dict],
+    wall_gaps,
+    col_bboxes_mm: list[tuple[float, float, float, float]] | None = None,
+    wall_lines: list | None = None,
+    unit_to_mm: float = 25.4,
+) -> tuple[float | None, bool]:
     """
     Match one opening against reliable geometric wall segments.
     Returns (thickness_mm, is_ambiguous).
@@ -1779,25 +2015,64 @@ def _resolve_opening_thickness(opening: dict, segments: list[dict], wall_gaps) -
                     continue
             score = (0 if overlap > 0 else 1, perp, axial_gap)
         else:
+            overlap = 0.0
             axial_gap = 0.0 if 0.0 <= s <= seg["length"] else min(abs(s), abs(s - seg["length"]))
             if axial_gap > JAMB_FACE_TOL_MM:
                 continue
             score = (0 if axial_gap == 0.0 else 1, perp, axial_gap)
 
-        candidates.append((score, seg["thickness"]))
+        candidates.append((score, perp, axial_gap, overlap, seg["thickness"]))
+
+    # Bridge across embedded RC columns or short masonry piers (up to ~450 mm)
+    # only when pass 1 found no direct adjacent host segment.
+    if not candidates and axis is not None and width > 0.0 and (col_bboxes_mm or wall_lines):
+        half_w = width * 0.5
+        for seg in segments:
+            da = abs(axis - seg["angle"])
+            if min(da, 180.0 - da) > WINDOW_ORIENTATION_TOL_DEG:
+                continue
+            perp = abs((ox - seg["x1"]) * seg["nx"] + (oy - seg["y1"]) * seg["ny"])
+            if perp > min(90.0, seg["thickness"] * 0.5 + 35.0):
+                continue
+            s = (ox - seg["x1"]) * seg["ux"] + (oy - seg["y1"]) * seg["uy"]
+            axial_gap = max(0.0, max(-(s + half_w), (s - half_w) - seg["length"]))
+            if not (JAMB_FACE_TOL_MM < axial_gap <= 450.0):
+                continue
+            if _gap_has_structural_bridge(
+                ox, oy, width, seg, s, col_bboxes_mm or [], wall_lines or [], unit_to_mm
+            ):
+                candidates.append(((2, perp, axial_gap), perp, axial_gap, 0.0, seg["thickness"]))
 
     if not candidates:
         return None, False
 
-    thicknesses = [t for _, t in candidates]
+    thicknesses = [c[4] for c in candidates]
     if max(thicknesses) - min(thicknesses) > HOST_WALL_THICKNESS_TOL_MM:
+        # Prefer strictly coaxial contacting segments when any conflicting
+        # thickness candidate sits laterally displaced (>120 mm further off-axis).
+        direct = [c for c in candidates if c[1] <= min(35.0, c[4] * 0.25) and (c[3] > 0.0 or c[2] <= 35.0)]
+        if direct:
+            d_thks = [c[4] for c in direct]
+            if max(d_thks) - min(d_thks) <= HOST_WALL_THICKNESS_TOL_MM:
+                best_d_perp = min(c[1] for c in direct)
+                others = [c for c in candidates if abs(c[4] - d_thks[0]) > HOST_WALL_THICKNESS_TOL_MM]
+                if others and all(c[1] >= best_d_perp + 120.0 for c in others):
+                    direct.sort(key=lambda item: item[0])
+                    return round(direct[0][4], 1), False
         return None, True
 
     candidates.sort(key=lambda item: item[0])
-    return round(candidates[0][1], 1), False
+    return round(candidates[0][4], 1), False
 
 
-def associate_opening_host_walls(openings: list[dict], wall_runs, wall_gaps=None) -> list[dict]:
+def associate_opening_host_walls(
+    openings: list[dict],
+    wall_runs,
+    wall_gaps=None,
+    wall_lines: list | None = None,
+    columns: list | None = None,
+    unit_to_mm: float = 25.4,
+) -> list[dict]:
     """
     Associate each opening with its geometric host wall thickness when reliable.
 
@@ -1806,13 +2081,16 @@ def associate_opening_host_walls(openings: list[dict], wall_runs, wall_gaps=None
     volume calculation falls back to the dominant wall thickness.
     """
     segments = _prepare_host_wall_segments(wall_runs)
+    col_bboxes = _column_footprints(columns, unit_to_mm) if columns else []
     for op in openings or []:
         if not isinstance(op, dict):
             continue
         if _valid_positive_float(op.get("wall_thickness_mm")) is not None:
             op.setdefault("host_wall_ambiguous", False)
             continue
-        thickness, ambiguous = _resolve_opening_thickness(op, segments, wall_gaps)
+        thickness, ambiguous = _resolve_opening_thickness(
+            op, segments, wall_gaps, col_bboxes_mm=col_bboxes, wall_lines=wall_lines, unit_to_mm=unit_to_mm
+        )
         if thickness is not None:
             op["wall_thickness_mm"] = thickness
             op["host_wall_ambiguous"] = False
