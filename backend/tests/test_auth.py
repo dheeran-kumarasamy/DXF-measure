@@ -235,6 +235,7 @@ def test_unified_main_app_mounts_platform_routes():
     paths = {route.path for route in main.app.routes}
     for expected in (
         "/auth/login",
+        "/auth/otp/send",
         "/auth/platform-me",
         "/auth/oauth/google-callback",
         "/projects",
@@ -244,3 +245,28 @@ def test_unified_main_app_mounts_platform_routes():
         "/health/email",
     ):
         assert expected in paths, f"Expected platform route {expected} to be mounted on main.app"
+
+
+def test_otp_send_reports_503_database_unavailable_when_unconfigured(monkeypatch):
+    for var in (
+        "DATABASE_URL",
+        "POSTGRES_URL",
+        "POSTGRES_PRISMA_URL",
+        "POSTGRES_URL_NON_POOLING",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    with TestClient(main.app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        body = health.json()
+        assert body["platform_mounted"] is True
+        assert body["db_configured"] is False
+        assert body["db_ready"] is False
+
+        otp = client.post("/auth/otp/send", json={"email": "arch@example.com"})
+        assert otp.status_code == 503
+        err_body = otp.json()
+        assert err_body["code"] == "database_unavailable"
+        assert isinstance(err_body["error"], str)
+        assert "DATABASE_URL" in err_body["error"]

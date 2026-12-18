@@ -222,4 +222,22 @@ test('getPlatformApiBaseUrl routes hosted Vercel / planohub.in domains away from
     },
   }
   assert.deepEqual(await safeReadJson(okRes), { status: 'ok' })
+
+  const nestedErrRes = {
+    ok: false,
+    status: 500,
+    headers: { get: () => 'application/json' },
+    async text() {
+      return JSON.stringify({
+        error: { code: 'internal_error', message: 'Database unavailable' },
+        detail: 'Database unavailable',
+      })
+    },
+  }
+  const normalizedErr = await safeReadJson(nestedErrRes)
+  assert.equal(normalizedErr.error, 'Database unavailable')
+  assert.deepEqual(normalizedErr.rawError, {
+    code: 'internal_error',
+    message: 'Database unavailable',
+  })
 })

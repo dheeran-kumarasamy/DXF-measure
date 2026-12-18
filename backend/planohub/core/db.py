@@ -17,6 +17,10 @@ from planohub.core.config import is_production
 _pool: AsyncConnectionPool | None = None
 
 
+class DatabasePoolNotInitializedError(RuntimeError):
+    """Raised when a DB operation is attempted before the pool is initialized."""
+
+
 def normalize_database_url(url: str) -> str:
     try:
         parsed = urlparse(url)
@@ -121,7 +125,9 @@ async def close_db_pool() -> None:
 
 def get_pool() -> AsyncConnectionPool:
     if _pool is None:
-        raise RuntimeError("Database pool has not been initialized.")
+        raise DatabasePoolNotInitializedError(
+            "Platform database is not connected on this server (set DATABASE_URL on the API service)."
+        )
     return _pool
 
 

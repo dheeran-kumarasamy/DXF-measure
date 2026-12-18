@@ -79,7 +79,27 @@ export async function safeReadJson(res) {
   const text = await res.text()
   if (!text) return {}
   try {
-    return JSON.parse(text)
+    const parsed = JSON.parse(text)
+    if (
+      !res.ok &&
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      parsed.error &&
+      typeof parsed.error === 'object'
+    ) {
+      const message =
+        parsed.error.message ||
+        parsed.detail ||
+        parsed.message ||
+        `Request failed (HTTP ${res.status})`
+      return {
+        ...parsed,
+        rawError: parsed.error,
+        error: String(message),
+      }
+    }
+    return parsed
   } catch {
     const contentType = res.headers?.get?.('content-type') || ''
     if (contentType.includes('text/html') || text.trimStart().startsWith('<')) {
@@ -165,7 +185,13 @@ export async function platformFetchJson(path, { method = 'GET', body, token } = 
 
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error(data?.error || data?.message || `Platform request failed (${res.status})`)
+    const message =
+      (typeof data?.error === 'string' && data.error) ||
+      data?.error?.message ||
+      data?.detail ||
+      data?.message ||
+      `Platform request failed (${res.status})`
+    throw new Error(String(message))
   }
   return data
 }

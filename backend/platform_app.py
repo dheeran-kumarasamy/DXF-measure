@@ -5,7 +5,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -20,6 +20,7 @@ from planohub.core.config import (
     parse_bool,
 )
 from planohub.core.db import (
+    DatabasePoolNotInitializedError,
     close_db_pool,
     init_db_pool,
     log_critical_schema_health,
@@ -86,6 +87,14 @@ def create_platform_app() -> FastAPI:
 
     app.add_exception_handler(PlatformError, handle_platform_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
+
+    async def _handle_db_pool_unavailable(_request: Request, exc: DatabasePoolNotInitializedError):
+        return JSONResponse(
+            status_code=503,
+            content={"error": str(exc), "code": "database_unavailable", "detail": str(exc)},
+        )
+
+    app.add_exception_handler(DatabasePoolNotInitializedError, _handle_db_pool_unavailable)
 
     class _CorsSafePlatformErrorMiddleware:
         def __init__(self, inner_app):

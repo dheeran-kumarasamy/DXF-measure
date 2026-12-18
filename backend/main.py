@@ -91,13 +91,27 @@ class _CorsSafeUnhandledErrorMiddleware:
             await resp(scope, receive, send)
 
 
+_DB_CONFIGURED: bool = False
+_DB_READY: bool = False
+_DB_ERROR: str | None = None
+
+
 @asynccontextmanager
 async def _main_lifespan(_app: FastAPI):
+    global _DB_CONFIGURED, _DB_READY, _DB_ERROR
     has_db_url = bool(
         (os.environ.get("DATABASE_URL") or "").strip()
         or (os.environ.get("POSTGRES_URL") or "").strip()
+        or (os.environ.get("POSTGRES_PRISMA_URL") or "").strip()
+        or (os.environ.get("POSTGRES_URL_NON_POOLING") or "").strip()
     )
+    _DB_CONFIGURED = has_db_url
+    _DB_READY = False
+    _DB_ERROR = None
+    _app.state.db_configured = has_db_url
     if not has_db_url:
+        _app.state.db_ready = False
+        _DB_ERROR = "DATABASE_URL is not configured."
         yield
         return
 
@@ -111,7 +125,9 @@ async def _main_lifespan(_app: FastAPI):
         )
         from planohub.modules.boq.service import ensure_boq_validation_schema
         from planohub.scripts.migrate import run_migrations
-    except ImportError:
+    except ImportError as exc:
+        _app.state.db_ready = False
+        _DB_ERROR = str(exc)
         yield
         return
 
@@ -134,17 +150,20 @@ async def _main_lifespan(_app: FastAPI):
         await ensure_boq_validation_schema()
     except Exception as exc:
         db_ready = False
+        _DB_ERROR = str(exc)
         if not allow_start_without_db:
             raise
         print(
             f"⚠️ Database connection failed at startup ({exc}). Running unified API in degraded mode because ALLOW_START_WITHOUT_DB=true."
         )
 
+    _DB_READY = db_ready
     _app.state.db_ready = db_ready
     try:
         yield
     finally:
         await close_db_pool()
+        _DB_READY = False
 
 
 app = FastAPI(title="DXF Wall Measurement & PlanoHub Platform API", lifespan=_main_lifespan)
@@ -327,9 +346,13 @@ def health():
     payload: dict[str, Any] = {
         "status": "ok",
         "platform_mounted": _PLATFORM_MOUNTED,
+        "db_configured": _DB_CONFIGURED,
+        "db_ready": _DB_READY,
     }
     if _PLATFORM_MOUNT_ERROR:
         payload["platform_error"] = _PLATFORM_MOUNT_ERROR
+    if _DB_ERROR and not _DB_READY:
+        payload["db_error"] = _DB_ERROR
     return payload
 
 
@@ -855,6 +878,7 @@ def _mount_platform_routes(target_app: FastAPI) -> bool:
     try:
         from fastapi.staticfiles import StaticFiles
         from planohub.core.config import get_upload_root
+        from planohub.core.db import DatabasePoolNotInitializedError
         from planohub.core.exceptions import PlatformError, handle_platform_error
         from planohub.modules.admin.router import router as admin_router
         from planohub.modules.auth.router import router as auth_router
@@ -874,6 +898,18 @@ def _mount_platform_routes(target_app: FastAPI) -> bool:
         return False
 
     target_app.add_exception_handler(PlatformError, handle_platform_error)
+
+    async def _handle_db_pool_unavailable(_request: Request, exc: DatabasePoolNotInitializedError):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": str(exc),
+                "code": "database_unavailable",
+                "detail": str(exc),
+            },
+        )
+
+    target_app.add_exception_handler(DatabasePoolNotInitializedError, _handle_db_pool_unavailable)
 
     upload_root = get_upload_root()
     upload_root.mkdir(parents=True, exist_ok=True)
