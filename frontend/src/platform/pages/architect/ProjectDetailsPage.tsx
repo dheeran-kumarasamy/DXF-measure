@@ -25,6 +25,9 @@ interface ProjectDetails {
   project_location?: string | null;
   status?: string | null;
   boq_id?: string | null;
+  latest_boq_version?: number | null;
+  boq_validation_status?: string | null;
+  latest_boq_source_type?: string | null;
   notes?: string | null;
   source_project_id?: string | null;
   resolved_source_project_id?: string | null;
@@ -46,6 +49,8 @@ interface BOQVersion {
   fileSize: number;
   uploadedBy: string;
   uploadedByEmail?: string;
+  validationStatus?: string;
+  sourceType?: string;
 }
 
 function formatProjectType(value: string | null | undefined) {
@@ -404,42 +409,131 @@ export default function ProjectDetailsPage() {
           {loading && <div style={{ color: palette.muted }}>Loading project...</div>}
           {error && <div style={{ color: "#dc2626" }}>{error}</div>}
 
-          {project && !loading && !error && (
+          {project && !loading && !error && (() => {
+            const projectRef = resolveProjectRef(project);
+            const hasAnyBoq = Boolean(project.boq_id || boqVersions.length > 0);
+            const latestVersionNum =
+              boqVersions[0]?.version ?? project.latest_boq_version ?? null;
+            const latestStatus = String(
+              boqVersions[0]?.validationStatus ?? project.boq_validation_status ?? (hasAnyBoq ? "validated" : "")
+            ).toLowerCase();
+            const isBoqValidated = hasAnyBoq && latestStatus === "validated";
+            const isPendingValidation = hasAnyBoq && latestStatus === "pending_validation";
+
+            return (
             <>
+              {/* Guided Workflow Banner */}
+              <div
+                style={{
+                  marginBottom: "1rem",
+                  padding: "0.85rem 1rem",
+                  borderRadius: 10,
+                  border: `1px solid ${isPendingValidation ? "#fcd34d" : isBoqValidated ? "#99f6e4" : "#bfdbfe"}`,
+                  background: isPendingValidation ? "#fffbeb" : isBoqValidated ? "#f0fdfa" : "#eff6ff",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                }}
+              >
+                <div style={{ fontSize: 13, color: "#1e293b" }}>
+                  <strong>Architect Pipeline:</strong>{" "}
+                  {!hasAnyBoq
+                    ? "Step 2: Upload a DXF floor plan to run takeoff and generate your BOQ."
+                    : isPendingValidation
+                      ? `Step 3: BOQ v${latestVersionNum || 1} was generated and awaits your validation before sending to builders.`
+                      : `Step 4–5: BOQ v${latestVersionNum || 1} is validated. Send to builders for estimates and review submissions.`}
+                </div>
+                <span
+                  style={{
+                    padding: "0.2rem 0.6rem",
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: isBoqValidated ? "#0f766e" : isPendingValidation ? "#b45309" : "#1d4ed8",
+                    color: "#ffffff",
+                  }}
+                >
+                  {!hasAnyBoq
+                    ? "Needs DXF Takeoff"
+                    : isPendingValidation
+                      ? "Pending Validation"
+                      : "Validated"}
+                </span>
+              </div>
+
               {/* Action buttons */}
               <div style={actionsRowStyle}>
                 <button
                   type="button"
-                  style={project.boq_id ? pageStyles.secondaryBtn : pageStyles.primaryBtn}
-                  onClick={() => navigate(getBoqEntryPath(project))}
+                  style={!hasAnyBoq ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
+                  onClick={() => navigate(`/architect/project/${encodeURIComponent(projectRef)}/takeoff`)}
                 >
-                  Enter New BOQ
+                  Upload DXF &amp; Run Takeoff
                 </button>
 
-                {project.boq_id && (
+                {hasAnyBoq && (
+                  <button
+                    type="button"
+                    style={
+                      isPendingValidation
+                        ? { ...pageStyles.primaryBtn, background: "#b45309" }
+                        : pageStyles.secondaryBtn
+                    }
+                    onClick={() => navigate(`/architect/project/${encodeURIComponent(projectRef)}/validate-boq`)}
+                  >
+                    {isPendingValidation ? "Validate BOQ (Required)" : "Inspect / Re-Validate BOQ"}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  style={pageStyles.secondaryBtn}
+                  onClick={() => navigate(getBoqEntryPath(project))}
+                >
+                  Manual / SOR BOQ Editor
+                </button>
+
+                {hasAnyBoq && (
                   <>
                     <button
                       type="button"
-                      style={pageStyles.primaryBtn}
-                      onClick={() => navigate(`/architect/invite?projectId=${encodeURIComponent(resolveProjectRef(project))}`)}
+                      disabled={!isBoqValidated}
+                      title={
+                        isBoqValidated
+                          ? "Send validated BOQ to builder for estimates"
+                          : "Validate BOQ first before sending to builders"
+                      }
+                      style={{
+                        ...pageStyles.primaryBtn,
+                        ...(isBoqValidated
+                          ? {}
+                          : { background: "#94a3b8", cursor: "not-allowed", opacity: 0.75 }),
+                      }}
+                      onClick={() =>
+                        navigate(
+                          `/architect/invite?projectId=${encodeURIComponent(projectRef)}${latestVersionNum ? `&version=${latestVersionNum}` : ""}`
+                        )
+                      }
                     >
-                      Invite Builders
+                      Send to Builder
                     </button>
 
                     <button
                       type="button"
                       style={pageStyles.primaryBtn}
-                      onClick={() => navigate(`/architect/received?projectId=${encodeURIComponent(resolveProjectRef(project))}`)}
+                      onClick={() => navigate(`/architect/received?projectId=${encodeURIComponent(projectRef)}`)}
                     >
-                      View Builder Submissions
+                      Review Builder Estimates
                     </button>
 
                     <button
                       type="button"
                       style={pageStyles.secondaryBtn}
-                      onClick={() => navigate(`/architect/comparison?projectId=${encodeURIComponent(resolveProjectRef(project))}`)}
+                      onClick={() => navigate(`/architect/comparison?projectId=${encodeURIComponent(projectRef)}`)}
                     >
-                      Compare & Award
+                      Compare &amp; Award
                     </button>
                   </>
                 )}
@@ -503,6 +597,7 @@ export default function ProjectDetailsPage() {
                         <tr>
                           <th style={pageStyles.th}>Version</th>
                           <th style={pageStyles.th}>Name</th>
+                          <th style={pageStyles.th}>Status</th>
                           <th style={pageStyles.th}>Uploaded By</th>
                           <th style={pageStyles.th}>Date</th>
                           <th style={pageStyles.th}>Actions</th>
@@ -511,8 +606,10 @@ export default function ProjectDetailsPage() {
                       <tbody>
                         {boqVersions.map((version) => {
                           const projectRef = resolveProjectRef(project);
-                          const viewHref = `/estimation/${projectRef}?mode=view&version=${version.version}`;
+                          const validateHref = `/architect/project/${projectRef}/validate-boq?version=${version.version}`;
                           const inviteHref = `/architect/invite?projectId=${encodeURIComponent(projectRef)}&version=${version.version}`;
+                          const vStatus = String(version.validationStatus || "validated").toLowerCase();
+                          const isVal = vStatus === "validated";
                           return (
                             <tr key={version.id}>
                               <td style={pageStyles.td}>
@@ -521,26 +618,54 @@ export default function ProjectDetailsPage() {
                                   style={{ color: palette.inkStrong, textDecoration: "underline", fontWeight: 700 }}
                                   onClick={(e) => {
                                     e.preventDefault();
-                                    navigate(viewHref);
+                                    navigate(validateHref);
                                   }}
                                 >
                                   v{version.version}
                                 </a>
                               </td>
                               <td style={pageStyles.td}>{version.fileName}</td>
+                              <td style={pageStyles.td}>
+                                <span
+                                  style={{
+                                    padding: "0.15rem 0.5rem",
+                                    borderRadius: 999,
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    background: isVal ? "#f0fdfa" : "#fffbeb",
+                                    color: isVal ? "#0f766e" : "#b45309",
+                                  }}
+                                >
+                                  {isVal ? "Validated" : "Pending Validation"}
+                                </span>
+                              </td>
                               <td style={pageStyles.td}>{version.uploadedBy}</td>
                               <td style={pageStyles.td}>{formatDateTime(version.uploadedAt)}</td>
                               <td style={pageStyles.td}>
-                                <a
-                                  href="#"
-                                  style={{ color: palette.inkStrong, textDecoration: "underline", fontWeight: 600, fontSize: 13 }}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    navigate(inviteHref);
-                                  }}
-                                >
-                                  Invite Builders
-                                </a>
+                                <div style={{ display: "flex", gap: 10 }}>
+                                  <a
+                                    href="#"
+                                    style={{ color: "#b45309", textDecoration: "underline", fontWeight: 600, fontSize: 13 }}
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      navigate(validateHref);
+                                    }}
+                                  >
+                                    {isVal ? "Inspect BOQ" : "Validate BOQ"}
+                                  </a>
+                                  {isVal && (
+                                    <a
+                                      href="#"
+                                      style={{ color: palette.inkStrong, textDecoration: "underline", fontWeight: 600, fontSize: 13 }}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        navigate(inviteHref);
+                                      }}
+                                    >
+                                      Send to Builder
+                                    </a>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -550,12 +675,13 @@ export default function ProjectDetailsPage() {
                   </TableWrapper>
                 ) : (
                   <div style={{ color: palette.muted, fontStyle: "italic", padding: "1rem 0" }}>
-                    No BOQ versions yet. Click "Enter New BOQ" to create one.
+                    No BOQ versions yet. Click &quot;Upload DXF &amp; Run Takeoff&quot; to generate one.
                   </div>
                 )}
               </div>
             </>
-          )}
+            );
+          })()}
         </div>
       </div>
 

@@ -33,6 +33,10 @@ def get_google_client_id() -> str:
     return os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 
 
+def get_jwt_secret() -> str:
+    return os.environ.get("JWT_SECRET", "").strip()
+
+
 def is_auth_required_flag() -> bool:
     return os.environ.get("AUTH_REQUIRED", "").strip().lower() in ("1", "true", "yes")
 
@@ -165,6 +169,71 @@ def verify_session_token(token: str, now: int | None = None) -> dict[str, Any]:
     if not is_email_allowed(email):
         raise PermissionError("Account is no longer authorized.")
     return payload
+
+
+def verify_platform_jwt_token(
+    token: str,
+    *,
+    require_architect: bool = True,
+    now: int | None = None,
+) -> dict[str, Any]:
+    """Verify an HS256 PlanoHub Platform JWT issued by `/auth/login` or `/auth/oauth/google-callback`."""
+    secret = get_jwt_secret()
+    if not secret:
+        raise ValueError("Platform JWT secret is not configured on the DXF engine.")
+
+    parts = (token or "").strip().split(".")
+    if len(parts) != 3:
+        raise ValueError("Malformed JWT token.")
+
+    header_b64, payload_b64, sig_b64 = parts
+    try:
+        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("Corrupt JWT payload.") from exc
+
+    if str(header.get("alg") or "") != "HS256":
+        raise ValueError("Unsupported JWT signing algorithm.")
+
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    expected_sig = _b64url_encode(
+        hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    )
+    if not hmac.compare_digest(sig_b64, expected_sig):
+        raise ValueError("Invalid platform session signature.")
+
+    current = int(time.time()) if now is None else int(now)
+    exp = payload.get("exp")
+    if exp is not None:
+        try:
+            if int(exp) <= current:
+                raise ValueError("Session has expired. Please sign in again.")
+        except (TypeError, ValueError) as exc:
+            if "expired" in str(exc).lower():
+                raise
+            raise ValueError("Invalid token expiration.") from exc
+
+    email = str(payload.get("email") or "").strip().lower()
+    if email:
+        if not is_email_allowed(email):
+            raise PermissionError("Account is not authorized to access DXF takeoff.")
+    elif _parse_csv_set("ALLOWED_EMAILS") or _parse_csv_set("ALLOWED_DOMAINS"):
+        raise PermissionError("Account email claim is missing for allowlist verification.")
+
+    role = str(payload.get("role") or "").strip().lower()
+    if require_architect and role != "architect":
+        raise PermissionError("Only architect users can access DXF takeoff tools.")
+
+    return {
+        "sub": str(payload.get("userId") or payload.get("sub") or ""),
+        "email": email,
+        "name": email or "Architect",
+        "role": role,
+        "organizationId": payload.get("organizationId"),
+        "orgRole": payload.get("orgRole"),
+        "picture": "",
+    }
 
 
 def extract_bearer_token(request: Request) -> str | None:

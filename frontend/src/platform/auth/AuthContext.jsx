@@ -17,6 +17,7 @@ import {
   setPlatformSession,
 } from '../services/platformApi.js'
 import { authenticatePlatformWithGoogle } from '../services/googleOAuth.js'
+import { getRoleHomePath } from '../rolePaths.js'
 
 const AuthContext = createContext(undefined)
 
@@ -249,7 +250,7 @@ export function RequireAuth({ children, role }) {
     return <Navigate to="/login" replace />
   }
   if (role && user.role !== role) {
-    return <Navigate to="/" replace />
+    return <Navigate to={getRoleHomePath(user.role)} replace />
   }
   return children
 }

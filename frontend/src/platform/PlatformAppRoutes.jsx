@@ -37,6 +37,8 @@ import ProjectDetailsPage from './pages/architect/ProjectDetailsPage'
 import ComparisonScreen from './pages/architect/ComparisonScreen'
 import ArchitectBuilderDirectory from './pages/architect/ArchitectBuilderDirectory'
 import PlanRequirementsModule from './pages/architect/PlanRequirementsModule.jsx'
+import ArchitectDxfTakeoffPage from './pages/architect/ArchitectDxfTakeoffPage.jsx'
+import ValidateBoqPage from './pages/architect/ValidateBoqPage'
 
 import BuilderDashboard from './pages/builder/BuilderDashboard'
 import BuilderBasePricing from './pages/builder/BuilderBasePricing'
@@ -68,9 +70,9 @@ function PlatformNavBanner() {
     return (
       <div className="sticky top-0 z-30 border-b border-border bg-white/95 px-4 py-2 text-xs backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-          <BrandLogo to="/" heightClass="h-7" subtitle="Construction Platform" />
-          <Link to="/" className="inline-flex items-center gap-1.5 font-medium text-blueprint hover:underline">
-            <Ruler size={14} /> ← Back to Home Screen
+          <BrandLogo to="/login" heightClass="h-7" subtitle="Construction Platform" />
+          <Link to="/market-prices" className="inline-flex items-center gap-1.5 font-medium text-blueprint hover:underline">
+            TN Material Prices
           </Link>
         </div>
       </div>
@@ -81,13 +83,15 @@ function PlatformNavBanner() {
     <div className="sticky top-0 z-30 border-b border-border bg-white/95 px-4 py-2 text-xs backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <BrandLogo to="/" heightClass="h-7" />
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 font-medium text-blueprint hover:border-blueprint"
-          >
-            <Ruler size={13} /> DXF Takeoff
-          </Link>
+          <BrandLogo to={user ? getRoleHomePath(user.role) : '/login'} heightClass="h-7" />
+          {user?.role === 'architect' && (
+            <Link
+              to="/architect/takeoff"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 font-medium text-blueprint hover:border-blueprint"
+            >
+              <Ruler size={13} /> DXF Takeoff &amp; BOQ
+            </Link>
+          )}
           {user && (
             <Link to={getRoleHomePath(user.role)} className="font-medium text-ink/75 hover:text-blueprint">
               Dashboard
@@ -292,7 +296,12 @@ function ComparisonScreenWithParams() {
   return <ComparisonScreen projectId={projectId || ''} />
 }
 
-export default function PlatformAppRoutes({ latestAnalysis = null, requirementsRefreshKey = 0 }) {
+export default function PlatformAppRoutes({
+  latestAnalysis = null,
+  setLatestAnalysis = null,
+  requirementsRefreshKey = 0,
+  onRequirementsSaved = null,
+}) {
   return (
     <div className="platform-shell">
       <PlatformNavBanner />
@@ -321,6 +330,31 @@ export default function PlatformAppRoutes({ latestAnalysis = null, requirementsR
 
         {/* Architect */}
         <Route path="/architect" element={<RequireAuth role="architect"><ProjectsList /></RequireAuth>} />
+        <Route
+          path="/architect/takeoff"
+          element={
+            <RequireAuth role="architect">
+              <ArchitectDxfTakeoffPage
+                result={latestAnalysis}
+                setResult={setLatestAnalysis}
+                onRequirementsSaved={onRequirementsSaved}
+              />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/architect/project/:id/takeoff"
+          element={
+            <RequireAuth role="architect">
+              <ArchitectDxfTakeoffPage
+                result={latestAnalysis}
+                setResult={setLatestAnalysis}
+                onRequirementsSaved={onRequirementsSaved}
+              />
+            </RequireAuth>
+          }
+        />
+        <Route path="/architect/project/:id/validate-boq" element={<RequireAuth role="architect"><ValidateBoqPage /></RequireAuth>} />
         <Route path="/architect/create" element={<RequireAuth role="architect"><CreateProject /></RequireAuth>} />
         <Route path="/architect/boq-mapping" element={<RequireAuth role="architect"><BOQMapping /></RequireAuth>} />
         <Route path="/architect/pricing" element={<RequireAuth role="architect"><PricingEngine /></RequireAuth>} />

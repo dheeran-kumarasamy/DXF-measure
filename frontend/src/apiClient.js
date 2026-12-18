@@ -19,6 +19,14 @@ export function getStoredToken() {
   }
 }
 
+export function getPlatformAuthToken() {
+  try {
+    return localStorage.getItem('token') || ''
+  } catch {
+    return ''
+  }
+}
+
 export function getStoredUser() {
   try {
     const raw = localStorage.getItem(USER_KEY)
@@ -51,7 +59,7 @@ export const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
-  const token = getStoredToken()
+  const token = getStoredToken() || getPlatformAuthToken()
   if (token) {
     config.headers = config.headers || {}
     config.headers.Authorization = `Bearer ${token}`

@@ -181,10 +181,21 @@ async def get_projects(architect_id: str | None) -> list[dict[str, Any]]:
     has_meta = await _has_columns(
         "project_revisions", ["building_type", "floors_above_ground", "floors_below_ground"]
     )
+    has_boq_val = await _has_columns("boqs", ["validation_status", "source_type"])
     b_proj = (
         "pr.building_type, pr.floors_above_ground, pr.floors_below_ground"
         if has_meta
         else "NULL::text AS building_type, NULL::int AS floors_above_ground, NULL::int AS floors_below_ground"
+    )
+    boq_proj = (
+        "lb.version_number AS latest_boq_version, CASE WHEN lb.id IS NOT NULL THEN COALESCE(lb.validation_status, 'validated') ELSE NULL END AS boq_validation_status, lb.source_type AS latest_boq_source_type"
+        if has_boq_val
+        else "lb.version_number AS latest_boq_version, CASE WHEN lb.id IS NOT NULL THEN 'validated' ELSE NULL END AS boq_validation_status, 'manual'::text AS latest_boq_source_type"
+    )
+    boq_lat = (
+        "SELECT id, version_number, validation_status, source_type FROM boqs WHERE project_id = p.id ORDER BY version_number DESC LIMIT 1"
+        if has_boq_val
+        else "SELECT id, version_number, NULL::text AS validation_status, NULL::text AS source_type FROM boqs WHERE project_id = p.id ORDER BY version_number DESC LIMIT 1"
     )
     rev_proj = (
         "SELECT site_address, tentative_start_date, duration_months, building_type, floors_above_ground, floors_below_ground FROM project_revisions WHERE project_id = p.id ORDER BY revision_number DESC LIMIT 1"
@@ -222,10 +233,11 @@ async def get_projects(architect_id: str | None) -> list[dict[str, Any]]:
             rows = await query_all(
                 f"""
                 SELECT p.id, p.name, p.block_name, p.description, p.created_at, p.architect_id, p.boq_id,
-                       pr.site_address, pr.tentative_start_date, pr.duration_months, {b_proj}
+                       pr.site_address, pr.tentative_start_date, pr.duration_months, {b_proj}, {boq_proj}
                 FROM projects p
                 JOIN users project_architect ON project_architect.id = p.architect_id
                 LEFT JOIN LATERAL ({rev_proj}) pr ON true
+                LEFT JOIN LATERAL ({boq_lat}) lb ON true
                 WHERE project_architect.organization_id = %s OR p.architect_id = %s
                 ORDER BY p.created_at DESC
                 """,
@@ -235,9 +247,10 @@ async def get_projects(architect_id: str | None) -> list[dict[str, Any]]:
             rows = await query_all(
                 f"""
                 SELECT DISTINCT p.id, p.name, p.block_name, p.description, p.created_at, p.architect_id, p.boq_id,
-                       pr.site_address, pr.tentative_start_date, pr.duration_months, {b_proj}
+                       pr.site_address, pr.tentative_start_date, pr.duration_months, {b_proj}, {boq_proj}
                 FROM projects p
                 LEFT JOIN LATERAL ({rev_proj}) pr ON true
+                LEFT JOIN LATERAL ({boq_lat}) lb ON true
                 WHERE p.architect_id = %s
                    OR EXISTS (
                        SELECT 1 FROM user_invites ui
@@ -253,9 +266,10 @@ async def get_projects(architect_id: str | None) -> list[dict[str, Any]]:
     rows = await query_all(
         f"""
         SELECT p.id, p.name, p.block_name, p.description, p.created_at, p.architect_id, p.boq_id,
-               pr.site_address, pr.tentative_start_date, pr.duration_months, {b_proj}
+               pr.site_address, pr.tentative_start_date, pr.duration_months, {b_proj}, {boq_proj}
         FROM projects p
         LEFT JOIN LATERAL ({rev_proj}) pr ON true
+        LEFT JOIN LATERAL ({boq_lat}) lb ON true
         WHERE p.architect_id = %s
         ORDER BY p.created_at DESC
         """,
@@ -270,6 +284,7 @@ async def get_project_by_id(project_id: str, user_id: str) -> dict[str, Any]:
         "project_revisions", ["building_type", "floors_above_ground", "floors_below_ground"]
     )
     has_curr = await _has_columns("project_revisions", ["currency_code"])
+    has_boq_val = await _has_columns("boqs", ["validation_status", "source_type"])
 
     rev_sub = f"""
         SELECT site_address, tentative_start_date, duration_months,
@@ -278,13 +293,23 @@ async def get_project_by_id(project_id: str, user_id: str) -> dict[str, Any]:
                {"currency_code" if has_curr else "NULL::text AS currency_code"}
         FROM project_revisions WHERE project_id = p.id ORDER BY revision_number DESC LIMIT 1
     """
+    boq_lat = (
+        "SELECT id, version_number, COALESCE(validation_status, 'validated') AS validation_status, COALESCE(source_type, 'manual') AS source_type, validated_at FROM boqs WHERE project_id = p.id ORDER BY version_number DESC LIMIT 1"
+        if has_boq_val
+        else "SELECT id, version_number, 'validated'::text AS validation_status, 'manual'::text AS source_type, NULL::timestamptz AS validated_at FROM boqs WHERE project_id = p.id ORDER BY version_number DESC LIMIT 1"
+    )
     row = await query_one(
         f"""
         SELECT p.id, p.name, p.block_name, p.description, p.created_at, p.architect_id, p.boq_id,
                pr.site_address, pr.tentative_start_date, pr.duration_months,
-               pr.building_type, pr.floors_above_ground, pr.floors_below_ground, pr.currency_code
+               pr.building_type, pr.floors_above_ground, pr.floors_below_ground, pr.currency_code,
+               lb.version_number AS latest_boq_version,
+               CASE WHEN lb.id IS NOT NULL THEN lb.validation_status ELSE NULL END AS boq_validation_status,
+               lb.source_type AS latest_boq_source_type,
+               lb.validated_at AS latest_boq_validated_at
         FROM projects p
         LEFT JOIN LATERAL ({rev_sub}) pr ON true
+        LEFT JOIN LATERAL ({boq_lat}) lb ON true
         WHERE p.id = %s LIMIT 1
         """,
         (canonical_id,),

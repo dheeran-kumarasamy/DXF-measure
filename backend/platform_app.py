@@ -49,6 +49,9 @@ def create_platform_app() -> FastAPI:
             await init_db_pool()
             await test_db_connection()
             await log_critical_schema_health()
+            from planohub.modules.boq.service import ensure_boq_validation_schema
+
+            await ensure_boq_validation_schema()
         except Exception as exc:
             db_ready = False
             if not allow_start_without_db:

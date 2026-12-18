@@ -90,53 +90,106 @@ async def assert_builder_project_access(user_id: str, project_id: str) -> None:
 
 
 async def get_available_projects(user_id: str) -> list[dict[str, Any]]:
-    rows = await query_all(
-        """
-        SELECT DISTINCT ON (p.id, boq.version_number)
-          p.id,
-          p.name,
-          p.block_name,
-          p.description,
-          p.created_at,
-          pr.site_address,
-          pr.tentative_start_date,
-          pr.duration_months,
-          boq.id AS boq_id,
-          boq.version_number AS boq_version_number,
-          boq.uploaded_at AS boq_uploaded_at,
-          e.id AS estimate_id,
-          e.status AS estimate_status
-        FROM projects p
-        JOIN users u ON u.id = %s
-        JOIN user_invites ui ON ui.project_id = p.id
-          AND ui.user_id = %s
-          AND ui.role = 'builder'
-          AND ui.accepted_at IS NOT NULL
-        LEFT JOIN LATERAL (
-          SELECT site_address, tentative_start_date, duration_months
-          FROM project_revisions
-          WHERE project_id = p.id
-          ORDER BY revision_number DESC
-          LIMIT 1
-        ) pr ON true
-        LEFT JOIN LATERAL (
-          SELECT b.id, b.version_number, b.uploaded_at
-          FROM boqs b
-          WHERE b.project_id = p.id
-            AND (ui.boq_version_number IS NULL OR b.version_number = ui.boq_version_number)
-          ORDER BY b.version_number DESC
-          LIMIT 1
-        ) boq ON true
-        LEFT JOIN estimates e
-          ON e.project_id = p.id
-         AND u.organization_id IS NOT NULL
-         AND e.builder_org_id = u.organization_id
-         AND COALESCE(e.boq_version_number, 0) = COALESCE(boq.version_number, 0)
-        WHERE boq.id IS NOT NULL
-        ORDER BY p.id, boq.version_number DESC, p.created_at DESC
-        """,
-        (user_id, user_id),
-    )
+    try:
+        rows = await query_all(
+            """
+            SELECT DISTINCT ON (p.id, boq.version_number)
+              p.id,
+              p.name,
+              p.block_name,
+              p.description,
+              p.created_at,
+              pr.site_address,
+              pr.tentative_start_date,
+              pr.duration_months,
+              boq.id AS boq_id,
+              boq.version_number AS boq_version_number,
+              boq.uploaded_at AS boq_uploaded_at,
+              COALESCE(boq.validation_status, 'validated') AS boq_validation_status,
+              e.id AS estimate_id,
+              e.status AS estimate_status
+            FROM projects p
+            JOIN users u ON u.id = %s
+            JOIN user_invites ui ON ui.project_id = p.id
+              AND ui.user_id = %s
+              AND ui.role = 'builder'
+              AND ui.accepted_at IS NOT NULL
+            LEFT JOIN LATERAL (
+              SELECT site_address, tentative_start_date, duration_months
+              FROM project_revisions
+              WHERE project_id = p.id
+              ORDER BY revision_number DESC
+              LIMIT 1
+            ) pr ON true
+            LEFT JOIN LATERAL (
+              SELECT b.id, b.version_number, b.uploaded_at, b.validation_status
+              FROM boqs b
+              WHERE b.project_id = p.id
+                AND COALESCE(b.validation_status, 'validated') = 'validated'
+                AND (ui.boq_version_number IS NULL OR b.version_number = ui.boq_version_number)
+              ORDER BY b.version_number DESC
+              LIMIT 1
+            ) boq ON true
+            LEFT JOIN estimates e
+              ON e.project_id = p.id
+             AND u.organization_id IS NOT NULL
+             AND e.builder_org_id = u.organization_id
+             AND COALESCE(e.boq_version_number, 0) = COALESCE(boq.version_number, 0)
+            WHERE boq.id IS NOT NULL
+            ORDER BY p.id, boq.version_number DESC, p.created_at DESC
+            """,
+            (user_id, user_id),
+        )
+    except psycopg.Error as err:
+        if err.sqlstate != "42703":
+            raise
+        rows = await query_all(
+            """
+            SELECT DISTINCT ON (p.id, boq.version_number)
+              p.id,
+              p.name,
+              p.block_name,
+              p.description,
+              p.created_at,
+              pr.site_address,
+              pr.tentative_start_date,
+              pr.duration_months,
+              boq.id AS boq_id,
+              boq.version_number AS boq_version_number,
+              boq.uploaded_at AS boq_uploaded_at,
+              e.id AS estimate_id,
+              e.status AS estimate_status
+            FROM projects p
+            JOIN users u ON u.id = %s
+            JOIN user_invites ui ON ui.project_id = p.id
+              AND ui.user_id = %s
+              AND ui.role = 'builder'
+              AND ui.accepted_at IS NOT NULL
+            LEFT JOIN LATERAL (
+              SELECT site_address, tentative_start_date, duration_months
+              FROM project_revisions
+              WHERE project_id = p.id
+              ORDER BY revision_number DESC
+              LIMIT 1
+            ) pr ON true
+            LEFT JOIN LATERAL (
+              SELECT b.id, b.version_number, b.uploaded_at
+              FROM boqs b
+              WHERE b.project_id = p.id
+                AND (ui.boq_version_number IS NULL OR b.version_number = ui.boq_version_number)
+              ORDER BY b.version_number DESC
+              LIMIT 1
+            ) boq ON true
+            LEFT JOIN estimates e
+              ON e.project_id = p.id
+             AND u.organization_id IS NOT NULL
+             AND e.builder_org_id = u.organization_id
+             AND COALESCE(e.boq_version_number, 0) = COALESCE(boq.version_number, 0)
+            WHERE boq.id IS NOT NULL
+            ORDER BY p.id, boq.version_number DESC, p.created_at DESC
+            """,
+            (user_id, user_id),
+        )
     return serialize_rows(rows)
 
 
@@ -185,6 +238,7 @@ async def _fetch_boq_specification_row(
                    b.spec_document_url, b.uploaded_at
             FROM boqs b
             WHERE b.project_id = %s
+              AND COALESCE(b.validation_status, 'validated') = 'validated'
               {version_filter}
             ORDER BY b.version_number DESC
             LIMIT 1
@@ -402,6 +456,7 @@ async def get_project_boq_items(
             SELECT b.file_path, b.column_mapping, b.parsed_data
             FROM boqs b
             WHERE b.project_id = %s
+              AND COALESCE(b.validation_status, 'validated') = 'validated'
               {version_filter}
             ORDER BY b.version_number DESC
             LIMIT 1

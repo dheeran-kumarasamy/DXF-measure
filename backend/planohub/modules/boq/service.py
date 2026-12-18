@@ -14,6 +14,41 @@ from planohub.modules.boq.parser import parse_boq_file
 from planohub.modules.projects.service import resolve_canonical_project_id
 
 _has_guidance_cache: bool | None = None
+_has_validation_cache: bool | None = None
+
+
+async def ensure_boq_validation_schema() -> None:
+    """Idempotently add BOQ validation tracking columns to existing databases."""
+    global _has_validation_cache
+    try:
+        await execute(
+            """
+            ALTER TABLE boqs
+              ADD COLUMN IF NOT EXISTS validation_status VARCHAR(32) NOT NULL DEFAULT 'validated',
+              ADD COLUMN IF NOT EXISTS validated_by UUID REFERENCES users(id),
+              ADD COLUMN IF NOT EXISTS validated_at TIMESTAMP WITH TIME ZONE,
+              ADD COLUMN IF NOT EXISTS validation_notes TEXT,
+              ADD COLUMN IF NOT EXISTS source_type VARCHAR(40) NOT NULL DEFAULT 'manual'
+            """
+        )
+        _has_validation_cache = True
+    except Exception as exc:
+        print(f"[BOQ Schema] Validation column migration skipped: {exc}")
+
+
+async def _has_boq_validation_columns() -> bool:
+    global _has_validation_cache
+    if _has_validation_cache is not None:
+        return _has_validation_cache
+    row = await query_one(
+        """
+        SELECT COUNT(*)::int AS cnt FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'boqs'
+          AND column_name IN ('validation_status', 'validated_by', 'validated_at', 'validation_notes', 'source_type')
+        """
+    )
+    _has_validation_cache = int((row or {}).get("cnt") or 0) >= 5
+    return _has_validation_cache
 
 
 async def _has_boq_guidance_columns() -> bool:
@@ -234,18 +269,26 @@ async def get_boq_by_project(
         params.append(version_number)
 
     has_g = await _has_boq_guidance_columns()
+    has_v = await _has_boq_validation_columns()
     g_select = (
         "b.material_specification, b.brand_guidance, b.spec_document_url,"
         if has_g
         else "NULL::text AS material_specification, NULL::text AS brand_guidance, NULL::text AS spec_document_url,"
     )
+    v_select = (
+        "COALESCE(b.validation_status, 'validated') AS validation_status, b.validated_by, b.validated_at, b.validation_notes, COALESCE(b.source_type, 'manual') AS source_type, COALESCE(vu.email, '') AS validated_by_email,"
+        if has_v
+        else "'validated'::text AS validation_status, NULL::uuid AS validated_by, NULL::timestamptz AS validated_at, NULL::text AS validation_notes, 'manual'::text AS source_type, ''::text AS validated_by_email,"
+    )
+    v_join = "LEFT JOIN users vu ON b.validated_by = vu.id" if has_v else ""
     row = await query_one(
         f"""
         SELECT b.id, b.project_id, b.version_number, b.file_name, b.file_path, b.file_type,
-               b.file_size, b.column_mapping, b.parsed_data, {g_select}
+               b.file_size, b.column_mapping, b.parsed_data, {g_select} {v_select}
                b.uploaded_at, COALESCE(u.email, '') AS uploaded_by_name
         FROM boqs b
         LEFT JOIN users u ON b.uploaded_by = u.id
+        {v_join}
         WHERE b.project_id = %s {ver_filter}
         ORDER BY b.version_number DESC
         LIMIT 1
@@ -285,12 +328,21 @@ async def get_boq_by_project(
 
 async def get_boq_versions(project_id: str) -> dict[str, Any]:
     canonical_id = await resolve_canonical_project_id(project_id)
+    has_v = await _has_boq_validation_columns()
+    v_cols = (
+        "COALESCE(b.validation_status, 'validated') AS validation_status, b.validated_at, COALESCE(b.source_type, 'manual') AS source_type, COALESCE(vu.email, '') AS validated_by_email"
+        if has_v
+        else "'validated'::text AS validation_status, NULL::timestamptz AS validated_at, 'manual'::text AS source_type, ''::text AS validated_by_email"
+    )
+    v_join = "LEFT JOIN users vu ON b.validated_by = vu.id" if has_v else ""
     rows = await query_all(
-        """
+        f"""
         SELECT b.id, b.version_number, b.file_name, b.uploaded_at, b.file_size,
+               {v_cols},
                u.email AS uploaded_by_email
         FROM boqs b
         LEFT JOIN users u ON b.uploaded_by = u.id
+        {v_join}
         WHERE b.project_id = %s
         ORDER BY b.version_number DESC
         """,
@@ -308,6 +360,10 @@ async def get_boq_versions(project_id: str) -> dict[str, Any]:
                     "fileSize": r["file_size"],
                     "uploadedBy": r.get("uploaded_by_email") or "System",
                     "uploadedByEmail": r.get("uploaded_by_email"),
+                    "validationStatus": str(r.get("validation_status") or "validated"),
+                    "validatedAt": r["validated_at"].isoformat() if r.get("validated_at") else None,
+                    "validatedByEmail": r.get("validated_by_email") or None,
+                    "sourceType": str(r.get("source_type") or "manual"),
                 }
                 for r in rows
             ],
@@ -321,9 +377,23 @@ async def save_json_boq(
     user_id: str,
     items: list[dict[str, Any]],
     guidance: dict[str, str] | None = None,
+    *,
+    validation_status: str | None = None,
+    source_type: str = "manual",
+    file_name: str | None = None,
 ) -> dict[str, Any]:
     canonical_id = await resolve_canonical_project_id(project_id)
+    await ensure_boq_validation_schema()
     has_g = await _has_boq_guidance_columns()
+    has_v = await _has_boq_validation_columns()
+
+    clean_source = str(source_type or "manual").strip().lower() or "manual"
+    if validation_status in {"pending_validation", "validated"}:
+        resolved_status = validation_status
+    elif clean_source == "dxf_takeoff":
+        resolved_status = "pending_validation"
+    else:
+        resolved_status = "validated"
 
     async with transaction() as conn:
         nv = await (
@@ -333,9 +403,41 @@ async def save_json_boq(
             )
         ).fetchone()
         next_ver = int((nv or {}).get("next_version") or 1)
-        fname = f"Manual BOQ v{next_ver}"
+        default_prefix = "DXF Takeoff BOQ" if clean_source == "dxf_takeoff" else "Manual BOQ"
+        fname = str(file_name or "").strip() or f"{default_prefix} v{next_ver}"
 
-        if has_g:
+        if has_g and has_v:
+            ins = await (
+                await conn.execute(
+                    """
+                    INSERT INTO boqs (
+                        project_id, uploaded_by, file_name, file_path, file_type, file_size,
+                        parsed_data, version_number, material_specification, brand_guidance, spec_document_url,
+                        validation_status, validated_by, validated_at, source_type
+                    )
+                    VALUES (
+                        %s, %s, %s, '', 'application/json', 0, %s::jsonb, %s, %s, %s, %s,
+                        %s, %s, CASE WHEN %s = 'validated' THEN CURRENT_TIMESTAMP ELSE NULL END, %s
+                    )
+                    RETURNING id, version_number, validation_status, source_type
+                    """,
+                    (
+                        canonical_id,
+                        user_id,
+                        fname,
+                        json.dumps(items),
+                        next_ver,
+                        str((guidance or {}).get("materialSpecification") or "").strip() or None,
+                        str((guidance or {}).get("brandGuidance") or "").strip() or None,
+                        str((guidance or {}).get("specDocumentUrl") or "").strip() or None,
+                        resolved_status,
+                        user_id if resolved_status == "validated" else None,
+                        resolved_status,
+                        clean_source,
+                    ),
+                )
+            ).fetchone()
+        elif has_g:
             ins = await (
                 await conn.execute(
                     """
@@ -384,10 +486,16 @@ async def save_json_boq(
             if err.sqlstate != "42703":
                 raise
 
+        if resolved_status == "validated" and next_ver > 1:
+            await _notify_invited_builders_on_revision(conn, canonical_id, user_id)
+
     return {
         "id": boq_id,
         "project_id": canonical_id,
         "version_number": next_ver,
+        "file_name": fname,
+        "validation_status": str(ins.get("validation_status") or resolved_status),
+        "source_type": str(ins.get("source_type") or clean_source),
         "items": items,
     }
 
@@ -398,6 +506,7 @@ async def update_boq_items(
     items: list[dict[str, Any]],
     version_number: int | None = None,
     guidance: dict[str, str] | None = None,
+    validation_status: str | None = None,
 ) -> dict[str, Any]:
     canonical_id = await resolve_canonical_project_id(project_id)
     if version_number:
@@ -419,7 +528,45 @@ async def update_boq_items(
         )
 
     has_g = await _has_boq_guidance_columns()
-    if has_g:
+    has_v = await _has_boq_validation_columns()
+    next_status = (
+        validation_status
+        if validation_status in {"pending_validation", "validated"}
+        else "pending_validation"
+    )
+    if has_g and has_v:
+        validated_by_val = user_id if next_status == "validated" else None
+        row = await query_one(
+            """
+            UPDATE boqs
+            SET parsed_data = %s::jsonb,
+                uploaded_by = %s,
+                uploaded_at = CURRENT_TIMESTAMP,
+                material_specification = CASE WHEN %s::boolean THEN %s ELSE material_specification END,
+                brand_guidance = CASE WHEN %s::boolean THEN %s ELSE brand_guidance END,
+                spec_document_url = CASE WHEN %s::boolean THEN %s ELSE spec_document_url END,
+                validation_status = %s,
+                validated_by = %s::uuid,
+                validated_at = CASE WHEN %s::text = 'validated' THEN CURRENT_TIMESTAMP ELSE NULL END
+            WHERE id = %s
+            RETURNING *
+            """,
+            (
+                json.dumps(items),
+                user_id,
+                guidance is not None,
+                str((guidance or {}).get("materialSpecification") or "").strip() or None,
+                guidance is not None,
+                str((guidance or {}).get("brandGuidance") or "").strip() or None,
+                guidance is not None,
+                str((guidance or {}).get("specDocumentUrl") or "").strip() or None,
+                next_status,
+                validated_by_val,
+                next_status,
+                target["id"],
+            ),
+        )
+    elif has_g:
         row = await query_one(
             """
             UPDATE boqs
@@ -456,6 +603,118 @@ async def update_boq_items(
     if not row:
         raise PlatformError(400, "BOQ not found")
     return serialize_row(row) or {}
+
+
+async def validate_boq(
+    project_id: str,
+    user_id: str,
+    *,
+    version_number: int | None = None,
+    items: list[dict[str, Any]] | None = None,
+    guidance: dict[str, str] | None = None,
+    validation_notes: str | None = None,
+) -> dict[str, Any]:
+    canonical_id = await resolve_canonical_project_id(project_id)
+    await ensure_boq_validation_schema()
+    has_g = await _has_boq_guidance_columns()
+    has_v = await _has_boq_validation_columns()
+
+    existing = await get_boq_by_project(canonical_id, version_number)
+    if not existing:
+        raise PlatformError(
+            404,
+            f"BOQ version v{version_number} not found for this project"
+            if version_number
+            else "No BOQ found to validate",
+        )
+
+    final_items = items if items is not None else (existing.get("items") or [])
+    if not final_items:
+        raise PlatformError(400, "Cannot validate an empty BOQ")
+
+    notes_clean = str(validation_notes or "").strip() or None
+    boq_id = existing["id"]
+    boq_version = int(existing.get("version_number") or 1)
+
+    async with transaction() as conn:
+        if has_g and has_v:
+            updated = await (
+                await conn.execute(
+                    """
+                    UPDATE boqs
+                    SET parsed_data = %s::jsonb,
+                        material_specification = CASE WHEN %s::boolean THEN %s ELSE material_specification END,
+                        brand_guidance = CASE WHEN %s::boolean THEN %s ELSE brand_guidance END,
+                        spec_document_url = CASE WHEN %s::boolean THEN %s ELSE spec_document_url END,
+                        validation_status = 'validated',
+                        validated_by = %s,
+                        validated_at = CURRENT_TIMESTAMP,
+                        validation_notes = COALESCE(%s, validation_notes)
+                    WHERE id = %s
+                    RETURNING *
+                    """,
+                    (
+                        json.dumps(final_items),
+                        guidance is not None,
+                        str((guidance or {}).get("materialSpecification") or "").strip() or None,
+                        guidance is not None,
+                        str((guidance or {}).get("brandGuidance") or "").strip() or None,
+                        guidance is not None,
+                        str((guidance or {}).get("specDocumentUrl") or "").strip() or None,
+                        user_id,
+                        notes_clean,
+                        boq_id,
+                    ),
+                )
+            ).fetchone()
+        else:
+            updated = await (
+                await conn.execute(
+                    "UPDATE boqs SET parsed_data = %s::jsonb WHERE id = %s RETURNING *",
+                    (json.dumps(final_items), boq_id),
+                )
+            ).fetchone()
+
+        try:
+            async with conn.transaction():
+                await conn.execute(
+                    "UPDATE projects SET boq_id = %s WHERE id = %s",
+                    (boq_id, canonical_id),
+                )
+        except psycopg.Error as err:
+            if err.sqlstate != "42703":
+                raise
+
+        if boq_version > 1:
+            await _notify_invited_builders_on_revision(conn, canonical_id, user_id)
+
+        await conn.execute(
+            """
+            INSERT INTO audit_logs (project_id, user_id, action, metadata)
+            VALUES (%s, %s, 'BOQ_VALIDATED', %s::jsonb)
+            """,
+            (
+                canonical_id,
+                user_id,
+                json.dumps(
+                    {
+                        "boqId": str(boq_id),
+                        "versionNumber": boq_version,
+                        "itemCount": len(final_items),
+                        "validationNotes": notes_clean,
+                    }
+                ),
+            ),
+        )
+
+    res_boq = serialize_row(updated) or {}
+    res_boq["items"] = final_items
+    res_boq["validation_status"] = str(res_boq.get("validation_status") or "validated")
+    return {
+        "message": "BOQ validated and locked for builder estimation",
+        "boq": res_boq,
+        "items": final_items,
+    }
 
 
 async def delete_boq(project_id: str) -> dict[str, str]:

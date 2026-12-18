@@ -12,7 +12,14 @@ import ComparisonTable from './ComparisonTable.jsx'
 import PushToBoqPanel from '../platform/bridge/PushToBoqPanel.jsx'
 import { downloadMeasurementExcel } from '../excelExport.js'
 
-export default function ResultsPanel({ result, units, onUnitsChange, onRequirementsSaved }) {
+export default function ResultsPanel({
+  result,
+  units,
+  onUnitsChange,
+  onRequirementsSaved,
+  initialProjectId = '',
+  onBoqGenerated,
+}) {
   // One authoritative geometry report (flat schema). Defensive fallback for the
   // older nested {geometry} shape.
   const r = result.geometry || result
@@ -101,7 +108,12 @@ export default function ResultsPanel({ result, units, onUnitsChange, onRequireme
             units={units}
           />
           <ComparisonTable analysisResult={result} />
-          <PushToBoqPanel result={result} onRequirementsSaved={onRequirementsSaved} />
+          <PushToBoqPanel
+            result={result}
+            onRequirementsSaved={onRequirementsSaved}
+            initialProjectId={initialProjectId}
+            onBoqGenerated={onBoqGenerated}
+          />
         </div>
         <div className="lg:sticky lg:top-4 lg:order-2">
           <PlanView

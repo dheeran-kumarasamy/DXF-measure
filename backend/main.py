@@ -26,9 +26,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from auth              import (create_session_token, extract_bearer_token,
-                               get_google_client_id, is_auth_enabled,
-                               is_auth_required_flag, verify_google_id_token,
-                               verify_session_token)
+                               get_google_client_id, get_jwt_secret,
+                               is_auth_enabled, is_auth_required_flag,
+                               verify_google_id_token,
+                               verify_platform_jwt_token, verify_session_token)
 
 from dxf_parser        import parse_dxf
 from wall_extractor    import (extract_wall_primitives, build_wall_records,
@@ -239,7 +240,7 @@ async def _handle_api_exception(_request: Request, exc: ApiException):
 def require_authenticated_user(request: Request) -> dict[str, Any] | None:
     if not is_auth_enabled():
         return None
-    if is_auth_required_flag() and not get_google_client_id():
+    if is_auth_required_flag() and not get_google_client_id() and not get_jwt_secret():
         raise ApiException(
             503,
             "auth_not_configured",
@@ -247,8 +248,10 @@ def require_authenticated_user(request: Request) -> dict[str, Any] | None:
         )
     token = extract_bearer_token(request)
     if not token:
-        raise ApiException(401, "unauthorized", "Authentication required. Please sign in with Google.")
+        raise ApiException(401, "unauthorized", "Authentication required. Please sign in.")
     try:
+        if token.count(".") == 2 and get_jwt_secret():
+            return verify_platform_jwt_token(token, require_architect=True)
         return verify_session_token(token)
     except PermissionError as exc:
         raise ApiException(403, "email_not_allowed", str(exc)) from exc

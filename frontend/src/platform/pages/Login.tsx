@@ -306,7 +306,7 @@ export default function Login() {
         }
       >
         <div style={{ textAlign: "center", paddingBottom: 8, borderBottom: "1px solid #e2e8f0" }}>
-          <Link to="/" title="Return to PlanOhub.in Home" aria-label="PlanOhub.in — Return to Home Screen" style={{ display: "block" }}>
+          <Link to="/market-prices" title="PlanOhub.in" aria-label="PlanOhub.in" style={{ display: "block" }}>
             <img
               src="/planohub-hero.jpg"
               alt="PlanOhub.in"

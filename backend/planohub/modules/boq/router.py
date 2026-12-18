@@ -150,7 +150,19 @@ def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: boo
         if not items:
             raise PlatformError(400, "At least one BOQ item with quantity is required")
         guidance = _extract_guidance(body)
-        boq = await service.save_json_boq(canonical_id, str(uid), items, guidance)
+        raw_status = str(body.get("validationStatus") or "").strip().lower()
+        val_status = raw_status if raw_status in {"pending_validation", "validated"} else None
+        source_type = str(body.get("sourceType") or "manual").strip().lower() or "manual"
+        file_name = str(body.get("fileName") or "").strip() or None
+        boq = await service.save_json_boq(
+            canonical_id,
+            str(uid),
+            items,
+            guidance,
+            validation_status=val_status,
+            source_type=source_type,
+            file_name=file_name,
+        )
         return {"message": "BOQ submitted successfully", "boq": boq}
 
     @r.patch("/{project_id}/items")
@@ -163,7 +175,7 @@ def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: boo
         if not uid:
             raise PlatformError(401, "Unauthorized user")
         canonical_id = await service.check_project_ownership(project_id, str(uid))
-        items = _clean_items(body.get("items"), include_headings=False)
+        items = _clean_items(body.get("items"), include_headings=True)
         if not items:
             raise PlatformError(400, "At least one BOQ item is required")
 
@@ -180,10 +192,52 @@ def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: boo
                 raise PlatformError(400, "boqVersionNumber must be a positive integer")
 
         guidance = _extract_guidance(body)
+        raw_status = str(body.get("validationStatus") or "").strip().lower()
+        val_status = raw_status if raw_status in {"pending_validation", "validated"} else None
         boq = await service.update_boq_items(
-            canonical_id, str(uid), items, ver_num, guidance
+            canonical_id, str(uid), items, ver_num, guidance, val_status
         )
         return {"message": "BOQ updated successfully", "boq": boq, "items": items}
+
+    @r.post("/{project_id}/validate")
+    async def validate_boq(
+        project_id: str,
+        body: dict[str, Any] = Body(default_factory=dict),
+        user: dict[str, Any] = Depends(get_current_user),
+    ):
+        uid = user.get("userId") or user.get("id") or user.get("sub")
+        if not uid:
+            raise PlatformError(401, "Unauthorized user")
+        canonical_id = await service.check_project_ownership(project_id, str(uid))
+
+        raw_ver = body.get("boqVersionNumber")
+        ver_num: int | None = None
+        if raw_ver not in (None, ""):
+            try:
+                ver_num = int(str(raw_ver))
+            except ValueError as exc:
+                raise PlatformError(
+                    400, "boqVersionNumber must be a positive integer"
+                ) from exc
+            if ver_num <= 0:
+                raise PlatformError(400, "boqVersionNumber must be a positive integer")
+
+        items: list[dict[str, Any]] | None = None
+        if "items" in body:
+            items = _clean_items(body.get("items"), include_headings=True)
+            if not items:
+                raise PlatformError(400, "At least one BOQ item is required")
+
+        guidance = _extract_guidance(body)
+        validation_notes = str(body.get("validationNotes") or "").strip() or None
+        return await service.validate_boq(
+            canonical_id,
+            str(uid),
+            version_number=ver_num,
+            items=items,
+            guidance=guidance,
+            validation_notes=validation_notes,
+        )
 
     if include_get_root:
         @r.get("/{project_id}")

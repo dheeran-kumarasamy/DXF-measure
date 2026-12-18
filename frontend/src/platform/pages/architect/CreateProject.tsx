@@ -280,7 +280,11 @@ export default function CreateProject() {
         throw new Error(data.error || "Failed to create project");
       }
 
-      navigate("/architect/projects");
+      if (data?.projectId) {
+        navigate(`/architect/project/${data.projectId}/takeoff`);
+      } else {
+        navigate("/architect/projects");
+      }
     } catch (err: any) {
       setError(err.message || "Something went wrong");
     } finally {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { pageStyles } from "../../layouts/pageStyles";
 import TableWrapper from "../../components/TableWrapper";
 import { apiUrl } from "../../services/api";
@@ -37,6 +37,7 @@ interface BoqVersion {
   id: string;
   fileName: string;
   uploadedAt: string;
+  validationStatus?: string;
 }
 
 function statusRank(status: Invite["status"]): number {
@@ -100,6 +101,7 @@ function mergeInvitesForDisplay(items: Invite[]): Invite[] {
 
 export default function InviteBuilders() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const projectIdFromQuery = searchParams.get("projectId") || "";
   const roleFromQuery = searchParams.get("role") || "";
@@ -129,6 +131,7 @@ export default function InviteBuilders() {
   const [emailFilter, setEmailFilter] = useState("");
   const [loadingInvites, setLoadingInvites] = useState(false);
   const [cancellingInviteId, setCancellingInviteId] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState("");
 
   const token = localStorage.getItem("token") || "";
 
@@ -301,11 +304,14 @@ export default function InviteBuilders() {
         alert("Invite created, but email could not be sent from server. Share the invite link manually.");
       }
       setEmail("");
+      setInviteError("");
     } catch (err: any) {
+      const msg = err?.message || "Invite failed";
+      setInviteError(msg);
       setInvites((prev) =>
         prev.map((inv) =>
           inv.id === temporaryInviteId
-            ? { ...inv, status: "failed", error: err?.message || "Invite failed" }
+            ? { ...inv, status: "failed", error: msg }
             : inv
         )
       );
@@ -427,7 +433,7 @@ export default function InviteBuilders() {
               </option>
               {availableVersions.map((v) => (
                 <option key={v.id} value={String(v.version)}>
-                  v{v.version} — {v.fileName}
+                  v{v.version} — {v.fileName} ({v.validationStatus === "pending_validation" ? "Pending Validation" : "Validated"})
                 </option>
               ))}
             </select>
@@ -440,10 +446,78 @@ export default function InviteBuilders() {
             style={pageStyles.input}
           />
 
-          <button onClick={sendInvite} style={pageStyles.primaryBtn}>
-            Send Invite
-          </button>
+          {(() => {
+            const targetVersionObj = boqVersion
+              ? availableVersions.find((v) => String(v.version) === boqVersion)
+              : availableVersions[0];
+            const hasValidatedTarget =
+              inviteRole !== "builder" ||
+              (availableVersions.length > 0 &&
+                targetVersionObj?.validationStatus !== "pending_validation");
+            return (
+              <button
+                onClick={sendInvite}
+                disabled={!hasValidatedTarget}
+                title={
+                  hasValidatedTarget
+                    ? "Send invitation"
+                    : "Validate the BOQ first before sending to a builder"
+                }
+                style={{
+                  ...pageStyles.primaryBtn,
+                  ...(hasValidatedTarget ? {} : { opacity: 0.55, cursor: "not-allowed" }),
+                }}
+              >
+                {inviteRole === "builder" ? "Send BOQ to Builder" : "Send Invite"}
+              </button>
+            );
+          })()}
         </div>
+
+        {inviteRole === "builder" &&
+          projectId &&
+          (availableVersions.length === 0 ||
+            (boqVersion
+              ? availableVersions.find((v) => String(v.version) === boqVersion)?.validationStatus === "pending_validation"
+              : availableVersions[0]?.validationStatus === "pending_validation")) && (
+            <div
+              style={{
+                marginBottom: "1rem",
+                padding: "0.75rem 1rem",
+                borderRadius: 8,
+                border: "1px solid #fcd34d",
+                background: "#fffbeb",
+                color: "#92400e",
+                fontSize: 13,
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <span>
+                {availableVersions.length === 0
+                  ? "This project does not have a BOQ yet. Run DXF Takeoff and validate a BOQ before inviting builders."
+                  : "The selected BOQ version has not been validated by the Architect yet. Validate it before sending to builders."}
+              </span>
+              <button
+                type="button"
+                style={{ ...pageStyles.secondaryBtn, height: 32, padding: "0 12px", fontSize: 12 }}
+                onClick={() =>
+                  navigate(
+                    availableVersions.length === 0
+                      ? `/architect/project/${projectId}/takeoff`
+                      : `/architect/project/${projectId}/validate-boq${boqVersion ? `?version=${boqVersion}` : ""}`
+                  )
+                }
+              >
+                {availableVersions.length === 0 ? "Upload DXF & Generate BOQ →" : "Validate BOQ →"}
+              </button>
+            </div>
+          )}
+
+        {inviteError && <div style={{ ...pageStyles.error, marginBottom: "0.75rem" }}>{inviteError}</div>}
 
         <p style={{ ...pageStyles.subtext, marginTop: "-0.5rem" }}>
           Sent invite access cannot be edited. To change architect or builder access, cancel an open invite and send a new one.

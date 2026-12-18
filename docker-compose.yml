@@ -32,9 +32,40 @@ services:
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - AUTH_REQUIRED=${AUTH_REQUIRED:-false}
       - AUTH_SECRET=${AUTH_SECRET:-}
+      - JWT_SECRET=${JWT_SECRET:-change_me_for_local_dev_only}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,https://planohub.in,https://www.planohub.in}
     volumes:
       - ./profiles:/app/profiles
+    restart: unless-stopped
+
+  platform-api-py:
+    build:
+      context: .
+      dockerfile: Dockerfile.platform
+    image: planohub-platform-api-py:latest
+    ports:
+      - "4001:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - APP_ENV=${NODE_ENV:-development}
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=4000
+      - DATABASE_URL=${PLATFORM_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/construction_db}
+      - JWT_SECRET=${JWT_SECRET:-change_me_for_local_dev_only}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,https://planohub.in,https://www.planohub.in}
+      - CORS_ALLOW_VERCEL_PREVIEWS=${CORS_ALLOW_VERCEL_PREVIEWS:-false}
+      - FRONTEND_URL=${FRONTEND_URL:-https://planohub.in}
+      - UPLOAD_ROOT=/app/uploads
+      - SCRAPER_DATA_DIR=/app/data/raw
+      - ENABLE_SCRAPER_CRON=${ENABLE_SCRAPER_CRON:-false}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - BREVO_API_KEY=${BREVO_API_KEY:-}
+    volumes:
+      - platform_uploads:/app/uploads
+      - platform_data:/app/data
     restart: unless-stopped
 
   platform-api:
@@ -87,6 +118,7 @@ services:
       - "80:80"
     depends_on:
       - dxf-measure
+      - platform-api-py
       - platform-api
       - frontend
     volumes:

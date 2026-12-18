@@ -16,6 +16,7 @@ def _clear_auth_env(monkeypatch):
         "GOOGLE_CLIENT_ID",
         "AUTH_REQUIRED",
         "AUTH_SECRET",
+        "JWT_SECRET",
         "ALLOWED_EMAILS",
         "ALLOWED_DOMAINS",
         "CORS_ORIGINS",
@@ -180,3 +181,51 @@ def test_cors_origins_parsing(monkeypatch):
     assert main._cors_origins() == ["*"]
     monkeypatch.setenv("CORS_ORIGINS", " https://measure.example.com/ , https://app.vercel.app ")
     assert main._cors_origins() == ["https://measure.example.com", "https://app.vercel.app"]
+
+
+def _sign_test_jwt(payload: dict, secret: str) -> str:
+    import base64
+    import hashlib
+    import hmac
+    import json
+
+    def _b64(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+    h = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    p = _b64(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    sig = _b64(hmac.new(secret.encode("utf-8"), f"{h}.{p}".encode("ascii"), hashlib.sha256).digest())
+    return f"{h}.{p}.{sig}"
+
+
+def test_platform_architect_jwt_authorizes_dxf_and_blocks_non_architect(monkeypatch):
+    _clear_auth_env(monkeypatch)
+    monkeypatch.setenv("AUTH_REQUIRED", "true")
+    monkeypatch.setenv("JWT_SECRET", "shared-platform-jwt-secret-key-32-chars")
+
+    client = TestClient(main.app)
+    exp = int(time.time()) + 3600
+
+    arch_jwt = _sign_test_jwt(
+        {"userId": "u-arch-1", "email": "arch@planohub.in", "role": "architect", "exp": exp},
+        "shared-platform-jwt-secret-key-32-chars",
+    )
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {arch_jwt}"})
+    assert me.status_code == 200
+    assert me.json()["user"]["email"] == "arch@planohub.in"
+    assert me.json()["user"]["role"] == "architect"
+    assert client.get("/profiles", headers={"Authorization": f"Bearer {arch_jwt}"}).status_code == 200
+
+    builder_jwt = _sign_test_jwt(
+        {"userId": "u-bldr-1", "email": "builder@planohub.in", "role": "builder", "exp": exp},
+        "shared-platform-jwt-secret-key-32-chars",
+    )
+    denied = client.get("/profiles", headers={"Authorization": f"Bearer {builder_jwt}"})
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "email_not_allowed"
+
+    expired_jwt = _sign_test_jwt(
+        {"userId": "u-arch-1", "email": "arch@planohub.in", "role": "architect", "exp": int(time.time()) - 10},
+        "shared-platform-jwt-secret-key-32-chars",
+    )
+    assert client.get("/profiles", headers={"Authorization": f"Bearer {expired_jwt}"}).status_code == 401

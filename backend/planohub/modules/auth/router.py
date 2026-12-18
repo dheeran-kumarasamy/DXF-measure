@@ -134,6 +134,38 @@ async def invite_user(
                 403,
                 "You can invite builders only for projects in your architect organization",
             )
+        from planohub.modules.boq.service import ensure_boq_validation_schema
+
+        await ensure_boq_validation_schema()
+        if parsed_boq_version is not None:
+            boq_check = await query_one(
+                "SELECT id, version_number, COALESCE(validation_status, 'validated') AS validation_status FROM boqs WHERE project_id = %s AND version_number = %s LIMIT 1",
+                (body.projectId, parsed_boq_version),
+            )
+            if not boq_check:
+                raise PlatformError(
+                    404, f"BOQ version v{parsed_boq_version} not found for this project"
+                )
+            if str(boq_check.get("validation_status") or "").lower() != "validated":
+                raise PlatformError(
+                    400,
+                    f"BOQ v{parsed_boq_version} must be validated by the architect before sending to builders",
+                )
+        else:
+            latest_boq = await query_one(
+                "SELECT id, version_number, COALESCE(validation_status, 'validated') AS validation_status FROM boqs WHERE project_id = %s ORDER BY version_number DESC LIMIT 1",
+                (body.projectId,),
+            )
+            if not latest_boq:
+                raise PlatformError(
+                    400,
+                    "Generate and validate a BOQ from DXF takeoff before sending to builders",
+                )
+            if str(latest_boq.get("validation_status") or "").lower() != "validated":
+                raise PlatformError(
+                    400,
+                    f"BOQ v{latest_boq['version_number']} must be validated by the architect before sending to builders",
+                )
         return await service.create_invite(
             email=body.email,
             role="builder",

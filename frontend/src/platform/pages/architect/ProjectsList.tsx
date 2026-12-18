@@ -19,6 +19,35 @@ interface ProjectRow {
   source_project_id?: string | null;
   resolved_source_project_id?: string | null;
   boq_id?: string | null; // UUID
+  latest_boq_version?: number | null;
+  boq_validation_status?: string | null;
+}
+
+function renderBoqStageBadge(row: ProjectRow) {
+  const status = String(row.boq_validation_status || "").toLowerCase();
+  const ver = row.latest_boq_version ? ` v${row.latest_boq_version}` : "";
+  if (!row.boq_id && !row.latest_boq_version) {
+    return {
+      label: "1. Needs DXF Takeoff",
+      bg: "#eff6ff",
+      color: "#1d4ed8",
+      border: "#bfdbfe",
+    };
+  }
+  if (status === "pending_validation") {
+    return {
+      label: `2. Pending Validation${ver}`,
+      bg: "#fffbeb",
+      color: "#b45309",
+      border: "#fcd34d",
+    };
+  }
+  return {
+    label: `3. BOQ Validated${ver}`,
+    bg: "#f0fdfa",
+    color: "#0f766e",
+    border: "#99f6e4",
+  };
 }
 
 function formatProjectType(value?: string | null): string {
@@ -43,7 +72,7 @@ export default function ProjectsList() {
         setLoading(true);
   // Removed unused previewLoadingId state
         const token = localStorage.getItem("token");
-        const res = await fetch(apiUrl("/api/estimation/projects"), {
+        const res = await fetch(apiUrl("/api/projects"), {
           headers: {
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -92,13 +121,20 @@ export default function ProjectsList() {
         <div style={heroStyle}>
           <div>
             <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#3f2d5c", letterSpacing: "-0.3px" }}>
-              View Projects
+              Architect Workspace
             </h2>
             <p style={{ margin: "0.4rem 0 0", color: "#6b5b7f", fontSize: 15 }}>
-              Default architect workspace for project access, BOQ actions, submitted estimates, and self-estimation.
+              Workflow: Create/Select Project → Upload DXF for Takeoff &amp; BOQ → Validate BOQ → Send to Builder → Review Estimates.
             </p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              style={{ ...pageStyles.secondaryBtn, borderRadius: 8, height: 40, whiteSpace: "nowrap" }}
+              onClick={() => navigate("/architect/takeoff")}
+            >
+              Upload DXF &amp; Takeoff
+            </button>
             <button
               type="button"
               style={{ ...pageStyles.primaryBtn, borderRadius: 8, height: 40, whiteSpace: "nowrap" }}
@@ -106,7 +142,7 @@ export default function ProjectsList() {
             >
               + Create New Project
             </button>
-            <div style={{ width: "260px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)" }}>
+            <div style={{ width: "220px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)" }}>
               <ConstructionIllustration type="building" />
             </div>
           </div>
@@ -145,27 +181,78 @@ export default function ProjectsList() {
                     <th style={pageStyles.th}>Project Name</th>
                     <th style={pageStyles.th}>Block Name</th>
                     <th style={pageStyles.th}>Project Type</th>
+                    <th style={pageStyles.th}>BOQ Workflow Status</th>
+                    <th style={pageStyles.th}>Next Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {projects.map((p) => (
-                    <tr key={p.id}>
-                      <td style={pageStyles.td}>
-                        <a
-                          href="#"
-                          style={{ color: "#0f766e", textDecoration: "underline", fontWeight: 600 }}
-                          onClick={e => {
-                            e.preventDefault();
-                            navigate(`/architect/project/${p.id}`);
-                          }}
-                        >
-                          {p.name}
-                        </a>
-                      </td>
-                      <td style={pageStyles.td}>{p.block_name || "-"}</td>
-                      <td style={pageStyles.td}>{formatProjectType(p.building_type)}</td>
-                    </tr>
-                  ))}
+                  {projects.map((p) => {
+                    const badge = renderBoqStageBadge(p);
+                    const needsTakeoff = !p.boq_id && !p.latest_boq_version;
+                    const needsValidation =
+                      String(p.boq_validation_status || "").toLowerCase() === "pending_validation";
+                    return (
+                      <tr key={p.id}>
+                        <td style={pageStyles.td}>
+                          <a
+                            href="#"
+                            style={{ color: "#0f766e", textDecoration: "underline", fontWeight: 600 }}
+                            onClick={e => {
+                              e.preventDefault();
+                              navigate(`/architect/project/${p.id}`);
+                            }}
+                          >
+                            {p.name}
+                          </a>
+                        </td>
+                        <td style={pageStyles.td}>{p.block_name || "-"}</td>
+                        <td style={pageStyles.td}>{formatProjectType(p.building_type)}</td>
+                        <td style={pageStyles.td}>
+                          <span
+                            style={{
+                              display: "inline-block",
+                              padding: "0.2rem 0.55rem",
+                              borderRadius: 999,
+                              fontSize: 12,
+                              fontWeight: 600,
+                              background: badge.bg,
+                              color: badge.color,
+                              border: `1px solid ${badge.border}`,
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td style={pageStyles.td}>
+                          {needsTakeoff ? (
+                            <button
+                              type="button"
+                              style={{ ...pageStyles.primaryBtn, height: 32, padding: "0 12px", fontSize: 12 }}
+                              onClick={() => navigate(`/architect/project/${p.id}/takeoff`)}
+                            >
+                              Upload DXF &amp; Takeoff
+                            </button>
+                          ) : needsValidation ? (
+                            <button
+                              type="button"
+                              style={{ ...pageStyles.primaryBtn, height: 32, padding: "0 12px", fontSize: 12, background: "#b45309" }}
+                              onClick={() => navigate(`/architect/project/${p.id}/validate-boq`)}
+                            >
+                              Validate BOQ
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              style={{ ...pageStyles.secondaryBtn, height: 32, padding: "0 12px", fontSize: 12 }}
+                              onClick={() => navigate(`/architect/project/${p.id}`)}
+                            >
+                              Send / Review Bids
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </TableWrapper>

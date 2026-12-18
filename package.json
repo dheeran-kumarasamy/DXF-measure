@@ -5,8 +5,9 @@
   "description": "PlanoHub / DXF-Measure Unified Pragmatic Hybrid Workspace (FastAPI DXF Engine + Express Platform API + React Frontend)",
   "scripts": {
     "dev:dxf": "PYTHONPATH=backend .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload",
-    "dev:platform": "npm --prefix platform-backend run dev",
+    "dev:platform": "PYTHONPATH=backend .venv/bin/python -m uvicorn platform_app:app --host 127.0.0.1 --port 4000 --reload",
     "dev:platform:py": "PYTHONPATH=backend .venv/bin/python -m uvicorn platform_app:app --host 127.0.0.1 --port 4000 --reload",
+    "dev:platform:node": "npm --prefix platform-backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "build:platform": "npm --prefix platform-backend run build",
     "build:frontend": "npm --prefix frontend run build",
@@ -16,6 +17,7 @@
     "test:dxf": ".venv/bin/python -m pytest backend/tests -v",
     "test:platform": "npm --prefix platform-backend test",
     "test:platform:py": "PYTHONPATH=backend .venv/bin/python -m pytest backend/planohub/tests -v",
+    "test:all": "npm run test:dxf && npm run test:platform:py && npm run typecheck:frontend && npm run test:frontend",
     "migrate:platform": "npm --prefix platform-backend run migrate",
     "migrate:platform:py": "PYTHONPATH=backend .venv/bin/python -m planohub.scripts.migrate"
   }
