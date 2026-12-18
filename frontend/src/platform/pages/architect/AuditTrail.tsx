@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { pageStyles } from "../../layouts/pageStyles";
 import TableWrapper from "../../components/TableWrapper";
 import { apiUrl } from "../../services/api";
+import { safeReadJson } from "../../services/platformApi.js";
 import { formatDateTime } from "../../services/dateTime";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -46,13 +47,13 @@ export default function AuditTrail() {
 
     async function loadMyProfile() {
       try {
-        const res = await fetch(apiUrl("/auth/me"), {
+        const res = await fetch(apiUrl("/auth/platform-me"), {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
         });
-        const data = await res.json();
+        const data = await safeReadJson(res);
         if (res.ok) {
           setPhoneNumber(String(data?.phoneNumber || ""));
         }

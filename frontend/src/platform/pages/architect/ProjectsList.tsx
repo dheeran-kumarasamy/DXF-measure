@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { pageStyles } from "../../layouts/pageStyles";
 import { ConstructionIllustration } from "../../components/ConstructionIllustration";
 import { apiUrl } from "../../services/api";
+import { safeReadJson } from "../../services/platformApi.js";
 import TableWrapper from "../../components/TableWrapper";
 
 interface ProjectRow {
@@ -78,7 +79,7 @@ export default function ProjectsList() {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
         });
-        const data = await res.json();
+        const data = await safeReadJson(res);
         if (!res.ok) {
           throw new Error(data.error || "Failed to load projects");
         }

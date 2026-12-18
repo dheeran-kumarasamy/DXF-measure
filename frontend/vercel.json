@@ -25,6 +25,14 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://api.planohub.in/api/:path*" },
+    { "source": "/projects", "destination": "https://api.planohub.in/projects" },
+    { "source": "/projects/:path*", "destination": "https://api.planohub.in/projects/:path*" },
+    { "source": "/auth/:path*", "destination": "https://api.planohub.in/auth/:path*" },
+    { "source": "/estimates/:path*", "destination": "https://api.planohub.in/estimates/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://api.planohub.in/uploads/:path*" },
+    { "source": "/architect/team-approvals", "destination": "https://api.planohub.in/architect/team-approvals" },
+    { "source": "/health/email", "destination": "https://api.planohub.in/health/email" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

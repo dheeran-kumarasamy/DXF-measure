@@ -1,6 +1,9 @@
 const configuredPlatformUrl = (import.meta.env?.VITE_PLATFORM_API_URL || '')
   .trim()
   .replace(/\/+$/, '')
+const configuredDxfUrl = (import.meta.env?.VITE_API_BASE || '')
+  .trim()
+  .replace(/\/+$/, '')
 
 const TOKEN_KEY = 'token'
 const USER_KEY = 'auth_user'
@@ -9,6 +12,15 @@ const BUILDER_PROFILE_COMPLETE_KEY = 'builder_profile_complete'
 
 function isLocalHostname(hostname) {
   return hostname === 'localhost' || hostname === '127.0.0.1'
+}
+
+function isHostedFrontendDomain(hostname) {
+  const host = String(hostname || '').trim().toLowerCase()
+  return (
+    host === 'planohub.in' ||
+    host === 'www.planohub.in' ||
+    host.endsWith('.vercel.app')
+  )
 }
 
 export function isPlatformApiConfigured() {
@@ -21,23 +33,22 @@ export function isPlatformApiConfigured() {
   }
 
   const hostname = window.location.hostname || 'localhost'
-  if (isLocalHostname(hostname)) {
+  if (isLocalHostname(hostname) || isHostedFrontendDomain(hostname)) {
     return true
   }
 
-  const dxfBase = (import.meta.env?.VITE_API_BASE || '').trim()
-  if (!dxfBase || dxfBase.startsWith('/')) {
+  if (/^https?:\/\//i.test(configuredDxfUrl) || !configuredDxfUrl || configuredDxfUrl.startsWith('/')) {
     return true
   }
 
   try {
-    return new URL(dxfBase, window.location.origin).origin === window.location.origin
+    return new URL(configuredDxfUrl, window.location.origin).origin === window.location.origin
   } catch {
     return false
   }
 }
 
-export function getPlatformApiBaseUrl() {
+export function getPlatformApiBaseUrl(locOverride = undefined) {
   if (configuredPlatformUrl) {
     if (/^https?:\/\//i.test(configuredPlatformUrl) || configuredPlatformUrl.startsWith('/')) {
       return configuredPlatformUrl
@@ -45,16 +56,39 @@ export function getPlatformApiBaseUrl() {
     return `https://${configuredPlatformUrl}`
   }
 
-  if (typeof window !== 'undefined') {
-    const protocol = window.location.protocol || 'http:'
-    const hostname = window.location.hostname || 'localhost'
+  const loc = locOverride ?? (typeof window !== 'undefined' ? window.location : undefined)
+  if (loc) {
+    const protocol = loc.protocol || 'http:'
+    const hostname = loc.hostname || 'localhost'
     if (isLocalHostname(hostname)) {
       return `${protocol}//${hostname}:4000`
+    }
+    if (/^https?:\/\//i.test(configuredDxfUrl)) {
+      return configuredDxfUrl
+    }
+    if (isHostedFrontendDomain(hostname)) {
+      return 'https://api.planohub.in'
     }
     return `${protocol}//${hostname}`
   }
 
   return 'http://localhost:4000'
+}
+
+export async function safeReadJson(res) {
+  const text = await res.text()
+  if (!text) return {}
+  try {
+    return JSON.parse(text)
+  } catch {
+    const contentType = res.headers?.get?.('content-type') || ''
+    if (contentType.includes('text/html') || text.trimStart().startsWith('<')) {
+      throw new Error(
+        `Platform API (${res.url || getPlatformApiBaseUrl()}) returned HTML (HTTP ${res.status}) instead of JSON.`,
+      )
+    }
+    throw new Error(`Invalid JSON response from server (HTTP ${res.status})`)
+  }
 }
 
 export function platformApiUrl(path) {

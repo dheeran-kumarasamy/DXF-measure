@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { pageStyles } from "../layouts/pageStyles";
 import { apiUrl } from "../services/api";
+import { safeReadJson } from "../services/platformApi.js";
 
 interface Profile {
   id: string;
@@ -37,14 +38,14 @@ export default function ProfilePage() {
     }
     (async () => {
       try {
-        const res = await fetch(apiUrl("/auth/me"), {
+        const res = await fetch(apiUrl("/auth/platform-me"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
+          const data = await safeReadJson(res).catch(() => ({}));
           throw new Error(data.error || "Failed to load profile");
         }
-        const data = (await res.json()) as Profile;
+        const data = (await safeReadJson(res)) as Profile;
         setProfile(data);
         setPhone(data.phoneNumber || "");
       } catch (err: any) {

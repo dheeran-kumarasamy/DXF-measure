@@ -247,6 +247,7 @@ async def cancel_invite(
 
 
 @router.get("/me")
+@router.get("/platform-me")
 async def get_my_profile(user: dict[str, Any] = Depends(get_current_user)):
     uid = user.get("userId")
     if not uid:

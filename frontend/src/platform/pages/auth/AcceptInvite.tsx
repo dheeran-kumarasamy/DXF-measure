@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { pageStyles } from "../../layouts/pageStyles";
 import { apiUrl } from "../../services/api";
+import { safeReadJson } from "../../services/platformApi.js";
 import { useAuth } from "../../auth/AuthContext";
 
 export default function AcceptInvite() {
@@ -26,7 +27,7 @@ export default function AcceptInvite() {
         body: JSON.stringify({ token, password }),
       });
 
-      const data = await res.json();
+      const data = await safeReadJson(res);
       if (!res.ok) throw new Error(data.error || "Failed to accept invite");
 
       login("invited-user", data.role, data.orgRole || null);

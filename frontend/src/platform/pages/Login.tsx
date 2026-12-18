@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { pageStyles } from "../layouts/pageStyles";
 import { apiUrl } from "../services/api";
+import { safeReadJson } from "../services/platformApi.js";
 import FingerInAirEstimator from "../components/FingerInAirEstimator";
 import GoogleLoginButton from "../components/GoogleLoginButton";
 import type { GoogleOAuthResult } from "../services/googleOAuth";
@@ -65,7 +66,7 @@ export default function Login() {
     fetch(apiUrl("/api/prices/categories"))
       .then((res) => {
         if (!res.ok) throw new Error("Failed to fetch categories");
-        return res.json();
+        return safeReadJson(res);
       })
       .then((rows) => {
         const options = Array.isArray(rows)
@@ -103,7 +104,7 @@ export default function Login() {
         body: JSON.stringify({ email: normalizedEmail, password }),
       });
 
-      const data = await res.json();
+      const data = await safeReadJson(res);
 
       if (!res.ok) {
         throw new Error(data.error || "Login failed");
@@ -183,7 +184,7 @@ export default function Login() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: normalizedEmail }),
       });
-      const data = await res.json();
+      const data = await safeReadJson(res);
       if (!res.ok) throw new Error(data.error || "Failed to send code");
       setOtpCode("");
       setRegistrationStep("otp");
@@ -233,7 +234,7 @@ export default function Login() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await safeReadJson(res);
       if (!res.ok) throw new Error(data.error || "Registration failed");
       localStorage.setItem("token", data.token);
       localStorage.setItem("role", data.role);
@@ -274,7 +275,7 @@ export default function Login() {
         body: JSON.stringify({ email: normalizedEmail, newPassword: password }),
       });
 
-      const data = await res.json();
+      const data = await safeReadJson(res);
 
       if (!res.ok) {
         throw new Error(data.error || "Password reset failed");
@@ -518,7 +519,7 @@ export default function Login() {
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ email: email.trim().toLowerCase() }),
                       });
-                      const data = await res.json();
+                      const data = await safeReadJson(res);
                       if (!res.ok) throw new Error(data.error || "Failed to resend");
                       setOtpCode("");
                       setSuccessMessage("A new code was sent.");

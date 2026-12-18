@@ -229,3 +229,18 @@ def test_platform_architect_jwt_authorizes_dxf_and_blocks_non_architect(monkeypa
         "shared-platform-jwt-secret-key-32-chars",
     )
     assert client.get("/profiles", headers={"Authorization": f"Bearer {expired_jwt}"}).status_code == 401
+
+
+def test_unified_main_app_mounts_platform_routes():
+    paths = {route.path for route in main.app.routes}
+    for expected in (
+        "/auth/login",
+        "/auth/platform-me",
+        "/auth/oauth/google-callback",
+        "/projects",
+        "/api/projects",
+        "/api/boq/{project_id}/validate",
+        "/api/builder/available-projects",
+        "/health/email",
+    ):
+        assert expected in paths, f"Expected platform route {expected} to be mounted on main.app"

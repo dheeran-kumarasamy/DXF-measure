@@ -8,6 +8,7 @@ import {
   mapDxfAnalysisToPlanRequirements,
 } from '../src/platform/bridge/dxfToBoqMapper.js'
 import { authenticatePlatformWithGoogle } from '../src/platform/services/googleOAuth.js'
+import { getPlatformApiBaseUrl, safeReadJson } from '../src/platform/services/platformApi.js'
 import { getRoleHomePath } from '../src/platform/rolePaths.js'
 
 const SAMPLE_ANALYSIS = {
@@ -179,4 +180,46 @@ test('getRoleHomePath maps each role to its platform workspace route', () => {
   assert.equal(getRoleHomePath('admin'), '/admin')
   assert.equal(getRoleHomePath('client'), '/client')
   assert.equal(getRoleHomePath('unknown'), '/login')
+})
+
+test('getPlatformApiBaseUrl routes hosted Vercel / planohub.in domains away from static origin and safeReadJson rejects HTML', async () => {
+  assert.equal(
+    getPlatformApiBaseUrl({ protocol: 'https:', hostname: 'www.planohub.in' }),
+    'https://api.planohub.in',
+  )
+  assert.equal(
+    getPlatformApiBaseUrl({ protocol: 'https:', hostname: 'planohub.in' }),
+    'https://api.planohub.in',
+  )
+  assert.equal(
+    getPlatformApiBaseUrl({ protocol: 'https:', hostname: 'dxf-measure-git.vercel.app' }),
+    'https://api.planohub.in',
+  )
+  assert.equal(
+    getPlatformApiBaseUrl({ protocol: 'http:', hostname: 'localhost' }),
+    'http://localhost:4000',
+  )
+  assert.equal(
+    getPlatformApiBaseUrl({ protocol: 'https:', hostname: 'app.custom-domain.com' }),
+    'https://app.custom-domain.com',
+  )
+
+  const htmlRes = {
+    status: 405,
+    url: 'https://www.planohub.in/auth/login',
+    headers: { get: () => 'text/html; charset=utf-8' },
+    async text() {
+      return '<!doctype html><html><body>405</body></html>'
+    },
+  }
+  await assert.rejects(() => safeReadJson(htmlRes), /returned HTML \(HTTP 405\) instead of JSON/)
+
+  const okRes = {
+    status: 200,
+    headers: { get: () => 'application/json' },
+    async text() {
+      return JSON.stringify({ status: 'ok' })
+    },
+  }
+  assert.deepEqual(await safeReadJson(okRes), { status: 'ok' })
 })

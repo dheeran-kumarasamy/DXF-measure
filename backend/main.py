@@ -16,7 +16,8 @@ GET  /profiles — lists saved profiles.
 POST /profiles — saves a new profile.
 """
 from __future__ import annotations
-import os, asyncio, tempfile, json
+import os, asyncio, tempfile, json, time
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -90,7 +91,61 @@ class _CorsSafeUnhandledErrorMiddleware:
             await resp(scope, receive, send)
 
 
-app = FastAPI(title="DXF Wall Measurement API")
+@asynccontextmanager
+async def _main_lifespan(_app: FastAPI):
+    has_db_url = bool(
+        (os.environ.get("DATABASE_URL") or "").strip()
+        or (os.environ.get("POSTGRES_URL") or "").strip()
+    )
+    if not has_db_url:
+        yield
+        return
+
+    try:
+        from planohub.core.config import get_jwt_secret, load_env_once, parse_bool
+        from planohub.core.db import (
+            close_db_pool,
+            init_db_pool,
+            log_critical_schema_health,
+            test_db_connection,
+        )
+        from planohub.modules.boq.service import ensure_boq_validation_schema
+        from planohub.scripts.migrate import run_migrations
+    except ImportError:
+        yield
+        return
+
+    load_env_once()
+    get_jwt_secret()
+    allow_start_without_db = parse_bool(
+        os.environ.get("ALLOW_START_WITHOUT_DB"), False
+    )
+    db_ready = True
+    try:
+        try:
+            run_migrations()
+        except Exception as mig_exc:
+            print(f"[DB Migrations] Non-fatal migration notice: {mig_exc}")
+        await init_db_pool()
+        await test_db_connection()
+        await log_critical_schema_health()
+        await ensure_boq_validation_schema()
+    except Exception as exc:
+        db_ready = False
+        if not allow_start_without_db:
+            raise
+        print(
+            f"⚠️ Database connection failed at startup ({exc}). Running unified API in degraded mode because ALLOW_START_WITHOUT_DB=true."
+        )
+
+    _app.state.db_ready = db_ready
+    try:
+        yield
+    finally:
+        await close_db_pool()
+
+
+app = FastAPI(title="DXF Wall Measurement & PlanoHub Platform API", lifespan=_main_lifespan)
 
 # Add inner unhandled-exception guard before CORSMiddleware so outer CORSMiddleware
 # always attaches Access-Control-Allow-Origin even on unexpected 500s.
@@ -782,6 +837,60 @@ def _fmt_height(mm):
     inch = round((ft - ft_int) * 12)
     return f"{ft_int}′-{inch}″  ({mm:.0f} mm)"
 
+
+def _mount_platform_routes(target_app: FastAPI) -> bool:
+    """Attach migrated Python PlanoHub platform routers onto the FastAPI app when installed."""
+    try:
+        from fastapi.staticfiles import StaticFiles
+        from planohub.core.config import get_upload_root
+        from planohub.core.exceptions import PlatformError, handle_platform_error
+        from planohub.modules.admin.router import router as admin_router
+        from planohub.modules.auth.router import router as auth_router
+        from planohub.modules.base_pricing.router import router as base_pricing_router
+        from planohub.modules.boq.router import api_boq_router, projects_boq_router
+        from planohub.modules.builder.router import router as builder_router
+        from planohub.modules.comparison.router import router as comparison_router
+        from planohub.modules.estimates.router import router as estimates_router
+        from planohub.modules.estimation.router import router as estimation_router
+        from planohub.modules.notifications.router import router as notifications_router
+        from planohub.modules.prices.router import router as prices_router
+        from planohub.modules.projects.router import api_projects_router, projects_router
+        from planohub.services.email import get_email_delivery_health
+    except ImportError:
+        return False
+
+    target_app.add_exception_handler(PlatformError, handle_platform_error)
+
+    upload_root = get_upload_root()
+    upload_root.mkdir(parents=True, exist_ok=True)
+    target_app.mount("/uploads", StaticFiles(directory=str(upload_root)), name="uploads")
+
+    @target_app.get("/health/email")
+    async def platform_health_email():
+        health_info = get_email_delivery_health()
+        return {
+            "status": "degraded" if health_info["strategy"] == "unconfigured" else "ok",
+            "timestamp": int(time.time() * 1000),
+            "email": health_info,
+        }
+
+    target_app.include_router(auth_router)
+    target_app.include_router(projects_router)
+    target_app.include_router(api_projects_router)
+    target_app.include_router(projects_boq_router)
+    target_app.include_router(api_boq_router)
+    target_app.include_router(base_pricing_router)
+    target_app.include_router(builder_router)
+    target_app.include_router(prices_router)
+    target_app.include_router(notifications_router)
+    target_app.include_router(admin_router)
+    target_app.include_router(estimates_router)
+    target_app.include_router(comparison_router)
+    target_app.include_router(estimation_router)
+    return True
+
+
+_mount_platform_routes(app)
 
 _STATIC_DIR = Path(os.environ.get("STATIC_FRONTEND_DIR", "frontend/dist"))
 if os.environ.get("SERVE_STATIC_FRONTEND", "").strip() in ("1", "true", "yes") and _STATIC_DIR.is_dir():

@@ -9,6 +9,7 @@ import './styles/platformTheme.css'
 import { RequireAuth, RequireBuilderProfile, useAuth } from './auth/AuthContext.jsx'
 import { getRoleHomePath } from './rolePaths.js'
 import { apiUrl } from './services/api'
+import { safeReadJson } from './services/platformApi.js'
 import { pageStyles } from './layouts/pageStyles'
 
 import { BackButton } from './components/BackButton'
@@ -137,11 +138,11 @@ function DashboardButton() {
     }
 
     try {
-      const res = await fetch(apiUrl('/auth/me'), {
+      const res = await fetch(apiUrl('/auth/platform-me'), {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!res.ok) return
-      const data = await res.json()
+      const data = await safeReadJson(res)
 
       let companyName = null
       if (String(data.role || user.role || '').toLowerCase() === 'builder') {
@@ -150,7 +151,7 @@ function DashboardButton() {
             headers: { Authorization: `Bearer ${token}` },
           })
           if (profileRes.ok) {
-            const profileData = await profileRes.json()
+            const profileData = await safeReadJson(profileRes)
             companyName = String(profileData?.companyName || '').trim() || null
           }
         } catch {

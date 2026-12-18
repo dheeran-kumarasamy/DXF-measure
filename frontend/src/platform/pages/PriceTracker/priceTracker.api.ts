@@ -1,4 +1,5 @@
 import { apiUrl } from "../../services/api";
+import { safeReadJson } from "../../services/platformApi.js";
 import type {
   Bookmark,
   CompareResponse,
@@ -23,19 +24,19 @@ function authHeaders() {
 export async function fetchDistricts(): Promise<District[]> {
   const res = await fetch(apiUrl("/api/prices/districts"));
   if (!res.ok) throw new Error("Failed to fetch districts");
-  return res.json();
+  return safeReadJson(res);
 }
 
 export async function fetchCategories(): Promise<MaterialCategory[]> {
   const res = await fetch(apiUrl("/api/prices/categories"));
   if (!res.ok) throw new Error("Failed to fetch categories");
-  return res.json();
+  return safeReadJson(res);
 }
 
 export async function fetchDistrictPrices(districtId: string, category: string): Promise<PriceRecord[]> {
   const res = await fetch(apiUrl(`/api/prices/district/${districtId}?category=${encodeURIComponent(category)}`));
   if (!res.ok) throw new Error("Failed to fetch district prices");
-  const data = await res.json();
+  const data = await safeReadJson(res);
   return data.prices || [];
 }
 
