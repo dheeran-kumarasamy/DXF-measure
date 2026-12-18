@@ -6,6 +6,7 @@
   "scripts": {
     "dev:dxf": "PYTHONPATH=backend .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload",
     "dev:platform": "npm --prefix platform-backend run dev",
+    "dev:platform:py": "PYTHONPATH=backend .venv/bin/python -m uvicorn platform_app:app --host 127.0.0.1 --port 4000 --reload",
     "dev:frontend": "npm --prefix frontend run dev",
     "build:platform": "npm --prefix platform-backend run build",
     "build:frontend": "npm --prefix frontend run build",
@@ -14,6 +15,8 @@
     "test:frontend": "npm --prefix frontend test",
     "test:dxf": ".venv/bin/python -m pytest backend/tests -v",
     "test:platform": "npm --prefix platform-backend test",
-    "migrate:platform": "npm --prefix platform-backend run migrate"
+    "test:platform:py": "PYTHONPATH=backend .venv/bin/python -m pytest backend/planohub/tests -v",
+    "migrate:platform": "npm --prefix platform-backend run migrate",
+    "migrate:platform:py": "PYTHONPATH=backend .venv/bin/python -m planohub.scripts.migrate"
   }
 }

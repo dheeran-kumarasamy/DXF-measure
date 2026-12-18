@@ -1,0 +1,230 @@
+"""FastAPI routers for /api/boq/* and /projects/* BOQ endpoints."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends, File, Form, UploadFile
+from fastapi.responses import FileResponse
+
+from planohub.core.config import get_boq_upload_max_bytes, get_upload_root
+from planohub.core.exceptions import PlatformError
+from planohub.core.security import get_current_user
+from planohub.core.uploads import read_upload_with_limit, save_bytes_unique
+from planohub.modules.boq import service
+from planohub.modules.boq.parser import parse_boq_file
+
+ALLOWED_MIME_TYPES = {
+    "application/pdf",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+    "application/octet-stream",
+}
+ALLOWED_EXTENSIONS = {".pdf", ".csv", ".xls", ".xlsx"}
+
+
+def _clean_items(raw_items: Any, include_headings: bool = False) -> list[dict[str, Any]]:
+    if not isinstance(raw_items, list):
+        return []
+    out = []
+    for r in raw_items:
+        if not isinstance(r, dict):
+            continue
+        item = str(r.get("item") or "").strip()
+        qty = r.get("qty")
+        uom = str(r.get("uom") or "").strip()
+        if not item or not uom or not str(qty if qty is not None else "").strip():
+            continue
+        src = str(r.get("source") or "architect_standard").strip().lower()
+        if src not in {"architect_additional", "architect_standard", "builder_additional"}:
+            src = "architect_standard"
+        entry: dict[str, Any] = {"item": item, "qty": qty, "uom": uom, "source": src}
+        if include_headings:
+            entry["stageName"] = str(r.get("stageName") or r.get("stage_name") or "").strip() or None
+            entry["heading1"] = str(r.get("heading1") or r.get("heading_1") or "").strip() or None
+            entry["heading2"] = str(r.get("heading2") or r.get("heading_2") or "").strip() or None
+        out.append(entry)
+    return out
+
+
+def _extract_guidance(body: dict[str, Any]) -> dict[str, str] | None:
+    if any(k in body for k in ("materialSpecification", "brandGuidance", "specDocumentUrl")):
+        return {
+            "materialSpecification": str(body.get("materialSpecification") or ""),
+            "brandGuidance": str(body.get("brandGuidance") or ""),
+            "specDocumentUrl": str(body.get("specDocumentUrl") or ""),
+        }
+    return None
+
+
+def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: bool) -> APIRouter:
+    r = APIRouter(prefix=prefix, tags=["boq"])
+
+    if include_parse:
+        @r.post("/parse")
+        async def parse_boq(
+            boq: UploadFile | None = File(default=None),
+            _user: dict[str, Any] = Depends(get_current_user),
+        ):
+            if not boq:
+                raise PlatformError(400, "No file uploaded")
+            raw = await read_upload_with_limit(boq, get_boq_upload_max_bytes())
+            return await parse_boq_file(
+                raw, boq.content_type or "", original_filename=boq.filename or ""
+            )
+
+    @r.post("/{project_id}/upload")
+    async def upload_boq(
+        project_id: str,
+        boq: UploadFile | None = File(default=None),
+        columnMapping: str | None = Form(default=None),
+        mapping: str | None = Form(default=None),
+        user: dict[str, Any] = Depends(get_current_user),
+    ):
+        uid = user.get("userId") or user.get("id") or user.get("sub")
+        if not uid:
+            raise PlatformError(401, "Unauthorized user.")
+        canonical_id = await service.check_project_ownership(project_id, str(uid))
+        if not boq:
+            raise PlatformError(400, "No file uploaded")
+
+        ext = Path(boq.filename or "").suffix.lower()
+        mime = boq.content_type or ""
+        if mime not in ALLOWED_MIME_TYPES and ext not in ALLOWED_EXTENSIONS:
+            raise PlatformError(
+                400, "Invalid file type. Only PDF, Excel, and CSV files are allowed"
+            )
+
+        raw = await read_upload_with_limit(boq, get_boq_upload_max_bytes())
+        saved = save_bytes_unique(
+            get_upload_root() / "boq" / canonical_id, "boq", boq.filename or "boq.xlsx", raw
+        )
+
+        col_map: dict[str, str] | None = None
+        raw_map = columnMapping or mapping
+        if raw_map:
+            try:
+                parsed = json.loads(raw_map)
+                if isinstance(parsed, dict):
+                    col_map = parsed
+            except Exception:
+                col_map = None
+
+        return await service.upload_boq(
+            project_id=canonical_id,
+            user_id=str(uid),
+            file_path=saved,
+            file_name=boq.filename or saved.name,
+            mimetype=mime,
+            file_size=len(raw),
+            file_bytes=raw,
+            column_mapping=col_map,
+        )
+
+    @r.get("/{project_id}/check")
+    async def check_boq(
+        project_id: str, _user: dict[str, Any] = Depends(get_current_user)
+    ):
+        existing = await service.check_existing_boq(project_id)
+        return {"existing": bool(existing), "boq": existing}
+
+    @r.get("/{project_id}/versions")
+    async def get_boq_versions(
+        project_id: str, _user: dict[str, Any] = Depends(get_current_user)
+    ):
+        return await service.get_boq_versions(project_id)
+
+    @r.post("/{project_id}/items")
+    async def submit_boq_items(
+        project_id: str,
+        body: dict[str, Any] = Body(...),
+        user: dict[str, Any] = Depends(get_current_user),
+    ):
+        uid = user.get("userId") or user.get("id") or user.get("sub")
+        if not uid:
+            raise PlatformError(401, "Unauthorized user")
+        canonical_id = await service.check_project_ownership(project_id, str(uid))
+        items = _clean_items(body.get("items"), include_headings=True)
+        if not items:
+            raise PlatformError(400, "At least one BOQ item with quantity is required")
+        guidance = _extract_guidance(body)
+        boq = await service.save_json_boq(canonical_id, str(uid), items, guidance)
+        return {"message": "BOQ submitted successfully", "boq": boq}
+
+    @r.patch("/{project_id}/items")
+    async def update_boq_items(
+        project_id: str,
+        body: dict[str, Any] = Body(...),
+        user: dict[str, Any] = Depends(get_current_user),
+    ):
+        uid = user.get("userId") or user.get("id") or user.get("sub")
+        if not uid:
+            raise PlatformError(401, "Unauthorized user")
+        canonical_id = await service.check_project_ownership(project_id, str(uid))
+        items = _clean_items(body.get("items"), include_headings=False)
+        if not items:
+            raise PlatformError(400, "At least one BOQ item is required")
+
+        raw_ver = body.get("boqVersionNumber")
+        ver_num: int | None = None
+        if raw_ver not in (None, ""):
+            try:
+                ver_num = int(str(raw_ver))
+            except ValueError as exc:
+                raise PlatformError(
+                    400, "boqVersionNumber must be a positive integer"
+                ) from exc
+            if ver_num <= 0:
+                raise PlatformError(400, "boqVersionNumber must be a positive integer")
+
+        guidance = _extract_guidance(body)
+        boq = await service.update_boq_items(
+            canonical_id, str(uid), items, ver_num, guidance
+        )
+        return {"message": "BOQ updated successfully", "boq": boq, "items": items}
+
+    if include_get_root:
+        @r.get("/{project_id}")
+        async def get_boq(
+            project_id: str,
+            version: str | None = None,
+            _user: dict[str, Any] = Depends(get_current_user),
+        ):
+            ver_num: int | None = None
+            if version and version.strip():
+                try:
+                    n = int(version.strip())
+                    if n > 0:
+                        ver_num = n
+                except ValueError:
+                    pass
+            res = await service.get_boq_by_project(project_id, ver_num)
+            if not res:
+                raise PlatformError(404, "BOQ not found")
+            return res
+
+    @r.get("/{project_id}/download")
+    async def download_boq(
+        project_id: str, _user: dict[str, Any] = Depends(get_current_user)
+    ):
+        boq = await service.get_boq_by_project(project_id)
+        if not boq:
+            raise PlatformError(404, "BOQ not found")
+        fp = Path(boq.get("file_path") or "")
+        if not fp.is_file():
+            raise PlatformError(404, "BOQ file missing on disk")
+        return FileResponse(path=str(fp), filename=boq.get("file_name") or fp.name)
+
+    @r.delete("/{project_id}")
+    async def delete_boq(
+        project_id: str, _user: dict[str, Any] = Depends(get_current_user)
+    ):
+        return await service.delete_boq(project_id)
+
+    return r
+
+
+api_boq_router = _build_boq_router("/api/boq", include_parse=True, include_get_root=True)
+projects_boq_router = _build_boq_router("/projects", include_parse=False, include_get_root=False)

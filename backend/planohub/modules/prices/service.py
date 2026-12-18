@@ -1,0 +1,572 @@
+"""Market price tracker queries, comparison, bookmarks, alerts, and inquiries."""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime
+from typing import Any
+
+from planohub.core.db import execute, query_all, query_one
+from planohub.core.exceptions import PlatformError
+from planohub.core.json_utils import serialize_row, serialize_rows
+
+
+def _parse_range_to_days(range_str: str | None) -> int:
+    if not range_str:
+        return 90
+    match = re.match(r"^(\d+)(d)?$", range_str.strip(), re.I)
+    if not match:
+        return 90
+    days = int(match.group(1))
+    if days <= 0:
+        return 90
+    return min(days, 365)
+
+
+def _resolve_trend(latest: float, baseline: float | None) -> tuple[str, float]:
+    if baseline is None or baseline <= 0:
+        return ("stable", 0.0)
+    pct = round(((latest - baseline) / baseline) * 100.0, 2)
+    if abs(pct) < 0.5:
+        return ("stable", pct)
+    return ("up" if pct > 0 else "down", pct)
+
+
+def _iso_str(val: Any) -> str:
+    if isinstance(val, (datetime, date)):
+        return val.isoformat()
+    if val:
+        return str(val)
+    return ""
+
+
+async def get_all_districts() -> list[dict[str, Any]]:
+    rows = await query_all(
+        "SELECT id, name, region, lat, lng FROM districts ORDER BY name ASC"
+    )
+    return serialize_rows(rows)
+
+
+async def get_all_categories_with_materials() -> list[dict[str, Any]]:
+    rows = await query_all(
+        """
+        SELECT
+          c.id AS category_id,
+          c.name AS category_name,
+          c.icon,
+          c.sort_order AS category_sort,
+          m.id AS material_id,
+          m.name AS material_name,
+          m.unit,
+          m.sort_order AS material_sort
+        FROM material_categories c
+        LEFT JOIN materials m ON m.category_id = c.id
+        ORDER BY c.sort_order ASC, c.name ASC, m.sort_order ASC, m.name ASC
+        """
+    )
+    cats: dict[str, dict[str, Any]] = {}
+    for row in serialize_rows(rows):
+        cid = str(row["category_id"])
+        if cid not in cats:
+            cats[cid] = {
+                "id": cid,
+                "name": row["category_name"],
+                "icon": row["icon"],
+                "materials": [],
+            }
+        if row.get("material_id"):
+            cats[cid]["materials"].append(
+                {
+                    "id": str(row["material_id"]),
+                    "categoryId": cid,
+                    "name": row["material_name"],
+                    "unit": row["unit"],
+                }
+            )
+    return list(cats.values())
+
+
+async def _resolve_district(district_input: str) -> dict[str, Any] | None:
+    row = await query_one(
+        "SELECT id, name FROM districts WHERE id::text = %s OR LOWER(name) = LOWER(%s) LIMIT 1",
+        (district_input, district_input),
+    )
+    return serialize_row(row)
+
+
+async def _resolve_category(category_input: str) -> dict[str, Any] | None:
+    row = await query_one(
+        "SELECT id, name FROM material_categories WHERE id::text = %s OR LOWER(name) = LOWER(%s) LIMIT 1",
+        (category_input, category_input),
+    )
+    return serialize_row(row)
+
+
+async def get_district_category_prices(
+    district_input: str, category_input: str, *, hierarchy: bool = False
+) -> dict[str, Any]:
+    district = await _resolve_district(district_input)
+    if not district:
+        raise PlatformError(404, "District not found")
+    category = await _resolve_category(category_input)
+    if not category:
+        raise PlatformError(404, "Category not found")
+
+    if hierarchy:
+        rows = await query_all(
+            """
+            WITH admin_prices AS (
+              SELECT DISTINCT ON (pr.material_id)
+                pr.material_id, pr.price, pr.brand_name, pr.scraped_at
+              FROM price_records pr
+              WHERE pr.district_id = %s
+                AND pr.source ILIKE '%%admin%%'
+              ORDER BY pr.material_id, pr.scraped_at DESC
+            ),
+            dealer_avg AS (
+              SELECT dp.material_id, AVG(dp.price) AS price
+              FROM dealer_prices dp
+              JOIN dealers d ON d.id = dp.dealer_id
+              WHERE d.is_approved = true
+                AND dp.is_active = true
+                AND (
+                  LOWER(TRIM(COALESCE(d.city, ''))) = LOWER(TRIM(%s))
+                  OR LOWER(TRIM(COALESCE(d.location, ''))) LIKE '%%' || LOWER(TRIM(%s)) || '%%'
+                )
+              GROUP BY dp.material_id
+            ),
+            scraped AS (
+              SELECT DISTINCT ON (pr.material_id)
+                pr.material_id, pr.price, pr.brand_name, pr.scraped_at
+              FROM price_records pr
+              WHERE pr.district_id = %s
+                AND pr.source NOT ILIKE '%%admin%%'
+              ORDER BY pr.material_id, pr.scraped_at DESC
+            )
+            SELECT
+              m.id AS material_id,
+              m.name AS material_name,
+              m.unit,
+              COALESCE(ap.price, da.price, sc.price, 0) AS latest_price,
+              CASE
+                WHEN ap.price IS NOT NULL THEN ap.brand_name
+                WHEN da.price IS NOT NULL THEN NULL
+                ELSE sc.brand_name
+              END AS brand_name,
+              CASE
+                WHEN ap.price IS NOT NULL THEN 'admin'
+                WHEN da.price IS NOT NULL THEN 'dealer_avg'
+                WHEN sc.price IS NOT NULL THEN 'scraped'
+                ELSE 'unavailable'
+              END AS source,
+              CASE
+                WHEN ap.price IS NOT NULL THEN ap.scraped_at
+                WHEN da.price IS NOT NULL THEN NOW()
+                WHEN sc.price IS NOT NULL THEN sc.scraped_at
+                ELSE NOW()
+              END AS last_updated
+            FROM materials m
+            JOIN material_categories c ON c.id = m.category_id
+            LEFT JOIN admin_prices ap ON ap.material_id = m.id
+            LEFT JOIN dealer_avg da ON da.material_id = m.id
+            LEFT JOIN scraped sc ON sc.material_id = m.id
+            WHERE c.id = %s
+            ORDER BY m.sort_order ASC, m.name ASC
+            """,
+            (district["id"], district["name"], district["name"], district["id"], category["id"]),
+        )
+        prices = []
+        for row in serialize_rows(rows):
+            brand = row.get("brand_name")
+            prices.append(
+                {
+                    "materialPriceId": f"{row['material_id']}:{str(brand or 'generic').lower()}",
+                    "materialId": row["material_id"],
+                    "materialName": row["material_name"],
+                    "brandName": brand or None,
+                    "unit": row["unit"],
+                    "price": float(row["latest_price"]) if row.get("latest_price") else 0.0,
+                    "trend": "stable",
+                    "percentChange": 0.0,
+                    "source": row.get("source") or "scraped",
+                    "lastUpdated": _iso_str(row.get("last_updated")),
+                }
+            )
+        return {"district": district, "category": category, "prices": prices}
+
+    rows = await query_all(
+        """
+        WITH latest AS (
+          SELECT DISTINCT ON (pr.material_id, COALESCE(pr.brand_name, ''))
+            pr.material_id,
+            pr.price,
+            pr.brand_name,
+            pr.source,
+            pr.scraped_at
+          FROM price_records pr
+          WHERE pr.district_id = %s
+          ORDER BY pr.material_id, COALESCE(pr.brand_name, ''), pr.scraped_at DESC
+        ),
+        baseline AS (
+          SELECT DISTINCT ON (pr.material_id, COALESCE(pr.brand_name, ''))
+            pr.material_id,
+            pr.brand_name,
+            pr.price,
+            pr.scraped_at
+          FROM price_records pr
+          JOIN latest l ON l.material_id = pr.material_id
+            AND COALESCE(l.brand_name, '') = COALESCE(pr.brand_name, '')
+          WHERE pr.district_id = %s
+            AND pr.scraped_at <= l.scraped_at - interval '30 days'
+          ORDER BY pr.material_id, COALESCE(pr.brand_name, ''), pr.scraped_at DESC
+        )
+        SELECT
+          m.id AS material_id,
+          m.name AS material_name,
+          m.unit,
+          l.price AS latest_price,
+          l.brand_name,
+          l.source,
+          l.scraped_at AS last_updated,
+          b.price AS baseline_price
+        FROM materials m
+        JOIN material_categories c ON c.id = m.category_id
+        LEFT JOIN latest l ON l.material_id = m.id
+        LEFT JOIN baseline b ON b.material_id = m.id
+          AND COALESCE(b.brand_name, '') = COALESCE(l.brand_name, '')
+        WHERE c.id = %s
+        ORDER BY m.sort_order ASC, m.name ASC, COALESCE(l.brand_name, '') ASC
+        """,
+        (district["id"], district["id"], category["id"]),
+    )
+    prices = []
+    for row in serialize_rows(rows):
+        latest_price = float(row["latest_price"]) if row.get("latest_price") else 0.0
+        baseline_price = (
+            float(row["baseline_price"]) if row.get("baseline_price") else None
+        )
+        trend, pct = _resolve_trend(latest_price, baseline_price)
+        brand = row.get("brand_name")
+        prices.append(
+            {
+                "materialPriceId": f"{row['material_id']}:{str(brand or 'generic').lower()}",
+                "materialId": row["material_id"],
+                "materialName": row["material_name"],
+                "brandName": brand or None,
+                "unit": row["unit"],
+                "price": latest_price,
+                "trend": trend,
+                "percentChange": pct,
+                "source": row.get("source") or "n/a",
+                "lastUpdated": _iso_str(row.get("last_updated")),
+            }
+        )
+    return {"district": district, "category": category, "prices": prices}
+
+
+async def compare_district_prices(
+    district_inputs: list[str], category_input: str
+) -> dict[str, Any]:
+    category = await _resolve_category(category_input)
+    if not category:
+        raise PlatformError(400, "Category not found")
+
+    trimmed = [d.strip() for d in district_inputs if d and d.strip()]
+    if len(trimmed) < 2:
+        raise PlatformError(400, "At least 2 districts required for comparison")
+
+    selected: list[dict[str, Any]] = []
+    for item in trimmed[:4]:
+        d = await _resolve_district(item)
+        if d:
+            selected.append(d)
+
+    if len(selected) < 2:
+        raise PlatformError(400, "At least 2 valid districts are required")
+
+    mat_rows = await query_all(
+        "SELECT id, name, unit FROM materials WHERE category_id = %s ORDER BY sort_order ASC, name ASC",
+        (category["id"],),
+    )
+
+    district_map: dict[str, dict[str, float | None]] = {}
+    for d in selected:
+        rows = await query_all(
+            """
+            WITH latest AS (
+              SELECT DISTINCT ON (pr.material_id)
+                pr.material_id, pr.price
+              FROM price_records pr
+              WHERE pr.district_id = %s
+              ORDER BY pr.material_id, pr.scraped_at DESC
+            )
+            SELECT m.id AS material_id, latest.price
+            FROM materials m
+            LEFT JOIN latest ON latest.material_id = m.id
+            WHERE m.category_id = %s
+            ORDER BY m.sort_order ASC, m.name ASC
+            """,
+            (d["id"], category["id"]),
+        )
+        district_map[d["name"].lower()] = {
+            str(r["material_id"]): (float(r["price"]) if r.get("price") else None)
+            for r in rows
+        }
+
+    return {
+        "category": category,
+        "materials": [
+            {
+                "materialId": str(r["id"]),
+                "materialName": r["name"],
+                "unit": r["unit"],
+            }
+            for r in mat_rows
+        ],
+        "districts": {
+            d["name"].lower(): district_map[d["name"].lower()] for d in selected
+        },
+    }
+
+
+async def get_price_history(
+    material_id: str, district_id: str, range_str: str | None = None
+) -> list[dict[str, Any]]:
+    days = _parse_range_to_days(range_str)
+    rows = await query_all(
+        """
+        SELECT
+          scraped_at::date AS date,
+          AVG(price)::numeric(12,2) AS price,
+          MIN(source) AS source
+        FROM price_records
+        WHERE material_id = %s
+          AND district_id = %s
+          AND scraped_at >= now() - (%s || ' days')::interval
+        GROUP BY scraped_at::date
+        ORDER BY date ASC
+        """,
+        (material_id, district_id, str(days)),
+    )
+    return [
+        {"date": row["date"], "price": float(row["price"]), "source": row["source"]}
+        for row in serialize_rows(rows)
+    ]
+
+
+async def get_bookmarks(user_id: str) -> list[dict[str, Any]]:
+    rows = await query_all(
+        """
+        SELECT ub.id, ub.district_id, d.name AS district_name, ub.created_at
+        FROM user_bookmarks ub
+        JOIN districts d ON d.id = ub.district_id
+        WHERE ub.user_id = %s
+        ORDER BY ub.created_at DESC
+        """,
+        (user_id,),
+    )
+    return serialize_rows(rows)
+
+
+async def add_bookmark(user_id: str, district_id: str) -> dict[str, Any]:
+    row = await query_one(
+        """
+        INSERT INTO user_bookmarks (user_id, district_id)
+        VALUES (%s, %s)
+        ON CONFLICT (user_id, district_id)
+        DO UPDATE SET district_id = EXCLUDED.district_id
+        RETURNING id, user_id, district_id, created_at
+        """,
+        (user_id, district_id),
+    )
+    return serialize_row(row) or {}
+
+
+async def delete_bookmark(user_id: str, bookmark_id: str) -> int:
+    return await execute(
+        "DELETE FROM user_bookmarks WHERE id = %s AND user_id = %s",
+        (bookmark_id, user_id),
+    )
+
+
+async def get_alerts(user_id: str) -> list[dict[str, Any]]:
+    rows = await query_all(
+        """
+        SELECT
+          pa.id,
+          pa.material_id,
+          m.name AS material_name,
+          pa.district_id,
+          d.name AS district_name,
+          pa.condition,
+          pa.threshold,
+          pa.is_active,
+          pa.last_triggered_at,
+          pa.created_at,
+          pa.updated_at
+        FROM price_alerts pa
+        JOIN materials m ON m.id = pa.material_id
+        JOIN districts d ON d.id = pa.district_id
+        WHERE pa.user_id = %s
+        ORDER BY pa.created_at DESC
+        """,
+        (user_id,),
+    )
+    return serialize_rows(rows)
+
+
+async def create_alert(
+    user_id: str,
+    *,
+    material_id: str,
+    district_id: str,
+    condition: str,
+    threshold: float,
+) -> dict[str, Any]:
+    row = await query_one(
+        """
+        INSERT INTO price_alerts (
+          user_id, material_id, district_id, condition, threshold, is_active, created_at, updated_at
+        )
+        VALUES (%s, %s, %s, %s, %s, true, now(), now())
+        RETURNING *
+        """,
+        (user_id, material_id, district_id, condition, threshold),
+    )
+    return serialize_row(row) or {}
+
+
+async def update_alert(
+    user_id: str,
+    alert_id: str,
+    *,
+    condition: str | None = None,
+    threshold: float | None = None,
+    is_active: bool | None = None,
+) -> dict[str, Any] | None:
+    existing = await query_one(
+        "SELECT * FROM price_alerts WHERE id = %s AND user_id = %s LIMIT 1",
+        (alert_id, user_id),
+    )
+    if not existing:
+        return None
+    updated = await query_one(
+        """
+        UPDATE price_alerts
+        SET
+          condition = COALESCE(%s, condition),
+          threshold = COALESCE(%s, threshold),
+          is_active = COALESCE(%s, is_active),
+          updated_at = now()
+        WHERE id = %s AND user_id = %s
+        RETURNING *
+        """,
+        (condition, threshold, is_active, alert_id, user_id),
+    )
+    return serialize_row(updated)
+
+
+async def delete_alert(user_id: str, alert_id: str) -> int:
+    return await execute(
+        "DELETE FROM price_alerts WHERE id = %s AND user_id = %s",
+        (alert_id, user_id),
+    )
+
+
+async def get_notifications(user_id: str, unread_only: bool = False) -> list[dict[str, Any]]:
+    rows = await query_all(
+        """
+        SELECT id, user_id, message, is_read, metadata, created_at
+        FROM notifications
+        WHERE user_id = %s AND (%s::boolean = false OR is_read = false)
+        ORDER BY created_at DESC
+        LIMIT 200
+        """,
+        (user_id, unread_only),
+    )
+    return serialize_rows(rows)
+
+
+async def create_product_inquiry(
+    user_id: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    row = await query_one(
+        """
+        INSERT INTO product_inquiries (
+          user_id, material_id, district_id, requested_quantity, specification,
+          requested_location, requested_phone_number, quoted_price, status, created_at, updated_at
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', now(), now())
+        RETURNING
+          id, user_id, material_id, district_id, requested_quantity, specification,
+          requested_location, requested_phone_number, quoted_price, status,
+          admin_notes, resolved_at, created_at, updated_at
+        """,
+        (
+            user_id,
+            payload["material_id"],
+            payload["district_id"],
+            payload["requested_quantity"],
+            payload["specification"],
+            payload["requested_location"],
+            payload["requested_phone_number"],
+            payload.get("quoted_price"),
+        ),
+    )
+    return serialize_row(row) or {}
+
+
+async def get_material_prices_with_dealers(
+    material_id: str, district_filter: str | None = None
+) -> dict[str, Any]:
+    market_sql = """
+      WITH latest AS (
+        SELECT DISTINCT ON (pr.material_id, pr.district_id)
+          pr.price, pr.source, pr.scraped_at, pr.district_id
+        FROM price_records pr
+        WHERE pr.material_id = %s
+        ORDER BY pr.material_id, pr.district_id, pr.scraped_at DESC
+      )
+      SELECT
+        'market' AS source_type,
+        d.name AS location,
+        d.region,
+        l.price,
+        l.source,
+        l.scraped_at
+      FROM latest l
+      JOIN districts d ON d.id = l.district_id
+    """
+    m_params: list[Any] = [material_id]
+    if district_filter:
+        market_sql += " WHERE d.name = %s OR d.region = %s"
+        m_params.extend([district_filter, district_filter])
+    market_sql += " ORDER BY l.price ASC"
+    market_rows = serialize_rows(await query_all(market_sql, m_params))
+
+    dealer_sql = """
+      SELECT
+        'dealer' AS source_type,
+        d.shop_name AS location,
+        d.city AS location_detail,
+        dp.price,
+        d.user_id AS dealer_id,
+        dp.updated_at AS last_updated
+      FROM dealer_prices dp
+      JOIN dealers d ON d.id = dp.dealer_id
+      WHERE dp.material_id = %s AND dp.is_active = true AND d.is_approved = true
+    """
+    d_params: list[Any] = [material_id]
+    if district_filter:
+        dealer_sql += " AND (d.city = %s OR d.state = %s)"
+        d_params.extend([district_filter, district_filter])
+    dealer_sql += " ORDER BY dp.price ASC"
+    dealer_rows = serialize_rows(await query_all(dealer_sql, d_params))
+
+    combined = sorted(
+        [*market_rows, *dealer_rows], key=lambda item: float(item.get("price") or 0)
+    )
+    return {
+        "marketPrices": market_rows,
+        "dealerPrices": dealer_rows,
+        "combined": combined,
+    }

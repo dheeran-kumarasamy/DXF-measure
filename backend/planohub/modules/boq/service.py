@@ -1,0 +1,473 @@
+"""BOQ persistence, versioning, notifications, ownership checks, and deletion."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+from planohub.core.db import execute, query_all, query_one, transaction
+from planohub.core.exceptions import PlatformError
+from planohub.core.json_utils import serialize_row
+from planohub.modules.boq.parser import parse_boq_file
+from planohub.modules.projects.service import resolve_canonical_project_id
+
+_has_guidance_cache: bool | None = None
+
+
+async def _has_boq_guidance_columns() -> bool:
+    global _has_guidance_cache
+    if _has_guidance_cache is not None:
+        return _has_guidance_cache
+    row = await query_one(
+        """
+        SELECT COUNT(*)::int AS cnt FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'boqs'
+          AND column_name IN ('material_specification', 'brand_guidance', 'spec_document_url')
+        """
+    )
+    _has_guidance_cache = int((row or {}).get("cnt") or 0) >= 3
+    return _has_guidance_cache
+
+
+async def check_project_ownership(incoming_project_id: str, user_id: str) -> str:
+    row = await query_one(
+        """
+        SELECT p.id
+        FROM projects p
+        JOIN users requester ON requester.id = %s
+        JOIN users project_architect ON project_architect.id = p.architect_id
+        WHERE p.id = %s AND LOWER(requester.role) = 'architect'
+          AND (p.architect_id = requester.id
+               OR (requester.organization_id IS NOT NULL
+                   AND requester.organization_id = project_architect.organization_id))
+        LIMIT 1
+        """,
+        (user_id, incoming_project_id),
+    )
+    if row:
+        return str(row["id"])
+
+    mapped = await query_one(
+        """
+        SELECT p.id
+        FROM boq_projects bp
+        JOIN users requester ON requester.id = %s
+        JOIN projects p ON p.id = COALESCE(
+            bp.source_project_id,
+            CASE WHEN bp.notes ~ 'source_project_id:[0-9a-fA-F-]{36}'
+                 THEN substring(bp.notes from 'source_project_id:([0-9a-fA-F-]{36})')::uuid
+                 ELSE NULL END
+        )
+        JOIN users project_architect ON project_architect.id = p.architect_id
+        WHERE bp.id = %s AND LOWER(requester.role) = 'architect'
+          AND (p.architect_id = requester.id
+               OR (requester.organization_id IS NOT NULL
+                   AND requester.organization_id = project_architect.organization_id))
+        LIMIT 1
+        """,
+        (user_id, incoming_project_id),
+    )
+    if mapped:
+        return str(mapped["id"])
+
+    raise PlatformError(
+        403, "You do not have access to this project.", use_message_key=True
+    )
+
+
+async def _notify_invited_builders_on_revision(
+    conn: Any, target_project_id: str, actor_user_id: str
+) -> int:
+    proj = await (
+        await conn.execute("SELECT id, name FROM projects WHERE id = %s LIMIT 1", (target_project_id,))
+    ).fetchone()
+    proj_name = str((proj or {}).get("name") or "Project")
+
+    builders = await (
+        await conn.execute(
+            """
+            SELECT DISTINCT ui.user_id
+            FROM user_invites ui
+            JOIN users u ON u.id = ui.user_id
+            WHERE ui.project_id = %s AND ui.role = 'builder'
+              AND ui.accepted_at IS NOT NULL AND ui.user_id IS NOT NULL
+              AND COALESCE(u.is_active, true) = true
+            """,
+            (target_project_id,),
+        )
+    ).fetchall()
+    if not builders:
+        return 0
+
+    msg = f"BOQ has been revised for {proj_name}. Please review the update and resubmit your estimate."
+    for b in builders:
+        await conn.execute(
+            """
+            INSERT INTO notifications (user_id, message, is_read, metadata, created_at)
+            VALUES (%s, %s, false, %s::jsonb, now())
+            """,
+            (
+                b["user_id"],
+                msg,
+                json.dumps(
+                    {
+                        "type": "BOQ_REVISED_RESUBMIT_ESTIMATE",
+                        "projectId": target_project_id,
+                        "projectName": proj_name,
+                        "triggeredBy": actor_user_id,
+                    }
+                ),
+            ),
+        )
+
+    await conn.execute(
+        """
+        INSERT INTO audit_logs (project_id, user_id, action, metadata)
+        VALUES (%s, %s, 'BOQ_REVISED_NOTIFY_BUILDERS', %s::jsonb)
+        """,
+        (
+            target_project_id,
+            actor_user_id,
+            json.dumps(
+                {
+                    "recipients": len(builders),
+                    "projectName": proj_name,
+                    "reason": "request_estimate_resubmission",
+                }
+            ),
+        ),
+    )
+    return len(builders)
+
+
+async def upload_boq(
+    *,
+    project_id: str,
+    user_id: str,
+    file_path: Path,
+    file_name: str,
+    mimetype: str,
+    file_size: int,
+    file_bytes: bytes,
+    column_mapping: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    parsed = await parse_boq_file(
+        file_bytes, mimetype, override_mapping=column_mapping, original_filename=file_name
+    )
+    safe_type = str(mimetype or "application/octet-stream")[:50]
+
+    try:
+        async with transaction() as conn:
+            nv = await (
+                await conn.execute(
+                    "SELECT COALESCE(MAX(version_number), 0) + 1 AS next_version FROM boqs WHERE project_id = %s",
+                    (project_id,),
+                )
+            ).fetchone()
+            next_version = int((nv or {}).get("next_version") or 1)
+
+            inserted = await (
+                await conn.execute(
+                    """
+                    INSERT INTO boqs (
+                        project_id, uploaded_by, file_name, file_path, file_type, file_size,
+                        column_mapping, parsed_data, version_number
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
+                    RETURNING *
+                    """,
+                    (
+                        project_id,
+                        user_id,
+                        file_name,
+                        str(file_path),
+                        safe_type,
+                        file_size,
+                        json.dumps(parsed["mapping"]),
+                        json.dumps(parsed["items"]),
+                        next_version,
+                    ),
+                )
+            ).fetchone()
+
+            try:
+                async with conn.transaction():
+                    await conn.execute(
+                        "UPDATE projects SET boq_id = %s WHERE id = %s",
+                        (inserted["id"], project_id),
+                    )
+            except psycopg.Error as err:
+                if err.sqlstate != "42703":
+                    raise
+
+            if next_version > 1:
+                await _notify_invited_builders_on_revision(conn, project_id, user_id)
+
+            await conn.execute(
+                "UPDATE user_invites SET expires_at = CURRENT_TIMESTAMP WHERE project_id = %s AND accepted_at IS NULL",
+                (project_id,),
+            )
+    except Exception:
+        file_path.unlink(missing_ok=True)
+        raise
+
+    return {"message": "BOQ uploaded successfully", "boq": serialize_row(inserted)}
+
+
+async def check_existing_boq(project_id: str) -> dict[str, Any] | None:
+    row = await query_one(
+        "SELECT id, file_name FROM boqs WHERE project_id = %s ORDER BY version_number DESC LIMIT 1",
+        (project_id,),
+    )
+    return serialize_row(row)
+
+
+async def get_boq_by_project(
+    project_id: str, version_number: int | None = None
+) -> dict[str, Any] | None:
+    params: list[Any] = [project_id]
+    ver_filter = ""
+    if version_number and version_number > 0:
+        ver_filter = "AND b.version_number = %s"
+        params.append(version_number)
+
+    has_g = await _has_boq_guidance_columns()
+    g_select = (
+        "b.material_specification, b.brand_guidance, b.spec_document_url,"
+        if has_g
+        else "NULL::text AS material_specification, NULL::text AS brand_guidance, NULL::text AS spec_document_url,"
+    )
+    row = await query_one(
+        f"""
+        SELECT b.id, b.project_id, b.version_number, b.file_name, b.file_path, b.file_type,
+               b.file_size, b.column_mapping, b.parsed_data, {g_select}
+               b.uploaded_at, COALESCE(u.email, '') AS uploaded_by_name
+        FROM boqs b
+        LEFT JOIN users u ON b.uploaded_by = u.id
+        WHERE b.project_id = %s {ver_filter}
+        ORDER BY b.version_number DESC
+        LIMIT 1
+        """,
+        params,
+    )
+    if not row:
+        return None
+    res = serialize_row(row) or {}
+    items = res.get("parsed_data") if isinstance(res.get("parsed_data"), list) else []
+    if not items and res.get("file_path") and res.get("column_mapping"):
+        try:
+            fp = Path(res["file_path"])
+            if fp.is_file():
+                mapping = (
+                    json.loads(res["column_mapping"])
+                    if isinstance(res["column_mapping"], str)
+                    else res["column_mapping"]
+                )
+                ext = fp.suffix.lower()
+                mime = (
+                    "application/pdf"
+                    if ext == ".pdf"
+                    else (
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        if ext in {".xlsx", ".xls"}
+                        else "text/csv"
+                    )
+                )
+                parsed = await parse_boq_file(fp.read_bytes(), mime, mapping, fp.name)
+                items = parsed.get("items") or []
+        except Exception:
+            items = []
+    res["items"] = items
+    return res
+
+
+async def get_boq_versions(project_id: str) -> dict[str, Any]:
+    canonical_id = await resolve_canonical_project_id(project_id)
+    rows = await query_all(
+        """
+        SELECT b.id, b.version_number, b.file_name, b.uploaded_at, b.file_size,
+               u.email AS uploaded_by_email
+        FROM boqs b
+        LEFT JOIN users u ON b.uploaded_by = u.id
+        WHERE b.project_id = %s
+        ORDER BY b.version_number DESC
+        """,
+        (canonical_id,),
+    )
+    if rows:
+        return {
+            "projectId": canonical_id,
+            "versions": [
+                {
+                    "version": r["version_number"],
+                    "id": str(r["id"]),
+                    "fileName": r["file_name"],
+                    "uploadedAt": r["uploaded_at"].isoformat() if r.get("uploaded_at") else None,
+                    "fileSize": r["file_size"],
+                    "uploadedBy": r.get("uploaded_by_email") or "System",
+                    "uploadedByEmail": r.get("uploaded_by_email"),
+                }
+                for r in rows
+            ],
+            "hasVersions": True,
+        }
+    return {"projectId": canonical_id, "versions": [], "hasVersions": False}
+
+
+async def save_json_boq(
+    project_id: str,
+    user_id: str,
+    items: list[dict[str, Any]],
+    guidance: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    canonical_id = await resolve_canonical_project_id(project_id)
+    has_g = await _has_boq_guidance_columns()
+
+    async with transaction() as conn:
+        nv = await (
+            await conn.execute(
+                "SELECT COALESCE(MAX(version_number), 0) + 1 AS next_version FROM boqs WHERE project_id = %s",
+                (canonical_id,),
+            )
+        ).fetchone()
+        next_ver = int((nv or {}).get("next_version") or 1)
+        fname = f"Manual BOQ v{next_ver}"
+
+        if has_g:
+            ins = await (
+                await conn.execute(
+                    """
+                    INSERT INTO boqs (
+                        project_id, uploaded_by, file_name, file_path, file_type, file_size,
+                        parsed_data, version_number, material_specification, brand_guidance, spec_document_url
+                    )
+                    VALUES (%s, %s, %s, '', 'application/json', 0, %s::jsonb, %s, %s, %s, %s)
+                    RETURNING id, version_number
+                    """,
+                    (
+                        canonical_id,
+                        user_id,
+                        fname,
+                        json.dumps(items),
+                        next_ver,
+                        str((guidance or {}).get("materialSpecification") or "").strip() or None,
+                        str((guidance or {}).get("brandGuidance") or "").strip() or None,
+                        str((guidance or {}).get("specDocumentUrl") or "").strip() or None,
+                    ),
+                )
+            ).fetchone()
+        else:
+            ins = await (
+                await conn.execute(
+                    """
+                    INSERT INTO boqs (
+                        project_id, uploaded_by, file_name, file_path, file_type, file_size,
+                        parsed_data, version_number
+                    )
+                    VALUES (%s, %s, %s, '', 'application/json', 0, %s::jsonb, %s)
+                    RETURNING id, version_number
+                    """,
+                    (canonical_id, user_id, fname, json.dumps(items), next_ver),
+                )
+            ).fetchone()
+
+        boq_id = str(ins["id"])
+        try:
+            async with conn.transaction():
+                await conn.execute(
+                    "UPDATE projects SET boq_id = %s WHERE id = %s",
+                    (boq_id, canonical_id),
+                )
+        except psycopg.Error as err:
+            if err.sqlstate != "42703":
+                raise
+
+    return {
+        "id": boq_id,
+        "project_id": canonical_id,
+        "version_number": next_ver,
+        "items": items,
+    }
+
+
+async def update_boq_items(
+    project_id: str,
+    user_id: str,
+    items: list[dict[str, Any]],
+    version_number: int | None = None,
+    guidance: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    canonical_id = await resolve_canonical_project_id(project_id)
+    if version_number:
+        target = await query_one(
+            "SELECT id, version_number FROM boqs WHERE project_id = %s AND version_number = %s LIMIT 1",
+            (canonical_id, version_number),
+        )
+    else:
+        target = await query_one(
+            "SELECT id, version_number FROM boqs WHERE project_id = %s ORDER BY version_number DESC LIMIT 1",
+            (canonical_id,),
+        )
+    if not target:
+        raise PlatformError(
+            400,
+            f"BOQ version v{version_number} not found for this project"
+            if version_number
+            else "BOQ not found",
+        )
+
+    has_g = await _has_boq_guidance_columns()
+    if has_g:
+        row = await query_one(
+            """
+            UPDATE boqs
+            SET parsed_data = %s::jsonb,
+                uploaded_by = %s,
+                uploaded_at = CURRENT_TIMESTAMP,
+                material_specification = CASE WHEN %s::boolean THEN %s ELSE material_specification END,
+                brand_guidance = CASE WHEN %s::boolean THEN %s ELSE brand_guidance END,
+                spec_document_url = CASE WHEN %s::boolean THEN %s ELSE spec_document_url END
+            WHERE id = %s
+            RETURNING *
+            """,
+            (
+                json.dumps(items),
+                user_id,
+                guidance is not None,
+                str((guidance or {}).get("materialSpecification") or "").strip() or None,
+                guidance is not None,
+                str((guidance or {}).get("brandGuidance") or "").strip() or None,
+                guidance is not None,
+                str((guidance or {}).get("specDocumentUrl") or "").strip() or None,
+                target["id"],
+            ),
+        )
+    else:
+        row = await query_one(
+            """
+            UPDATE boqs
+            SET parsed_data = %s::jsonb, uploaded_by = %s, uploaded_at = CURRENT_TIMESTAMP
+            WHERE id = %s RETURNING *
+            """,
+            (json.dumps(items), user_id, target["id"]),
+        )
+    if not row:
+        raise PlatformError(400, "BOQ not found")
+    return serialize_row(row) or {}
+
+
+async def delete_boq(project_id: str) -> dict[str, str]:
+    async with transaction() as conn:
+        rows = await (
+            await conn.execute("SELECT id, file_path FROM boqs WHERE project_id = %s", (project_id,))
+        ).fetchall()
+        if not rows:
+            raise PlatformError(400, "BOQ not found")
+        for r in rows:
+            if r.get("file_path"):
+                Path(r["file_path"]).unlink(missing_ok=True)
+        await conn.execute("UPDATE projects SET boq_id = NULL WHERE id = %s", (project_id,))
+        await conn.execute("DELETE FROM boqs WHERE project_id = %s", (project_id,))
+    return {"message": "BOQ deleted successfully"}
