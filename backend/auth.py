@@ -34,7 +34,7 @@ def get_google_client_id() -> str:
 
 
 def get_jwt_secret() -> str:
-    return os.environ.get("JWT_SECRET", "").strip()
+    return (os.environ.get("JWT_SECRET") or os.environ.get("AUTH_SECRET") or "").strip()
 
 
 def is_auth_required_flag() -> bool:

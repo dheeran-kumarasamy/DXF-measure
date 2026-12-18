@@ -6,3 +6,4 @@ pydantic>=2.7.0
 google-auth>=2.29.0
 requests>=2.31.0
 matplotlib>=3.5.0   # optional: required for DXF visual rendering (reconciliation feature)
+-r requirements-platform.txt

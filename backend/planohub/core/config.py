@@ -88,7 +88,7 @@ def get_scraper_data_dir() -> Path:
 
 
 def get_migrations_dir() -> Path:
-    raw = os.environ.get("PLATFORM_MIGRATIONS_DIR")
+    raw = os.environ.get("PLATFORM_MIGRATIONS_DIR") or os.environ.get("MIGRATIONS_DIR")
     if raw:
         return Path(raw).resolve()
     return REPO_ROOT / "platform-backend" / "migrations"

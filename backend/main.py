@@ -116,6 +116,8 @@ async def _main_lifespan(_app: FastAPI):
         return
 
     load_env_once()
+    if not (os.environ.get("JWT_SECRET") or "").strip() and (os.environ.get("AUTH_SECRET") or "").strip():
+        os.environ["JWT_SECRET"] = os.environ["AUTH_SECRET"].strip()
     get_jwt_secret()
     allow_start_without_db = parse_bool(
         os.environ.get("ALLOW_START_WITHOUT_DB"), False
@@ -322,7 +324,13 @@ class GoogleLoginBody(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    payload: dict[str, Any] = {
+        "status": "ok",
+        "platform_mounted": _PLATFORM_MOUNTED,
+    }
+    if _PLATFORM_MOUNT_ERROR:
+        payload["platform_error"] = _PLATFORM_MOUNT_ERROR
+    return payload
 
 
 @app.get("/auth/config")
@@ -838,8 +846,12 @@ def _fmt_height(mm):
     return f"{ft_int}′-{inch}″  ({mm:.0f} mm)"
 
 
+_PLATFORM_MOUNT_ERROR: str | None = None
+
+
 def _mount_platform_routes(target_app: FastAPI) -> bool:
     """Attach migrated Python PlanoHub platform routers onto the FastAPI app when installed."""
+    global _PLATFORM_MOUNT_ERROR
     try:
         from fastapi.staticfiles import StaticFiles
         from planohub.core.config import get_upload_root
@@ -856,7 +868,9 @@ def _mount_platform_routes(target_app: FastAPI) -> bool:
         from planohub.modules.prices.router import router as prices_router
         from planohub.modules.projects.router import api_projects_router, projects_router
         from planohub.services.email import get_email_delivery_health
-    except ImportError:
+    except ImportError as exc:
+        _PLATFORM_MOUNT_ERROR = str(exc)
+        print(f"[Platform] Platform routes not mounted: {exc}")
         return False
 
     target_app.add_exception_handler(PlatformError, handle_platform_error)
@@ -890,7 +904,7 @@ def _mount_platform_routes(target_app: FastAPI) -> bool:
     return True
 
 
-_mount_platform_routes(app)
+_PLATFORM_MOUNTED = _mount_platform_routes(app)
 
 _STATIC_DIR = Path(os.environ.get("STATIC_FRONTEND_DIR", "frontend/dist"))
 if os.environ.get("SERVE_STATIC_FRONTEND", "").strip() in ("1", "true", "yes") and _STATIC_DIR.is_dir():
