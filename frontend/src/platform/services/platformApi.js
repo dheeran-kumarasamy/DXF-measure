@@ -11,6 +11,32 @@ function isLocalHostname(hostname) {
   return hostname === 'localhost' || hostname === '127.0.0.1'
 }
 
+export function isPlatformApiConfigured() {
+  if (configuredPlatformUrl) {
+    return true
+  }
+
+  if (typeof window === 'undefined') {
+    return true
+  }
+
+  const hostname = window.location.hostname || 'localhost'
+  if (isLocalHostname(hostname)) {
+    return true
+  }
+
+  const dxfBase = (import.meta.env?.VITE_API_BASE || '').trim()
+  if (!dxfBase || dxfBase.startsWith('/')) {
+    return true
+  }
+
+  try {
+    return new URL(dxfBase, window.location.origin).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
 export function getPlatformApiBaseUrl() {
   if (configuredPlatformUrl) {
     if (/^https?:\/\//i.test(configuredPlatformUrl) || configuredPlatformUrl.startsWith('/')) {
@@ -85,6 +111,12 @@ export function clearPlatformSession() {
 }
 
 export async function platformFetchJson(path, { method = 'GET', body, token } = {}) {
+  if (!isPlatformApiConfigured()) {
+    throw new Error(
+      'Platform API URL is not configured (set VITE_PLATFORM_API_URL in your frontend deployment).',
+    )
+  }
+
   const authToken = token ?? getPlatformToken()
   const headers = {
     'Content-Type': 'application/json',

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from planohub.core.config import (
@@ -83,6 +84,34 @@ def create_platform_app() -> FastAPI:
     app.add_exception_handler(PlatformError, handle_platform_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
 
+    class _CorsSafePlatformErrorMiddleware:
+        def __init__(self, inner_app):
+            self.inner_app = inner_app
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] != "http":
+                await self.inner_app(scope, receive, send)
+                return
+            started = False
+
+            async def _send(message):
+                nonlocal started
+                if message["type"] == "http.response.start":
+                    started = True
+                await send(message)
+
+            try:
+                await self.inner_app(scope, receive, _send)
+            except Exception as exc:
+                if started:
+                    raise
+                resp = JSONResponse(
+                    status_code=500,
+                    content={"error": str(exc) or "Internal server error"},
+                )
+                await resp(scope, receive, send)
+
+    app.add_middleware(_CorsSafePlatformErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_explicit_allowed_origins(),

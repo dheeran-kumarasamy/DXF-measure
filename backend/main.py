@@ -55,10 +55,48 @@ def _cors_origins() -> list[str]:
     origins = [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
     return origins or ["*"]
 
+class _CorsSafeUnhandledErrorMiddleware:
+    """Ensure unhandled exceptions inside routes return JSON inside CORSMiddleware."""
+
+    def __init__(self, inner_app):
+        self.inner_app = inner_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.inner_app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def _send(message):
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.inner_app(scope, receive, _send)
+        except Exception as exc:
+            if response_started:
+                raise
+            resp = JSONResponse(
+                status_code=500,
+                content=_error_payload(
+                    "internal_error",
+                    str(exc) or "Internal server error",
+                ),
+            )
+            await resp(scope, receive, send)
+
+
 app = FastAPI(title="DXF Wall Measurement API")
 
+# Add inner unhandled-exception guard before CORSMiddleware so outer CORSMiddleware
+# always attaches Access-Control-Allow-Origin even on unexpected 500s.
+app.add_middleware(_CorsSafeUnhandledErrorMiddleware)
 app.add_middleware(CORSMiddleware,
     allow_origins=_cors_origins(),
+    allow_origin_regex=r"^https://([a-z0-9-]+\.)*planohub\.in$",
     allow_methods=["*"],
     allow_headers=["*"])
 
@@ -667,11 +705,20 @@ async def compare_endpoint(
             "Field 'analyze_result' is required (pass the full /analyze response).",
         )
 
-    geometry_data = build_geometry_payload(analyze_result)
-    schedule_data = build_schedule_payload(analyze_result)
-
     try:
-        result = await asyncio.to_thread(run_comparison, geometry_data, schedule_data)
+        geometry_data = build_geometry_payload(analyze_result)
+        schedule_data = build_schedule_payload(analyze_result)
+        compare_timeout_s = float(os.environ.get("COMPARE_ENDPOINT_TIMEOUT_SECONDS") or "85")
+        result = await asyncio.wait_for(
+            asyncio.to_thread(run_comparison, geometry_data, schedule_data),
+            timeout=compare_timeout_s,
+        )
+    except asyncio.TimeoutError as e:
+        raise ApiException(
+            504,
+            "compare_timeout",
+            "AI comparison timed out before proxy deadline. Please try again.",
+        ) from e
     except ValueError as e:
         raise ApiException(400, "compare_invalid_input", str(e))
     except RuntimeError as e:

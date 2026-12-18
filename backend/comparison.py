@@ -20,7 +20,8 @@ def _get_client():
             "ANTHROPIC_API_KEY is missing or is a placeholder. "
             "Set a valid key in your environment or .env file."
         )
-    return Anthropic(api_key=key)
+    timeout_s = float(os.environ.get("COMPARE_TIMEOUT_SECONDS") or "75")
+    return Anthropic(api_key=key, timeout=timeout_s)
 
 
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-6")

@@ -1,4 +1,4 @@
-import { platformApiUrl } from './platformApi.js'
+import { isPlatformApiConfigured, platformApiUrl } from './platformApi.js'
 
 /**
  * Exchange a signed Google Identity Services credential token for a platform JWT.
@@ -17,6 +17,12 @@ export async function authenticatePlatformWithGoogle(
 
   if (!['architect', 'builder', 'dealer'].includes(role)) {
     throw new Error('Role must be architect, builder, or dealer')
+  }
+
+  if (!isPlatformApiConfigured()) {
+    throw new Error(
+      'Platform API URL is not configured (set VITE_PLATFORM_API_URL in your frontend deployment).',
+    )
   }
 
   const response = await fetchImpl(platformApiUrl('/auth/oauth/google-callback'), {

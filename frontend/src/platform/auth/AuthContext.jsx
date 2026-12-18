@@ -12,6 +12,7 @@ import {
   clearPlatformSession,
   getPlatformToken,
   getPlatformUser,
+  isPlatformApiConfigured,
   platformFetchJson,
   setPlatformSession,
 } from '../services/platformApi.js'
@@ -191,7 +192,7 @@ export function AuthProvider({ children }) {
         authError: '',
       }))
 
-      if (rawGoogleCredential && !getPlatformToken()) {
+      if (rawGoogleCredential && !getPlatformToken() && isPlatformApiConfigured()) {
         void authenticatePlatformWithGoogle(rawGoogleCredential, 'architect')
           .then((data) => {
             applyPlatformAuthResult(data.email || user?.email || '', data)
