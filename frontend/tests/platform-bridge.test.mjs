@@ -171,6 +171,21 @@ test('authenticatePlatformWithGoogle sends raw credential token and never decode
   })
   assert.equal('profile' in capturedBody, false)
   assert.equal(res.token, 'platform-jwt')
+
+  const errorMockFetch = async () => ({
+    ok: false,
+    status: 503,
+    headers: { get: () => 'application/json' },
+    async text() {
+      return JSON.stringify({
+        error: { code: 'database_unavailable', message: 'Database unavailable' },
+      })
+    },
+  })
+  await assert.rejects(
+    () => authenticatePlatformWithGoogle('raw.google.id.token', 'architect', errorMockFetch),
+    /Database unavailable/,
+  )
 })
 
 test('getRoleHomePath maps each role to its platform workspace route', () => {

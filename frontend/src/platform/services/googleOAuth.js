@@ -1,4 +1,20 @@
-import { isPlatformApiConfigured, platformApiUrl } from './platformApi.js'
+import { isPlatformApiConfigured, platformApiUrl, safeReadJson } from './platformApi.js'
+
+async function readOAuthResponse(response) {
+  return typeof response?.text === 'function'
+    ? safeReadJson(response)
+    : response.json().catch(() => ({}))
+}
+
+function extractOAuthErrorMessage(data, fallback) {
+  const msg =
+    (typeof data?.error === 'string' && data.error) ||
+    data?.error?.message ||
+    data?.detail ||
+    data?.message ||
+    fallback
+  return String(msg)
+}
 
 /**
  * Exchange a signed Google Identity Services credential token for a platform JWT.
@@ -31,9 +47,9 @@ export async function authenticatePlatformWithGoogle(
     body: JSON.stringify({ credential, role }),
   })
 
-  const data = await response.json().catch(() => ({}))
+  const data = await readOAuthResponse(response)
   if (!response.ok) {
-    throw new Error(data?.error || 'Google OAuth callback failed')
+    throw new Error(extractOAuthErrorMessage(data, 'Google OAuth callback failed'))
   }
 
   return data
@@ -57,9 +73,9 @@ export async function validatePlatformToken(token, fetchImpl = globalThis.fetch)
     },
   })
 
-  const data = await response.json().catch(() => ({}))
+  const data = await readOAuthResponse(response)
   if (!response.ok) {
-    throw new Error(data?.error || 'Failed to validate token')
+    throw new Error(extractOAuthErrorMessage(data, 'Failed to validate token'))
   }
 
   return data

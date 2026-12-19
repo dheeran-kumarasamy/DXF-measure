@@ -8,14 +8,22 @@ import FingerInAirEstimator from "../components/FingerInAirEstimator";
 import GoogleLoginButton from "../components/GoogleLoginButton";
 import type { GoogleOAuthResult } from "../services/googleOAuth";
 
+const AUTH_ROLE_OPTIONS: Array<{ value: "architect" | "builder" | "dealer"; label: string }> = [
+  { value: "architect", label: "Architect" },
+  { value: "builder", label: "Builder" },
+  { value: "dealer", label: "Supplier" },
+];
+
 export default function Login() {
   const navigate = useNavigate();
-  const { login } = useAuth();
-  const hasGoogleClientId = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+  const { login, googleClientId, dxfAuth } = useAuth();
+  const effectiveGoogleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || googleClientId || "").trim();
+  const hasGoogleClientId = Boolean(effectiveGoogleClientId);
+  const googleConfigLoading = Boolean(dxfAuth?.loading) && !hasGoogleClientId;
 
   const [mode, setMode] = useState<"login" | "register" | "reset">("login");
   const [registerRole, setRegisterRole] = useState<"architect" | "dealer" | "builder">("architect");
-  const [loginRole, setLoginRole] = useState<"architect" | "builder" | "dealer" | null>(null);
+  const [loginRole, setLoginRole] = useState<"architect" | "builder" | "dealer">("architect");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [organizationName, setOrganizationName] = useState("");
@@ -54,7 +62,7 @@ export default function Login() {
     setRegistrationStep("form");
     setOtpCode("");
     setOtpSending(false);
-    setLoginRole(null);
+    setLoginRole("architect");
     setError("");
     setSuccessMessage("");
     setLoading(false);
@@ -291,6 +299,27 @@ export default function Login() {
     }
   }
 
+  const renderRoleButtons = (
+    selectedRole: "architect" | "builder" | "dealer",
+    onSelect: (role: "architect" | "builder" | "dealer") => void,
+  ) => (
+    <div style={{ display: "flex", gap: "0.5rem", marginBottom: "10px" }}>
+      {AUTH_ROLE_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          style={selectedRole === option.value ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
+          onClick={() => {
+            onSelect(option.value);
+            resetRoleSpecificFields();
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div style={pageStyles.page}>
       <form
@@ -374,52 +403,54 @@ export default function Login() {
 
         {mode === "login" && (
           <div style={{ marginBottom: "12px" }}>
-            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "12px" }}>
-              <button
-                type="button"
-                style={loginRole === "architect" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
-                onClick={() => {
-                  setLoginRole("architect");
-                  resetRoleSpecificFields();
-                }}
-              >
-                Architect
-              </button>
-              <button
-                type="button"
-                style={loginRole === "builder" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
-                onClick={() => {
-                  setLoginRole("builder");
-                  resetRoleSpecificFields();
-                }}
-              >
-                Builder
-              </button>
-              <button
-                type="button"
-                style={loginRole === "dealer" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
-                onClick={() => {
-                  setLoginRole("dealer");
-                  resetRoleSpecificFields();
-                }}
-              >
-                Supplier
-              </button>
+            <div style={{ fontSize: "12px", color: "#475569", marginBottom: "6px", fontWeight: 600 }}>
+              Continue with Google as
             </div>
-            {loginRole && hasGoogleClientId && (
+            {renderRoleButtons(loginRole, setLoginRole)}
+            {hasGoogleClientId ? (
               <GoogleLoginButton
                 role={loginRole}
+                text="continue_with"
                 onSuccess={handleGoogleLoginSuccess}
                 onError={setError}
               />
-            )}
-            {loginRole && !hasGoogleClientId && (
+            ) : googleConfigLoading ? (
+              <div style={{ color: "#64748b", fontSize: "12px", textAlign: "center", marginBottom: "8px" }}>
+                Loading Google Sign-In...
+              </div>
+            ) : (
               <div style={{ color: "#b45309", fontSize: "12px", marginBottom: "6px" }}>
-                Google Sign-In is not configured. Set VITE_GOOGLE_CLIENT_ID in frontend env.
+                Google Sign-In is not configured on this server (missing GOOGLE_CLIENT_ID).
               </div>
             )}
-            <div style={{ textAlign: "center", margin: "8px 0", color: "#64748b", fontSize: "13px" }}>
-              or
+            <div style={{ color: "#64748b", fontSize: "11px", textAlign: "center" }}>
+              Existing accounts keep their saved role automatically.
+            </div>
+            <div style={{ textAlign: "center", margin: "10px 0 4px", color: "#64748b", fontSize: "13px" }}>
+              or sign in with email &amp; password
+            </div>
+          </div>
+        )}
+        {mode === "register" && registrationStep === "form" && (
+          <div style={{ marginBottom: "10px" }}>
+            <div style={{ fontSize: "12px", color: "#475569", marginBottom: "6px", fontWeight: 600 }}>
+              Quick sign up with Google ({registerRole === "dealer" ? "Supplier" : registerRole})
+            </div>
+            {renderRoleButtons(registerRole, setRegisterRole)}
+            {hasGoogleClientId ? (
+              <GoogleLoginButton
+                role={registerRole}
+                text="signup_with"
+                onSuccess={handleGoogleLoginSuccess}
+                onError={setError}
+              />
+            ) : googleConfigLoading ? (
+              <div style={{ color: "#64748b", fontSize: "12px", textAlign: "center", marginBottom: "6px" }}>
+                Loading Google Sign-Up...
+              </div>
+            ) : null}
+            <div style={{ textAlign: "center", margin: "8px 0 4px", color: "#64748b", fontSize: "13px" }}>
+              or register with email verification
             </div>
           </div>
         )}
@@ -438,8 +469,8 @@ export default function Login() {
 
         {mode === "register" && (
           <>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              {registrationStep === "otp" ? (
+            {registrationStep === "otp" && (
+              <div style={{ display: "flex", gap: "0.5rem" }}>
                 <button
                   type="button"
                   style={pageStyles.secondaryBtn}
@@ -453,41 +484,8 @@ export default function Login() {
                 >
                   ← Back
                 </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    style={registerRole === "architect" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
-                    onClick={() => {
-                      setRegisterRole("architect");
-                      resetRoleSpecificFields();
-                    }}
-                  >
-                    Architect
-                  </button>
-                  <button
-                    type="button"
-                    style={registerRole === "builder" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
-                    onClick={() => {
-                      setRegisterRole("builder");
-                      resetRoleSpecificFields();
-                    }}
-                  >
-                    Builder
-                  </button>
-                  <button
-                    type="button"
-                    style={registerRole === "dealer" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
-                    onClick={() => {
-                      setRegisterRole("dealer");
-                      resetRoleSpecificFields();
-                    }}
-                  >
-                    Supplier
-                  </button>
-                </>
-              )}
-            </div>
+              </div>
+            )}
 
             {registrationStep === "otp" ? (
               <div>
@@ -620,7 +618,28 @@ export default function Login() {
                     <div style={{ display: "grid", gap: 8 }}>
                       {dealerCategories.map((category) => {
                         const checked = dealerCategoryIds.includes(category.id);
-                        return (
+                        const renderRoleButtons = (
+    selectedRole: "architect" | "builder" | "dealer",
+    onSelect: (role: "architect" | "builder" | "dealer") => void,
+  ) => (
+    <div style={{ display: "flex", gap: "0.5rem", marginBottom: "10px" }}>
+      {AUTH_ROLE_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          style={selectedRole === option.value ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
+          onClick={() => {
+            onSelect(option.value);
+            resetRoleSpecificFields();
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
                           <label
                             key={category.id}
                             style={{
@@ -658,6 +677,60 @@ export default function Login() {
           </>
         )}
 
+        {mode === "register" && registrationStep === "form" && (
+          <div style={{ marginBottom: "10px" }}>
+            <div style={{ fontSize: "12px", color: "#475569", marginBottom: "6px", fontWeight: 600 }}>
+              Quick sign up with Google ({registerRole === "dealer" ? "Supplier" : registerRole})
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "10px" }}>
+              <button
+                type="button"
+                style={registerRole === "architect" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
+                onClick={() => {
+                  setRegisterRole("architect");
+                  resetRoleSpecificFields();
+                }}
+              >
+                Architect
+              </button>
+              <button
+                type="button"
+                style={registerRole === "builder" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
+                onClick={() => {
+                  setRegisterRole("builder");
+                  resetRoleSpecificFields();
+                }}
+              >
+                Builder
+              </button>
+              <button
+                type="button"
+                style={registerRole === "dealer" ? pageStyles.primaryBtn : pageStyles.secondaryBtn}
+                onClick={() => {
+                  setRegisterRole("dealer");
+                  resetRoleSpecificFields();
+                }}
+              >
+                Supplier
+              </button>
+            </div>
+            {hasGoogleClientId ? (
+              <GoogleLoginButton
+                role={registerRole}
+                text="signup_with"
+                onSuccess={handleGoogleLoginSuccess}
+                onError={setError}
+              />
+            ) : googleConfigLoading ? (
+              <div style={{ color: "#64748b", fontSize: "12px", textAlign: "center", marginBottom: "6px" }}>
+                Loading Google Sign-Up...
+              </div>
+            ) : null}
+            <div style={{ textAlign: "center", margin: "8px 0 4px", color: "#64748b", fontSize: "13px" }}>
+              or register with email verification
+            </div>
+          </div>
+        )}
         <input
           style={pageStyles.input}
           type="password"

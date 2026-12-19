@@ -8,9 +8,15 @@ interface GoogleLoginButtonProps {
   role: "architect" | "builder" | "dealer";
   onSuccess: (result: GoogleOAuthResult) => Promise<void>;
   onError: (error: string) => void;
+  text?: "signin_with" | "signup_with" | "continue_with";
 }
 
-function GoogleLoginButton({ role, onSuccess, onError }: GoogleLoginButtonProps) {
+function GoogleLoginButton({
+  role,
+  onSuccess,
+  onError,
+  text = "continue_with",
+}: GoogleLoginButtonProps) {
   const handleGoogleSuccess = useCallback(async (credentialResponse: CredentialResponse) => {
     try {
       if (!credentialResponse.credential) {
@@ -26,12 +32,14 @@ function GoogleLoginButton({ role, onSuccess, onError }: GoogleLoginButtonProps)
   }, [onError, onSuccess, role]);
 
   return (
-    <div style={{ marginBottom: "12px" }}>
+    <div style={{ marginBottom: "10px", display: "flex", justifyContent: "center" }}>
       <GoogleLogin
         onSuccess={handleGoogleSuccess}
         onError={() => onError("Failed to authenticate with Google")}
         size="large"
-        text="signin_with"
+        width="332"
+        text={text}
+        shape="rectangular"
         theme="outline"
       />
     </div>

@@ -13,7 +13,9 @@ import {
   getPlatformToken,
   getPlatformUser,
   isPlatformApiConfigured,
+  platformApiUrl,
   platformFetchJson,
+  safeReadJson,
   setPlatformSession,
 } from '../services/platformApi.js'
 import { authenticatePlatformWithGoogle } from '../services/googleOAuth.js'
@@ -63,10 +65,44 @@ export function AuthProvider({ children }) {
     const envClientId = String(import.meta.env?.VITE_GOOGLE_CLIENT_ID || '').trim()
 
     async function bootstrapAuth() {
+      let cfg = null
       try {
-        const { data: cfg } = await api.get('/auth/config')
-        if (cancelled) return
+        const res = await api.get('/auth/config')
+        if (res?.data && typeof res.data === 'object' && 'auth_enabled' in res.data) {
+          cfg = res.data
+        }
+      } catch {
+        // Fallback to direct platform API URL below when rewrite/proxy is absent
+      }
 
+      if (!cfg && isPlatformApiConfigured()) {
+        try {
+          const fallbackRes = await fetch(platformApiUrl('/auth/config'))
+          if (fallbackRes.ok) {
+            const parsed = await safeReadJson(fallbackRes)
+            if (parsed && typeof parsed === 'object' && 'auth_enabled' in parsed) {
+              cfg = parsed
+            }
+          }
+        } catch {
+          // Handled below via envClientId fallback
+        }
+      }
+
+      if (cancelled) return
+
+      if (!cfg) {
+        setDxfAuth({
+          loading: false,
+          authEnabled: false,
+          clientId: envClientId,
+          user: null,
+          authError: '',
+        })
+        return
+      }
+
+      try {
         const resolvedClientId = cfg.google_client_id || envClientId
 
         if (!cfg.auth_enabled) {
