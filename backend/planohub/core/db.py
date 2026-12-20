@@ -22,14 +22,27 @@ class DatabasePoolNotInitializedError(RuntimeError):
 
 
 def normalize_database_url(url: str) -> str:
+    """Apply explicit DATABASE_SSL overrides while preserving standard libpq sslmode=require."""
     try:
         parsed = urlparse(url)
         query = parse_qs(parsed.query, keep_blank_values=True)
+        explicit_ssl = (os.environ.get("DATABASE_SSL") or "").strip().lower()
+        if explicit_ssl in {"disable", "false"}:
+            query["sslmode"] = ["disable"]
+            return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
+        if explicit_ssl == "require-no-verify":
+            query["sslmode"] = ["require"]
+            return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
+
         ssl_values = query.get("sslmode", [])
-        if ssl_values and ssl_values[0].lower() == "require":
-            query["sslmode"] = ["verify-full"]
-            new_query = urlencode(query, doseq=True)
-            return urlunparse(parsed._replace(query=new_query))
+        if (
+            ssl_values
+            and ssl_values[0].lower() in {"verify-ca", "verify-full"}
+            and "sslrootcert" not in query
+        ):
+            query["sslrootcert"] = ["system"]
+            return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
+
         return url
     except Exception:
         return url

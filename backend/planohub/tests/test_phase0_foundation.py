@@ -132,3 +132,31 @@ async def test_migrate_creates_and_verifies_schema(db_pool):
     assert missing == []
     row = await query_one("SELECT COUNT(*)::int AS cnt FROM schema_migrations")
     assert row is not None and row["cnt"] == 39
+
+
+def test_database_url_preserves_sslmode_require_and_honors_overrides(monkeypatch):
+    from planohub.core.db import normalize_database_url, resolve_connect_kwargs
+
+    voroa_url = "postgresql://u:p@db-123.db.getvoroa.com:20817/dxf_measure?sslmode=require"
+
+    monkeypatch.delenv("DATABASE_SSL", raising=False)
+    normalized = normalize_database_url(voroa_url)
+    assert "sslmode=require" in normalized
+    assert "verify-full" not in normalized
+    assert resolve_connect_kwargs(normalized) == {}
+
+    monkeypatch.setenv("DATABASE_SSL", "require-no-verify")
+    assert (
+        normalize_database_url(
+            "postgresql://u:p@db.example.com:5432/app?sslmode=verify-full"
+        )
+        == "postgresql://u:p@db.example.com:5432/app?sslmode=require"
+    )
+    assert resolve_connect_kwargs(normalized) == {"sslmode": "require"}
+
+    monkeypatch.setenv("DATABASE_SSL", "disable")
+    assert (
+        normalize_database_url(voroa_url)
+        == "postgresql://u:p@db-123.db.getvoroa.com:20817/dxf_measure?sslmode=disable"
+    )
+    assert resolve_connect_kwargs(normalized) == {"sslmode": "disable"}
