@@ -1,16 +1,19 @@
-/* Scoped Platform UI styles derived from construction-abc, isolated under .platform-shell */
+/* Scoped Platform UI styles aligned to BuildOHub / PlanOHub design system */
 .platform-shell {
   min-height: 100vh;
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--app-bg, #f8fafc);
+  color: var(--app-fg, #1e293b);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 .platform-shell .table-wrapper {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  border-radius: 10px;
-  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 1rem;
+  border: 1px solid var(--app-border, rgba(30, 41, 59, 0.1));
+  background: #ffffff;
+  box-shadow: var(--app-shadow-soft);
 }
 
 .platform-shell .table-wrapper table {
@@ -24,23 +27,33 @@
 
 .platform-shell table th,
 .platform-shell table td {
-  border: 1px solid var(--border, #e5e7eb) !important;
-  vertical-align: middle;
+  border-bottom: 1px solid #f1f5f9 !important;
+  border-right: 1px solid rgba(30, 41, 59, 0.05) !important;
+  vertical-align: top;
   white-space: normal;
   word-break: normal;
   overflow-wrap: anywhere;
 }
 
 .platform-shell table th {
-  text-align: center !important;
+  text-align: left !important;
   background: #f8fafc;
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0 !important;
 }
 
 .platform-shell table thead th {
   position: sticky;
   top: 0;
   z-index: 5;
+}
+
+.platform-shell table tbody tr:hover td {
+  background: rgba(248, 250, 252, 0.7);
 }
 
 .platform-shell table td {
@@ -55,6 +68,7 @@
 .platform-shell .amount-cell,
 .platform-shell .num-cell {
   text-align: right !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -81,18 +95,14 @@
 /* Admin theme */
 .admin-theme {
   --admin-surface: #ffffff;
-  --admin-border: #d8e2ec;
-  --admin-ink: #0f172a;
-  --admin-muted: #465a70;
-  --admin-accent: #0f766e;
+  --admin-border: rgba(30, 41, 59, 0.1);
+  --admin-ink: #1e293b;
+  --admin-muted: #64748b;
+  --admin-accent: #0f172a;
 }
 
 .admin-theme .admin-shell {
-  animation: adminFadeIn 240ms ease-out;
-}
-
-.admin-theme .admin-shell-panel {
-  backdrop-filter: blur(3px);
+  animation: adminFadeIn 200ms ease-out;
 }
 
 .admin-theme .admin-content {
@@ -101,79 +111,80 @@
 }
 
 .admin-theme .admin-card {
-  border: 1px solid var(--admin-border) !important;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--app-border, rgba(30, 41, 59, 0.1)) !important;
+  border-radius: var(--app-radius, 1rem) !important;
+  background: #ffffff !important;
+  box-shadow: var(--app-shadow-soft);
 }
 
 .admin-theme .admin-nav-link.is-active {
-  background: #0f766e;
+  background: #0f172a;
   color: #ffffff;
 }
 
 /* Builder theme */
 .builder-theme {
   --builder-surface: #ffffff;
-  --builder-border: #d8e2ec;
-  --builder-ink: #102a43;
-  --builder-muted: #486581;
-  --builder-accent: #0f766e;
+  --builder-border: rgba(30, 41, 59, 0.1);
+  --builder-ink: #1e293b;
+  --builder-muted: #64748b;
+  --builder-accent: #A8AE8A;
 }
 
 .builder-theme .builder-surface {
-  border: 1px solid var(--builder-border) !important;
-  border-radius: 14px !important;
-  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.07);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(248, 252, 252, 0.98));
+  border: 1px solid var(--app-border, rgba(30, 41, 59, 0.1)) !important;
+  border-radius: var(--app-radius, 1rem) !important;
+  box-shadow: var(--app-shadow-soft);
+  background: #ffffff;
 }
 
 .builder-theme input,
 .builder-theme select,
 .builder-theme textarea {
-  border: 1px solid #c7d5e3 !important;
-  border-radius: 10px !important;
+  border: 1px solid rgba(30, 41, 59, 0.14) !important;
+  border-radius: 12px !important;
   background: #ffffff !important;
-  color: #102a43 !important;
+  color: #1e293b !important;
 }
 
 /* Architect theme */
 .architect-theme {
   --architect-surface: #ffffff;
-  --architect-border: #d9e3ee;
-  --architect-ink: #0f172a;
-  --architect-muted: #475569;
-  --architect-accent: #0f766e;
+  --architect-border: rgba(30, 41, 59, 0.1);
+  --architect-ink: #1e293b;
+  --architect-muted: #64748b;
+  --architect-accent: #A8AE8A;
 }
 
 .architect-theme .architect-surface {
-  border: 1px solid var(--architect-border) !important;
-  border-radius: 14px !important;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 251, 255, 0.97));
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--app-border, rgba(30, 41, 59, 0.1)) !important;
+  border-radius: var(--app-radius, 1rem) !important;
+  background: #ffffff;
+  box-shadow: var(--app-shadow-soft);
 }
 
 .architect-theme input,
 .architect-theme select,
 .architect-theme textarea {
-  border: 1px solid #c8d6e5 !important;
-  border-radius: 10px !important;
+  border: 1px solid rgba(30, 41, 59, 0.14) !important;
+  border-radius: 12px !important;
   background: #ffffff !important;
-  color: #102a43 !important;
+  color: #1e293b !important;
 }
 
 /* Dealer theme */
 .dealer-theme {
   --dealer-surface: #ffffff;
-  --dealer-border: #d6e1eb;
-  --dealer-ink: #102a43;
-  --dealer-muted: #486581;
+  --dealer-border: rgba(30, 41, 59, 0.1);
+  --dealer-ink: #1e293b;
+  --dealer-muted: #64748b;
 }
 
 .dealer-theme .dealer-surface {
-  border: 1px solid var(--dealer-border) !important;
-  border-radius: 14px !important;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(250, 252, 254, 0.98));
-  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.07);
+  border: 1px solid var(--app-border, rgba(30, 41, 59, 0.1)) !important;
+  border-radius: var(--app-radius, 1rem) !important;
+  background: #ffffff;
+  box-shadow: var(--app-shadow-soft);
 }
 
 @keyframes adminFadeIn {

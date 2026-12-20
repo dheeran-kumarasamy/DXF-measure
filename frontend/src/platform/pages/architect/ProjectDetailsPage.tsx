@@ -108,15 +108,15 @@ function getBoqEntryPath(project: ProjectDetails) {
   return isResidential ? `/estimation/${projectRef}?template=residential` : `/estimation/${projectRef}`;
 }
 
-// Lavender palette shared with ArchitectDashboard / BOQWorkspacePage architect view.
+// Industrial Charcoal & Off-White palette aligned with BuildOHub design tokens.
 const palette = {
-  heroBg: "linear-gradient(120deg, rgba(243, 232, 255, 0.95), rgba(248, 252, 255, 0.9))",
-  bandBg: "#faf5ff",
+  heroBg: "#f8fafc",
+  bandBg: "#f1f5f9",
   surfaceBg: "#ffffff",
-  border: "#e5d7f7",
-  ink: "#1a1626",
-  inkStrong: "#3f2d5c",
-  muted: "#6b5b7f",
+  border: "rgba(30, 41, 59, 0.10)",
+  ink: "#1e293b",
+  inkStrong: "#0f172a",
+  muted: "#64748b",
 };
 
 const detailGridStyle: React.CSSProperties = {

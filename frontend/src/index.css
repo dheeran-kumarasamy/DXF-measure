@@ -4,25 +4,290 @@
 
 :root {
   color-scheme: light;
+  /* Core Surfaces & Ink */
+  --app-bg:           #f8fafc;
+  --app-bg-card:      #ffffff;
+  --app-cream:        #f1f5f9;
+  --app-fg:           #1e293b;
+  --app-fg-strong:    #0f172a;
+  --app-fg-muted:     #64748b;
+  --app-border:       rgba(30, 41, 59, 0.10);
+  --app-wash-rgb:     30, 41, 59;
+  /* Brand Accents */
+  --brand-primary:       #f97316;
+  --brand-primary-hover: #ea580c;
+  --brand-primary-soft:  rgba(249, 115, 22, 0.12);
+  /* Editorial & CTA Accent (Olive Green — pairs with Charcoal #1e293b) */
+  --brand-olive:      #A8AE8A;
+  --brand-olive-soft: rgba(168, 174, 138, 0.10);
+  /* Semantic Status */
+  --status-success:   #16a34a;
+  --status-warning:   #d97706;
+  --status-error:     #dc2626;
+  /* Radii & Depth Shadows */
+  --app-radius:          1rem;
+  --app-shadow-soft:     0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+  --app-shadow-elevated: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.06);
+
+  /* Planohub semantic aliases */
+  --bg: var(--app-bg);
+  --card: var(--app-bg-card);
+  --ink: var(--app-fg);
+  --muted: var(--app-fg-muted);
+  --border: var(--app-border);
+  --accent: var(--brand-olive);
+  --accent-orange: var(--brand-primary);
 }
 
 body {
   margin: 0;
-  background-color: #F7F8FA;
-  color: #14181F;
-  font-family: 'Inter', system-ui, sans-serif;
+  background-color: var(--app-bg);
+  color: var(--app-fg);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Faint blueprint grid backdrop */
-.blueprint-grid {
-  background-image:
-    linear-gradient(to right, rgba(37, 99, 235, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(37, 99, 235, 0.05) 1px, transparent 1px);
-  background-size: 24px 24px;
+/* Wordmark font strictly scoped per design spec */
+.brand-wordmark {
+  font-family: 'Poppins', system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-.num {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+/* Neutral engineering grid & portal surface variations */
+.blueprint-grid {
+  background-color: var(--app-bg);
+  background-image:
+    linear-gradient(to right, rgba(30, 41, 59, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 41, 59, 0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.portal-public {
+  background-color: var(--app-bg);
+}
+
+.portal-ops {
+  background: radial-gradient(1200px 420px at 50% 0%, #e7edf3 0%, #f4f7fa 55%, #eef2f6 100%);
+}
+
+.portal-admin-grid {
+  background-color: #f1f5f9;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(30, 41, 59, 0.03) 0px,
+    rgba(30, 41, 59, 0.03) 1px,
+    transparent 1px,
+    transparent 32px
+  );
+}
+
+.num,
+.tabular-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .panel,
+  .posh-card {
+    background: var(--app-bg-card);
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    box-shadow: var(--app-shadow-soft);
+  }
+
+  .posh-nav {
+    background: rgba(248, 250, 252, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--app-border);
+  }
+
+  .posh-btn,
+  .posh-btn-olive {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    padding: 0.625rem 1.25rem;
+    min-height: 42px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background-color: var(--brand-olive);
+    color: #ffffff;
+    border: 1px solid transparent;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+    cursor: pointer;
+  }
+
+  .posh-btn:hover,
+  .posh-btn:focus-visible,
+  .posh-btn-olive:hover,
+  .posh-btn-olive:focus-visible {
+    background-color: var(--app-fg);
+    color: #ffffff;
+    outline: none;
+  }
+
+  .posh-btn-charcoal,
+  .posh-category-tile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    padding: 0.625rem 1.25rem;
+    min-height: 42px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background-color: var(--app-fg);
+    color: #ffffff;
+    border: 1px solid transparent;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 140ms ease;
+    cursor: pointer;
+  }
+
+  .posh-btn-charcoal:hover,
+  .posh-btn-charcoal:focus-visible,
+  .posh-category-tile:hover,
+  .posh-category-tile:focus-visible {
+    background-color: var(--brand-olive);
+    color: #ffffff;
+    outline: none;
+  }
+
+  .posh-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    padding: 0.625rem 1.15rem;
+    min-height: 42px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background-color: rgba(var(--app-wash-rgb), 0.03);
+    color: var(--app-fg);
+    border: 1px solid var(--app-border);
+    transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+    cursor: pointer;
+  }
+
+  .posh-btn-ghost:hover,
+  .posh-btn-ghost:focus-visible {
+    border-color: var(--brand-olive);
+    color: var(--brand-olive);
+    background-color: var(--brand-olive-soft);
+    outline: none;
+  }
+
+  .posh-tab-selected {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    border-radius: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    background-color: var(--brand-olive);
+    color: #ffffff;
+    transition: background-color 160ms ease;
+    cursor: pointer;
+  }
+
+  .posh-tab-selected:hover,
+  .posh-tab-selected:focus-visible {
+    background-color: var(--app-fg);
+  }
+
+  .posh-tab-unselected {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    border-radius: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    background-color: var(--app-fg);
+    color: #ffffff;
+    transition: background-color 160ms ease;
+    cursor: pointer;
+  }
+
+  .posh-tab-unselected:hover,
+  .posh-tab-unselected:focus-visible {
+    background-color: var(--brand-olive);
+  }
+
+  .posh-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--app-border);
+    background-color: #ffffff;
+    color: var(--app-fg);
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .posh-input:focus {
+    outline: none;
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px var(--brand-primary-soft);
+  }
+
+  .posh-search-input {
+    min-width: 0;
+    flex: 1 1 auto;
+    height: 40px;
+    padding: 0 0.875rem;
+    border-radius: 0.625rem;
+    border: 2px solid var(--brand-primary);
+    background: #ffffff;
+    color: var(--app-fg);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .posh-search-input:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--brand-primary-soft);
+  }
+
+  .posh-search-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    height: 40px;
+    padding: 0 0.9rem;
+    border-radius: 0.625rem;
+    border: 2px solid var(--brand-primary);
+    background: var(--brand-primary);
+    color: #ffffff;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    transition: background-color 150ms ease, border-color 150ms ease;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .posh-search-btn:hover {
+    background: var(--brand-primary-hover);
+    border-color: var(--brand-primary-hover);
+  }
+
+  .posh-th {
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: #64748b;
+  }
 }

@@ -241,15 +241,15 @@ export default function ValidateBoqPage() {
             justifyContent: "space-between",
             gap: "1rem",
             padding: "1.1rem 1.35rem",
-            background: "linear-gradient(120deg, rgba(243, 232, 255, 0.95), rgba(248, 252, 255, 0.9))",
-            borderBottom: "1px solid #e5d7f7",
+            background: "#f8fafc",
+            borderBottom: "1px solid rgba(30, 41, 59, 0.10)",
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: "clamp(20px, 2.5vw, 26px)", fontWeight: 700, color: "#3f2d5c" }}>
+            <h2 style={{ margin: 0, fontSize: "clamp(20px, 2.5vw, 26px)", fontWeight: 800, color: "#1e293b", letterSpacing: "-0.02em" }}>
               Validate BOQ {project?.name ? `— ${project.name}` : ""}
             </h2>
-            <p style={{ margin: "0.3rem 0 0", color: "#6b5b7f", fontSize: 13 }}>
+            <p style={{ margin: "0.3rem 0 0", color: "#64748b", fontSize: 13 }}>
               Review quantities generated from DXF takeoff, refine material specifications, and validate before sending to builders.
             </p>
           </div>
@@ -273,11 +273,11 @@ export default function ValidateBoqPage() {
 
         <div style={{ padding: "1.1rem 1.35rem 1.5rem", display: "grid", gap: "1rem" }}>
           {loading ? (
-            <div style={{ color: "#6b5b7f" }}>Loading BOQ for validation…</div>
+            <div style={{ color: "#64748b" }}>Loading BOQ for validation…</div>
           ) : !boqRecord ? (
-            <div style={{ padding: "1.5rem", border: "1px dashed #c4b5fd", borderRadius: 10, background: "#faf5ff", display: "grid", gap: 10 }}>
+            <div style={{ padding: "1.5rem", border: "1px dashed rgba(30, 41, 59, 0.2)", borderRadius: 12, background: "#f8fafc", display: "grid", gap: 10 }}>
               <strong>No BOQ has been generated for this project yet.</strong>
-              <span style={{ color: "#6b5b7f", fontSize: 13 }}>
+              <span style={{ color: "#64748b", fontSize: 13 }}>
                 Upload a DXF floor plan first so the application can run geometry takeoff and generate the BOQ.
               </span>
               <div>
@@ -312,7 +312,7 @@ export default function ValidateBoqPage() {
                       borderRadius: 999,
                       fontSize: 12,
                       fontWeight: 700,
-                      background: isValidated ? "#0f766e" : "#b45309",
+                      background: isValidated ? "#16a34a" : "#d97706",
                       color: "#ffffff",
                     }}
                   >
@@ -352,7 +352,7 @@ export default function ValidateBoqPage() {
               )}
 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong style={{ color: "#3f2d5c", fontSize: 14 }}>
+                <strong style={{ color: "#1e293b", fontSize: 14 }}>
                   BOQ Line Items ({items.length})
                 </strong>
                 <button type="button" style={pageStyles.secondaryBtn} onClick={addItemRow}>
@@ -510,7 +510,7 @@ export default function ValidateBoqPage() {
                   }
                   style={{
                     ...pageStyles.primaryBtn,
-                    background: isValidated ? "#0f766e" : "#94a3b8",
+                    background: isValidated ? "#A8AE8A" : "#94a3b8",
                     cursor: isValidated ? "pointer" : "not-allowed",
                   }}
                 >

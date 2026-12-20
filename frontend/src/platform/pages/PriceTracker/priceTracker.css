@@ -1,25 +1,21 @@
 .pt-page {
-  min-height: 100vh;
+  width: 100%;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 20px;
-  background-image:
-    radial-gradient(900px 420px at 15% 10%, rgba(248, 250, 252, 0.48) 0%, rgba(248, 250, 252, 0.4) 45%, rgba(241, 245, 249, 0.38) 100%),
-    url("https://assets.architecturaldigest.in/photos/6937ed0db1937d5a47ba2aa1/master/w_1600,c_limit/DSC_6900-HDR.jpg");
-  background-size: cover, cover;
-  background-position: center, center;
-  background-repeat: no-repeat, no-repeat;
-  color: #ffffff;
+  padding: 0;
+  background-color: transparent;
+  color: #1e293b;
 }
 
 .pt-page h1 {
-  color: #ffffff;
-  text-shadow: 0 2px 14px rgba(15, 23, 42, 0.55);
+  color: #1e293b;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .pt-card,
 .pt-map-wrap {
-  color: #0f172a;
+  color: #1e293b;
 }
 
 .pt-a2hs-banner {
@@ -28,9 +24,9 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid #99f6e4;
-  background: #ecfeff;
+  border-radius: 12px;
+  border: 1px solid rgba(168, 174, 138, 0.45);
+  background: rgba(168, 174, 138, 0.1);
   margin-bottom: 12px;
 }
 
@@ -42,15 +38,23 @@
 }
 
 .pt-tab {
-  min-height: 44px;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: #0f172a;
+  min-height: 42px;
+  background: #1e293b;
+  border: 1px solid transparent;
+  color: #ffffff;
+  border-radius: 12px;
+  font-weight: 600;
+  transition: background-color 150ms ease;
+}
+
+.pt-tab:hover {
+  background: #A8AE8A;
 }
 
 .pt-tab.active {
-  background: #ccfbf1;
-  border-color: #14b8a6;
+  background: #A8AE8A;
+  border-color: transparent;
+  color: #ffffff;
 }
 
 .pt-controls {

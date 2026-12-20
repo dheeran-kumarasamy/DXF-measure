@@ -6,11 +6,22 @@ import { AuthProvider, RequireAuth, useAuth } from './platform/auth/AuthContext.
 import { getRoleHomePath } from './platform/rolePaths.js'
 
 const PlatformAppRoutes = lazy(() => import('./platform/PlatformAppRoutes.jsx'))
+const LandingPage = lazy(() => import('./platform/pages/Landing'))
 
 function RootRedirect() {
   const { platformUser } = useAuth()
   if (!platformUser) {
-    return <Navigate to="/login" replace />
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center text-sm text-ink/60">
+            <Loader2 className="mr-2 animate-spin text-[#f97316]" size={18} /> Loading PlanOHub.in…
+          </div>
+        }
+      >
+        <LandingPage />
+      </Suspense>
+    )
   }
   return <Navigate to={getRoleHomePath(platformUser.role)} replace />
 }

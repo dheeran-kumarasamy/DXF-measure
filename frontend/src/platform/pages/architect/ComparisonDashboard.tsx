@@ -60,8 +60,8 @@ export default function ComparisonDashboard() {
     justifyContent: "space-between",
     gap: "1rem",
     padding: "1.1rem 1.35rem",
-    background: "linear-gradient(120deg, rgba(243, 232, 255, 0.95), rgba(248, 252, 255, 0.9))",
-    borderBottom: "1px solid #e5d7f7",
+    background: "#f8fafc",
+    borderBottom: "1px solid rgba(30, 41, 59, 0.10)",
   };
   const contentPadStyle = { padding: "0.85rem 1.35rem 1.15rem" };
 
@@ -69,10 +69,10 @@ export default function ComparisonDashboard() {
     <div className="architect-theme architect-page" style={outerStyle}>
       <div className="architect-surface" style={shellStyle}>
         <div style={heroStyle}>
-          <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#3f2d5c", letterSpacing: "-0.3px" }}>
+          <h2 style={{ margin: 0, fontSize: "clamp(24px, 3vw, 32px)", fontWeight: 800, color: "#1e293b", letterSpacing: "-0.02em" }}>
             Builder Estimate Comparison
           </h2>
-          <div style={{ width: "340px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
+          <div style={{ width: "260px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
             <ConstructionIllustration type="blueprint" />
           </div>
         </div>
@@ -82,8 +82,11 @@ export default function ComparisonDashboard() {
             style={{
               display: "block",
               marginBottom: "0.5rem",
-              color: "#0f766e",
-              fontWeight: 500,
+              color: "#64748b",
+              fontWeight: 700,
+              fontSize: 12,
+              textTransform: "uppercase",
+              letterSpacing: "0.14em",
             }}
           >
             Select Project

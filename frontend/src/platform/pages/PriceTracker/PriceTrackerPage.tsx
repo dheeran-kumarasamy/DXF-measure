@@ -421,47 +421,17 @@ export default function PriceTrackerPage() {
     }
   };
 
-  const exitMarketPrices = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-      return;
-    }
-    navigate("/login");
-  };
-
   return (
-    <div className="pt-page page-container">
+    <div className="pt-page page-container space-y-4">
       <AddToHomeScreenBanner />
-      {isPublicMarketPricesPage ? (
-        <button
-          type="button"
-          aria-label="Exit"
-          title="Exit"
-          onClick={exitMarketPrices}
-          style={{
-            position: "fixed",
-            right: 18,
-            bottom: 18,
-            width: 54,
-            height: 54,
-            minWidth: 54,
-            borderRadius: "999px",
-            padding: 0,
-            fontSize: "24px",
-            fontWeight: 900,
-            lineHeight: 1,
-            color: "#ffffff",
-            background: "#b91c1c",
-            border: "1px solid rgba(255, 255, 255, 0.24)",
-            boxShadow: "0 10px 24px rgba(2, 6, 23, 0.38)",
-            cursor: "pointer",
-            zIndex: 999,
-          }}
-        >
-          ✕
-        </button>
-      ) : null}
-      <h1>TN Construction Material Price Tracker</h1>
+      <div className="panel p-5 sm:p-6">
+        <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+          Tamil Nadu Live Market Feed
+        </div>
+        <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
+          TN Construction Material Price Tracker
+        </h1>
+      </div>
 
       {!isDealer && inquiryError ? <div className="pt-dealer-error">{inquiryError}</div> : null}
       {!isDealer && inquirySuccess ? <div className="pt-dealer-success">{inquirySuccess}</div> : null}

@@ -1,0 +1,494 @@
+import React, { useEffect, useId, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  Building2,
+  Calculator,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  FileSpreadsheet,
+  FolderKanban,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  PlusCircle,
+  Ruler,
+  Scale,
+  ShieldCheck,
+  TrendingUp,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import BrandLogo from "../../../components/BrandLogo.jsx";
+import { useAuth } from "../../auth/AuthContext";
+import { HeaderSearchForm } from "./HeaderSearchForm";
+
+export interface PortalNavItem {
+  label: string;
+  path: string;
+  icon?: React.ReactNode;
+  matchPrefixes?: string[];
+}
+
+export interface PortalNavGroup {
+  id: string;
+  label?: string;
+  collapsible?: boolean;
+  defaultOpen?: boolean;
+  items: PortalNavItem[];
+}
+
+export type PortalVariant = "architect" | "builder" | "dealer" | "client" | "admin" | "estimation";
+
+interface PortalShellProps {
+  portal: PortalVariant;
+  title?: string;
+  subtitle?: string;
+  searchPlaceholder?: string;
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
+  onSearchSubmit?: (query: string) => void;
+  headerActions?: React.ReactNode;
+  navGroups?: PortalNavGroup[];
+  children: React.ReactNode;
+}
+
+const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
+  architect: [
+    {
+      id: "arch-workflow",
+      label: "Architect Workflow",
+      items: [
+        { label: "Projects", path: "/architect", icon: <FolderKanban size={16} />, matchPrefixes: ["/architect/projects", "/architect/project/"] },
+        { label: "DXF Takeoff & BOQ", path: "/architect/takeoff", icon: <Ruler size={16} /> },
+        { label: "New Project", path: "/architect/create", icon: <PlusCircle size={16} /> },
+        { label: "Invite Builders", path: "/architect/invite", icon: <UserPlus size={16} /> },
+        { label: "Received Estimates", path: "/architect/received", icon: <FileSpreadsheet size={16} /> },
+        { label: "Comparison", path: "/architect/comparison", icon: <Scale size={16} />, matchPrefixes: ["/architect/comparison/"] },
+      ],
+    },
+    {
+      id: "arch-tools",
+      label: "Rates & Governance",
+      items: [
+        { label: "PWD SOR Estimation", path: "/architect/estimation", icon: <Calculator size={16} /> },
+        { label: "TN Material Prices", path: "/architect/prices", icon: <TrendingUp size={16} /> },
+        { label: "Builder Directory", path: "/architect/builders", icon: <Users size={16} /> },
+        { label: "Audit Trail", path: "/architect/audit", icon: <ClipboardCheck size={16} /> },
+      ],
+    },
+  ],
+  builder: [
+    {
+      id: "builder-core",
+      label: "Builder Operations",
+      items: [
+        { label: "Pipeline Dashboard", path: "/builder", icon: <LayoutDashboard size={16} /> },
+        { label: "Base Pricing", path: "/builder/base-pricing", icon: <Package size={16} /> },
+        { label: "Apply Base Rates", path: "/builder/apply-pricing", icon: <ClipboardCheck size={16} /> },
+        { label: "Margin Engine", path: "/builder/margins", icon: <TrendingUp size={16} /> },
+        { label: "Submit Estimate", path: "/builder/submit", icon: <FileSpreadsheet size={16} /> },
+      ],
+    },
+    {
+      id: "builder-tools",
+      label: "Reference & Profile",
+      items: [
+        { label: "PWD SOR Estimation", path: "/builder/estimation", icon: <Calculator size={16} /> },
+        { label: "TN Material Prices", path: "/builder/prices", icon: <TrendingUp size={16} /> },
+        { label: "Company Profile", path: "/builder/profile", icon: <Building2 size={16} />, matchPrefixes: ["/builder/profile/setup"] },
+      ],
+    },
+  ],
+  dealer: [
+    {
+      id: "dealer-core",
+      label: "Supplier Hub",
+      items: [
+        { label: "Market Prices & Quotes", path: "/prices", icon: <TrendingUp size={16} /> },
+        { label: "Supplier Profile", path: "/dealer/profile", icon: <UserCheck size={16} /> },
+        { label: "Public Price Board", path: "/market-prices", icon: <Package size={16} /> },
+      ],
+    },
+  ],
+  client: [
+    {
+      id: "client-core",
+      label: "Client Workspace",
+      items: [
+        { label: "Project Updates", path: "/client", icon: <LayoutDashboard size={16} /> },
+        { label: "TN Material Prices", path: "/market-prices", icon: <TrendingUp size={16} /> },
+      ],
+    },
+  ],
+  estimation: [
+    {
+      id: "est-core",
+      label: "Estimation Studio",
+      items: [
+        { label: "SOR Projects", path: "/estimation", icon: <Calculator size={16} /> },
+        { label: "Templates", path: "/estimation/templates", icon: <FileSpreadsheet size={16} /> },
+        { label: "TN Material Prices", path: "/market-prices", icon: <TrendingUp size={16} /> },
+      ],
+    },
+  ],
+  admin: [
+    {
+      id: "admin-core",
+      label: "Platform Overview",
+      items: [{ label: "Overview", path: "/admin", icon: <ShieldCheck size={16} /> }],
+    },
+  ],
+};
+
+const PORTAL_META: Record<
+  PortalVariant,
+  { badge: string; surfaceClass: string; drawerSide: "top" | "left"; navStyle: "rail" | "slate" | "supplier" }
+> = {
+  architect: {
+    badge: "Architect",
+    surfaceClass: "portal-ops",
+    drawerSide: "top",
+    navStyle: "rail",
+  },
+  builder: {
+    badge: "Builder",
+    surfaceClass: "portal-ops",
+    drawerSide: "left",
+    navStyle: "rail",
+  },
+  dealer: {
+    badge: "Supplier",
+    surfaceClass: "portal-ops",
+    drawerSide: "left",
+    navStyle: "supplier",
+  },
+  client: {
+    badge: "Client",
+    surfaceClass: "portal-public",
+    drawerSide: "top",
+    navStyle: "rail",
+  },
+  estimation: {
+    badge: "SOR Studio",
+    surfaceClass: "portal-ops",
+    drawerSide: "top",
+    navStyle: "rail",
+  },
+  admin: {
+    badge: "Admin",
+    surfaceClass: "portal-admin-grid",
+    drawerSide: "left",
+    navStyle: "slate",
+  },
+};
+
+export function PortalShell({
+  portal,
+  title,
+  subtitle,
+  searchPlaceholder,
+  searchValue,
+  onSearchChange,
+  onSearchSubmit,
+  headerActions,
+  navGroups,
+  children,
+}: PortalShellProps) {
+  const { user, logout } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const drawerId = useId();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const meta = PORTAL_META[portal];
+  const groups = navGroups || DEFAULT_NAV_GROUPS[portal];
+
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    if (meta.drawerSide === "left") {
+      document.body.style.overflow = "hidden";
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMobileOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen, meta.drawerSide]);
+
+  const profilePath = useMemo(() => {
+    const role = String(user?.role || portal).toLowerCase();
+    if (role === "builder") return "/builder/profile";
+    if (role === "dealer") return "/dealer/profile";
+    return "/profile";
+  }, [portal, user?.role]);
+
+  function isPathActive(item: PortalNavItem): boolean {
+    if (location.pathname === item.path) return true;
+    if (item.matchPrefixes?.some((prefix) => location.pathname.startsWith(prefix))) {
+      return true;
+    }
+    return false;
+  }
+
+  function handleDefaultSearch(query: string) {
+    if (onSearchSubmit) {
+      onSearchSubmit(query);
+      return;
+    }
+    if (!query) return;
+    const target = portal === "architect" ? "/architect/prices" : "/market-prices";
+    navigate(`${target}?q=${encodeURIComponent(query)}`);
+  }
+
+  function handleSignOut() {
+    logout();
+    navigate("/login");
+  }
+
+  function renderSidebarContent(inDrawer = false) {
+    return (
+      <div className="flex h-full flex-col justify-between">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between border-b border-[#1e293b]/10 px-4 py-3.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BrandLogo to={portal === "admin" ? "/admin" : "/"} sizeClass="text-xl" />
+              <span className="rounded-full bg-[#1e293b] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                {meta.badge}
+              </span>
+            </div>
+            {inDrawer ? (
+              <button
+                type="button"
+                aria-label="Close navigation drawer"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#1e293b]/10 bg-white text-[#1e293b]"
+              >
+                <X size={18} />
+              </button>
+            ) : null}
+          </div>
+
+          {user ? (
+            <button
+              type="button"
+              onClick={() => navigate(profilePath)}
+              className="mx-3 flex w-[calc(100%-1.5rem)] items-center gap-2.5 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-3 py-2 text-left transition-colors hover:border-[#A8AE8A]"
+            >
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#A8AE8A]/20 text-xs font-bold uppercase text-[#1e293b]">
+                {(user.email || "U").slice(0, 2)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold text-[#1e293b]">
+                  {user.email}
+                </div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                  {user.orgRole ? `${user.role} · ${user.orgRole}` : user.role}
+                </div>
+              </div>
+            </button>
+          ) : null}
+
+          <nav className="space-y-3 px-2.5" aria-label={`${meta.badge} navigation`}>
+            {groups.map((group) => {
+              const isCollapsed = Boolean(collapsedGroups[group.id]);
+              return (
+                <div key={group.id} className="space-y-1">
+                  {group.label ? (
+                    group.collapsible ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedGroups((prev) => ({
+                            ...prev,
+                            [group.id]: !prev[group.id],
+                          }))
+                        }
+                        className="flex w-full items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#64748b] hover:text-[#1e293b]"
+                      >
+                        <span>{group.label}</span>
+                        {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                      </button>
+                    ) : (
+                      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+                        {group.label}
+                      </div>
+                    )
+                  ) : null}
+
+                  {!isCollapsed && (
+                    <div className="space-y-1">
+                      {group.items.map((item) => {
+                        const active = isPathActive(item);
+                        let itemClasses =
+                          "text-[#1e293b]/80 hover:bg-[#1e293b]/[0.04] hover:text-[#1e293b]";
+
+                        if (active) {
+                          if (meta.navStyle === "slate") {
+                            itemClasses = "bg-slate-900 text-white shadow-sm";
+                          } else if (meta.navStyle === "supplier") {
+                            itemClasses = "bg-blue-50 text-blue-700 border border-blue-200/70";
+                          } else {
+                            itemClasses =
+                              "bg-[#1e293b]/[0.08] border border-[#1e293b]/10 text-[#1e293b]";
+                          }
+                        }
+
+                        return (
+                          <Link
+                            key={item.path}
+                            to={item.path}
+                            className={`relative flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${itemClasses}`}
+                            style={{ textDecoration: "none" }}
+                          >
+                            {active && meta.navStyle === "rail" ? (
+                              <span
+                                aria-hidden="true"
+                                className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-[#f97316]"
+                              />
+                            ) : null}
+                            {item.icon ? (
+                              <span className="shrink-0 opacity-85">{item.icon}</span>
+                            ) : null}
+                            <span className="truncate">{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="border-t border-[#1e293b]/10 p-3 mt-4">
+          {user ? (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-3 text-xs font-semibold text-[#1e293b] transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+            >
+              <LogOut size={15} />
+              Sign Out
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate("/login")}
+              className="posh-btn-olive w-full text-xs"
+            >
+              Sign In
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${meta.surfaceClass} min-h-screen text-[#1e293b]`}>
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 p-4 lg:grid-cols-[260px_1fr]">
+        <aside className="hidden lg:flex panel sticky top-4 max-h-[calc(100vh-2rem)] flex-col overflow-y-auto">
+          {renderSidebarContent(false)}
+        </aside>
+
+        <div className="min-w-0 space-y-4">
+          <header className="panel sticky top-4 z-40 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen((prev) => !prev)}
+                  aria-label={mobileOpen ? "Close menu" : "Open menu"}
+                  aria-expanded={mobileOpen}
+                  aria-controls={drawerId}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b]"
+                >
+                  {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+                </button>
+                <BrandLogo to="/" sizeClass="text-lg" />
+              </div>
+
+              <div className="order-3 w-full min-w-0 lg:order-1 lg:w-auto lg:flex-1 lg:max-w-md">
+                <HeaderSearchForm
+                  placeholder={searchPlaceholder}
+                  value={searchValue}
+                  onChange={onSearchChange}
+                  onSubmit={handleDefaultSearch}
+                />
+              </div>
+
+              {headerActions ? (
+                <div className="order-2 flex flex-wrap items-center gap-2 lg:order-2">
+                  {headerActions}
+                </div>
+              ) : null}
+            </div>
+
+            {mobileOpen && meta.drawerSide === "top" ? (
+              <div
+                id={drawerId}
+                className="mt-3 border-t border-[#1e293b]/10 pt-3 lg:hidden"
+              >
+                {renderSidebarContent(true)}
+              </div>
+            ) : null}
+          </header>
+
+          {title || subtitle ? (
+            <div className="panel p-5 sm:p-6">
+              <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+                PlanOHub.in · {meta.badge} Portal
+              </div>
+              {title ? (
+                <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.1] text-[#1e293b]">
+                  {title}
+                </h1>
+              ) : null}
+              {subtitle ? (
+                <p className="mt-2 max-w-3xl text-sm font-medium text-[#64748b]">{subtitle}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="space-y-4">{children}</div>
+        </div>
+      </div>
+
+      {mobileOpen && meta.drawerSide === "left" && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex lg:hidden"
+              role="dialog"
+              aria-modal="true"
+              id={drawerId}
+            >
+              <div
+                className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+                onClick={() => setMobileOpen(false)}
+              />
+              <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col overflow-y-auto bg-white shadow-elevated">
+                {renderSidebarContent(true)}
+              </aside>
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}

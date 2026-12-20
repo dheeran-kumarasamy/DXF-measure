@@ -1,38 +1,46 @@
 .lively-form {
-  border: 1px solid #d9e2ec;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
-  padding: 14px;
+  border: 1px solid var(--app-border, rgba(30, 41, 59, 0.1));
+  border-radius: var(--app-radius, 1rem);
+  background: var(--app-bg-card, #ffffff);
+  box-shadow: var(--app-shadow-soft, 0 4px 6px -1px rgb(0 0 0 / 0.05));
+  padding: 20px;
 }
 
 .lively-form input,
 .lively-form select,
 .lively-form textarea {
-  border-color: #c9d7e6 !important;
+  border-color: rgba(30, 41, 59, 0.14) !important;
   background: #ffffff;
-  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  color: #1e293b;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .lively-form input:focus,
 .lively-form select:focus,
 .lively-form textarea:focus {
   outline: none;
-  border-color: #0f9ea8 !important;
-  box-shadow: 0 0 0 3px rgba(15, 158, 168, 0.18);
+  border-color: #f97316 !important;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.12);
 }
 
 .lively-form label {
-  color: #334155;
+  color: #1e293b;
 }
 
 .lively-form button[type="submit"] {
-  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.2);
+  background-color: #A8AE8A;
+  color: #ffffff;
+  box-shadow: var(--app-shadow-soft);
+  transition: background-color 150ms ease;
+}
+
+.lively-form button[type="submit"]:hover {
+  background-color: #1e293b;
 }
 
 @media (max-width: 720px) {
   .lively-form {
-    padding: 12px;
-    border-radius: 12px;
+    padding: 16px;
+    border-radius: 1rem;
   }
 }

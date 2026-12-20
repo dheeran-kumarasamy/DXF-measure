@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Clock, FolderKanban, RefreshCw } from "lucide-react";
 import { pageStyles } from "../../layouts/pageStyles";
 import { useNavigate } from "react-router-dom";
 import { apiUrl } from "../../services/api";
-import { ConstructionIllustration } from "../../components/ConstructionIllustration";
+import { KpiCard } from "../../components/ui/KpiCard";
+import { StatusPill } from "../../components/ui/StatusPill";
 
 interface BuilderProject {
   id: string;
@@ -107,201 +109,127 @@ export default function BuilderDashboard() {
     [projects, submittedKeys]
   );
 
-  const shellStyle = {
-    ...pageStyles.card,
-    padding: 0,
-    borderRadius: 14,
-    overflow: "hidden" as const,
-  };
-  const heroStyle = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "1rem",
-    padding: "1.1rem 1.35rem",
-    background: "linear-gradient(120deg, rgba(229, 246, 245, 0.95), rgba(248, 252, 255, 0.9))",
-    borderBottom: "1px solid #d9e2ec",
-  };
-  const insightsBandStyle = {
-    padding: "0.75rem 1.35rem",
-    borderBottom: "1px solid #d9e2ec",
-    background: "#f8fafc",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: "0.75rem",
-    flexWrap: "wrap" as const,
-  };
-  const metricCardStyle = {
-    border: "1px solid #d9e2ec",
-    borderRadius: 10,
-    background: "#ffffff",
-    padding: "0.55rem 0.75rem",
-    minWidth: 138,
-  };
-  const panelStyle = {
-    border: "1px solid #d9e2ec",
-    borderRadius: 12,
-    background: "#ffffff",
-    padding: "0.9rem",
-  };
-  const actionPrimaryBtnStyle = {
-    ...pageStyles.primaryBtn,
-    borderRadius: 8,
-    height: 40,
-    boxShadow: "0 1px 4px rgba(15, 23, 42, 0.12)",
-  };
-  const actionSecondaryBtnStyle = {
-    ...pageStyles.secondaryBtn,
-    borderRadius: 8,
-    height: 40,
-    border: "1px solid #9fb3c8",
-    background: "#ffffff",
-    color: "#243b53",
-  };
-
   function renderProjectBlock(title: string, rows: BuilderProject[], tone: "invited" | "progress" | "submitted") {
-    const toneStyles =
-      tone === "invited"
-        ? { background: "#eff6ff", border: "#bfdbfe", badge: "#1d4ed8" }
-        : tone === "progress"
-        ? { background: "#fefce8", border: "#fde68a", badge: "#a16207" }
-        : { background: "#ecfdf5", border: "#99f6e4", badge: "#0f766e" };
+    const pillVariant = tone === "invited" ? "accent" : tone === "progress" ? "warning" : "success";
 
     return (
-      <div
-        style={{
-          border: `1px solid ${toneStyles.border}`,
-          borderRadius: 12,
-          padding: 12,
-          background: toneStyles.background,
-          display: "grid",
-          gap: 8,
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <strong style={{ color: "#0f172a" }}>{title}</strong>
-          <span style={{ fontSize: 12, fontWeight: 700, color: toneStyles.badge }}>{rows.length}</span>
+      <div className="panel p-4 space-y-3 bg-[#f8fafc]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#1e293b]/10 pb-2.5">
+          <strong className="text-sm font-bold text-[#1e293b]">{title}</strong>
+          <StatusPill variant={pillVariant}>{rows.length}</StatusPill>
         </div>
 
         {rows.length === 0 ? (
-          <div style={{ color: "#475569", fontSize: 14 }}>No projects in this stage.</div>
+          <div className="py-4 text-center text-xs font-medium text-[#64748b]">
+            No projects in this stage.
+          </div>
         ) : (
-          rows.map((project) => {
-            const versionQuery = project.boq_version_number
-              ? `&version=${project.boq_version_number}`
-              : "";
-            return (
-              <div
-                key={projectVersionKey(project)}
-                style={{
-                  border: "1px solid #e2e8f0",
-                  borderRadius: 10,
-                  background: "#ffffff",
-                  padding: 10,
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 10,
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, color: "#0f172a" }}>{projectLabel(project)}</div>
-                  <div style={{ color: "#64748b", fontSize: 13 }}>{project.site_address || "No site address"}</div>
-                </div>
-                <button
-                  type="button"
-                  style={actionPrimaryBtnStyle}
-                  onClick={() =>
-                    navigate(`/builder/apply-pricing?projectId=${encodeURIComponent(project.id)}${versionQuery}`)
-                  }
+          <div className="space-y-2.5">
+            {rows.map((project) => {
+              const versionQuery = project.boq_version_number
+                ? `&version=${project.boq_version_number}`
+                : "";
+              return (
+                <div
+                  key={projectVersionKey(project)}
+                  className="panel p-3.5 flex flex-wrap items-center justify-between gap-3"
                 >
-                  Apply Pricing
-                </button>
-              </div>
-            );
-          })
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-[#1e293b] truncate">
+                      {projectLabel(project)}
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium text-[#64748b]">
+                      {project.site_address || "No site address"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="posh-btn-olive !min-h-[36px] !px-3.5 text-xs"
+                    onClick={() =>
+                      navigate(`/builder/apply-pricing?projectId=${encodeURIComponent(project.id)}${versionQuery}`)
+                    }
+                  >
+                    Apply Pricing
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     );
   }
 
   return (
-    <div className="builder-theme builder-page" style={pageStyles.page}>
-      <div className="builder-surface" style={shellStyle}>
-        <div style={heroStyle}>
-          <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#102a43", letterSpacing: "-0.3px" }}>
-            Builder Dashboard
-          </h2>
-          <div style={{ width: "340px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
-            <ConstructionIllustration type="tools" />
+    <div className="builder-theme space-y-4">
+      {/* Header Panel */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+            PlanOHub.in · Builder Workspace
           </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.1] text-[#1e293b]">
+            Builder Pipeline Dashboard
+          </h1>
+          <p className="mt-1.5 text-sm font-medium text-[#64748b]">
+            Track architect-invited BOQs, apply base pricing and margins, and submit competitive tenders.
+          </p>
         </div>
-
-        <div style={insightsBandStyle}>
-          <div>
-            <p style={{ margin: 0, color: "#334e68", fontSize: 12, fontWeight: 800, letterSpacing: "0.08em" }}>INSIGHTS</p>
-          </div>
-          <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
-            <div style={metricCardStyle}>
-              <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Invited</p>
-              <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#227c9d", lineHeight: 1 }}>{invitedProjects.length}</p>
-            </div>
-            <div style={metricCardStyle}>
-              <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>In Progress</p>
-              <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#b7791f", lineHeight: 1 }}>{inProgressProjects.length}</p>
-            </div>
-            <div style={metricCardStyle}>
-              <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Submitted</p>
-              <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#2f855a", lineHeight: 1 }}>{submittedProjects.length}</p>
-            </div>
-          </div>
-          <button type="button" style={actionPrimaryBtnStyle} onClick={loadPipeline}>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            className="posh-btn-ghost !min-h-[40px] text-xs"
+            onClick={loadPipeline}
+          >
+            <RefreshCw size={14} />
             Refresh
+          </button>
+          <button
+            type="button"
+            className="posh-btn-charcoal !min-h-[40px] text-xs"
+            onClick={() => navigate("/builder/base-pricing")}
+          >
+            Base Pricing
+          </button>
+          <button
+            type="button"
+            className="posh-btn-olive !min-h-[40px] text-xs"
+            onClick={() => navigate("/builder/submit")}
+          >
+            View Submissions
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard label="Invited Tenders" value={invitedProjects.length} accent="orange" icon={<FolderKanban size={16} />} />
+        <KpiCard label="Pricing In Progress" value={inProgressProjects.length} accent="warning" icon={<Clock size={16} />} />
+        <KpiCard label="Submitted Estimates" value={submittedProjects.length} accent="success" icon={<CheckCircle2 size={16} />} />
+      </div>
+
+      {/* Pipeline Columns */}
+      <div className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">Project Pipeline</h2>
+            <p className="text-xs font-medium text-[#64748b]">
+              Open an invited validated BOQ to apply your rate sheet and submit a quote.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="posh-btn-ghost !min-h-[36px] text-xs"
+            onClick={() => navigate("/builder/profile")}
+          >
+            Company Profile
           </button>
         </div>
 
-        <div style={{ padding: "0.85rem 1.35rem 1.15rem", display: "grid", gap: 12 }}>
-          <div style={{ ...panelStyle, display: "grid", gap: 10 }}>
-            <div style={{ color: "#334e68", fontSize: 14, fontWeight: 600 }}>
-              Track invited projects, pricing progress, and submitted estimates.
-            </div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                style={actionPrimaryBtnStyle}
-                onClick={() => navigate("/builder/profile")}
-              >
-                Manage Builder Profile
-              </button>
-              <button
-                type="button"
-                style={actionSecondaryBtnStyle}
-                onClick={() => navigate("/builder/base-pricing")}
-              >
-                Manage Base Pricing Overrides
-              </button>
-              <button
-                type="button"
-                style={actionSecondaryBtnStyle}
-                onClick={() => navigate("/builder/submit")}
-              >
-                View Submissions
-              </button>
-            </div>
-          </div>
-
-          <div style={panelStyle}>
-            <div style={{ display: "grid", gap: 12 }}>
-              <h3 style={{ margin: 0, color: "#0f172a" }}>Project Pipeline</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
-                {renderProjectBlock("Invited", invitedProjects, "invited")}
-                {renderProjectBlock("In Progress", inProgressProjects, "progress")}
-                {renderProjectBlock("Submitted", submittedProjects, "submitted")}
-              </div>
-            </div>
-          </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {renderProjectBlock("Invited", invitedProjects, "invited")}
+          {renderProjectBlock("In Progress", inProgressProjects, "progress")}
+          {renderProjectBlock("Submitted", submittedProjects, "submitted")}
         </div>
       </div>
     </div>

@@ -10,15 +10,15 @@ import { apiUrl } from '../../services/api'
 function WorkflowStepPill({ number, label, active, done }) {
   return (
     <div
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
         active
-          ? 'border-blueprint bg-blueprint text-white'
+          ? 'border-[#f97316] bg-[#f97316] text-white'
           : done
-            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-            : 'border-border bg-white text-ink/60'
+            ? 'border-[#A8AE8A] bg-[#A8AE8A]/15 text-[#1e293b]'
+            : 'border-[#1e293b]/10 bg-[#f8fafc] text-[#64748b]'
       }`}
     >
-      <span className="font-semibold">{done && !active ? '✓' : number}.</span>
+      <span className="font-bold">{done && !active ? '✓' : number}.</span>
       <span>{label}</span>
     </div>
   )
@@ -114,21 +114,20 @@ export default function ArchitectDxfTakeoffPage({
   const stepStage = generatedBoq ? 3 : result ? 2 : 1
 
   return (
-    <div className="min-h-screen blueprint-grid">
-      <main className="mx-auto max-w-5xl px-6 py-6 space-y-5">
+    <div className="space-y-4">
         {/* Guided Architect Flow Header */}
-        <section className="rounded-xl border border-border bg-white p-5 shadow-sm space-y-4">
+        <section className="panel p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-blueprint/25 bg-blueprint/5 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blueprint">
-                <FileUp size={12} /> Architect DXF-to-BOQ Pipeline
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
+                <FileUp size={12} className="text-[#f97316]" /> Architect DXF-to-BOQ Pipeline
               </span>
-              <h1 className="mt-2 text-xl font-bold text-ink">
+              <h1 className="mt-2 text-2xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
                 {activeProject
                   ? `DXF Takeoff & BOQ Generation — ${activeProject.name}`
                   : 'Upload DXF Drawing & Generate BOQ'}
               </h1>
-              <p className="mt-1 text-xs text-ink/60">
+              <p className="mt-1 text-sm font-medium text-[#64748b]">
                 Upload a CAD floor plan (.dxf) to extract authoritative measurements, generate a draft BOQ, and send it to Architect Validation before builder bidding.
               </p>
             </div>
@@ -137,14 +136,16 @@ export default function ArchitectDxfTakeoffPage({
               {selectedProjectId && (
                 <Link
                   to={`/architect/project/${selectedProjectId}`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-paper px-3 py-1.5 text-xs font-medium text-ink/80 hover:border-blueprint hover:text-blueprint"
+                  className="posh-btn-ghost !min-h-[36px] !px-3 text-xs"
+                  style={{ textDecoration: 'none' }}
                 >
                   <FolderOpen size={13} /> Project Overview
                 </Link>
               )}
               <Link
                 to="/architect/create"
-                className="inline-flex items-center gap-1.5 rounded-md border border-blueprint/30 bg-blueprint/5 px-3 py-1.5 text-xs font-medium text-blueprint hover:bg-blueprint hover:text-white"
+                className="posh-btn-olive !min-h-[36px] !px-3 text-xs"
+                style={{ textDecoration: 'none' }}
               >
                 <Plus size={13} /> New Project
               </Link>
@@ -236,7 +237,6 @@ export default function ArchitectDxfTakeoffPage({
             }}
           />
         )}
-      </main>
     </div>
   )
 }

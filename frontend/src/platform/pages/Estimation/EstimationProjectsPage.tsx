@@ -94,8 +94,8 @@ export default function EstimationProjectsPage() {
   const fmt = (n?: number) => (n != null ? formatINR(n, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : "—");
 
   return (
-    <div style={{ ...pageStyles.page, alignItems: "flex-start", paddingTop: 32 }}>
-      <div style={{ ...pageStyles.card, width: "min(1100px, 100%)" }}>
+    <div style={pageStyles.page}>
+      <div style={{ ...pageStyles.card, width: "100%" }}>
         <div style={pageStyles.header}>
           <div>
             <h1 style={pageStyles.title}>Rate Analysis & BOQ Estimation</h1>

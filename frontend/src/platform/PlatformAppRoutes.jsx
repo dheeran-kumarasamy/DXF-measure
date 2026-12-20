@@ -1,21 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Ruler } from 'lucide-react'
+import React, { useState } from 'react'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { Calculator, Plus, Ruler, X } from 'lucide-react'
 
 import './styles/lively-forms.css'
 import './styles/table-freeze.css'
 import './styles/platformTheme.css'
 
 import { RequireAuth, RequireBuilderProfile, useAuth } from './auth/AuthContext.jsx'
-import { getRoleHomePath } from './rolePaths.js'
-import { apiUrl } from './services/api'
-import { safeReadJson } from './services/platformApi.js'
-import { pageStyles } from './layouts/pageStyles'
-
-import { BackButton } from './components/BackButton'
 import GlobalLoadingOverlay from './components/GlobalLoadingOverlay'
-import BrandLogo from '../components/BrandLogo.jsx'
+import FingerInAirEstimator from './components/FingerInAirEstimator'
+import { PublicLayout } from './components/ui/PublicLayout'
+import { PortalShell } from './components/ui/PortalShell'
 
+import LandingPage from './pages/Landing'
 import LoginPage from './pages/Login'
 import AcceptInvite from './pages/auth/AcceptInvite'
 import ProfilePage from './pages/ProfilePage'
@@ -63,238 +60,110 @@ import AdminEstimationProjectsPage from './pages/admin/AdminEstimationProjectsPa
 import AdminEstimatesPage from './pages/admin/AdminEstimatesPage'
 import AdminTeamPage from './pages/admin/AdminTeamPage'
 
-function PlatformNavBanner() {
-  const { user } = useAuth()
-  const location = useLocation()
+const PORTAL_VARIANTS = new Set(['architect', 'builder', 'dealer', 'client', 'admin', 'estimation'])
 
-  if (location.pathname === '/login') {
-    return (
-      <div className="sticky top-0 z-30 border-b border-border bg-white/95 px-4 py-2 text-xs backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-          <BrandLogo to="/login" heightClass="h-7" subtitle="Construction Platform" />
-          <Link to="/market-prices" className="inline-flex items-center gap-1.5 font-medium text-blueprint hover:underline">
-            TN Material Prices
-          </Link>
-        </div>
-      </div>
-    )
-  }
+function RolePortalFrame({ portal = 'auto', children }) {
+  const { user } = useAuth()
+  const resolvedRole = String(user?.role || '').toLowerCase()
+  const effectivePortal =
+    portal !== 'auto'
+      ? portal
+      : PORTAL_VARIANTS.has(resolvedRole)
+        ? resolvedRole
+        : 'estimation'
 
   return (
-    <div className="sticky top-0 z-30 border-b border-border bg-white/95 px-4 py-2 text-xs backdrop-blur">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <BrandLogo to={user ? getRoleHomePath(user.role) : '/login'} heightClass="h-7" />
-          {user?.role === 'architect' && (
-            <Link
-              to="/architect/takeoff"
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 font-medium text-blueprint hover:border-blueprint"
-            >
-              <Ruler size={13} /> DXF Takeoff &amp; BOQ
-            </Link>
-          )}
-          {user && (
-            <Link to={getRoleHomePath(user.role)} className="font-medium text-ink/75 hover:text-blueprint">
-              Dashboard
-            </Link>
-          )}
-          <Link to="/prices" className="font-medium text-ink/75 hover:text-blueprint">
-            TN Material Prices
-          </Link>
-          <Link to="/estimation" className="font-medium text-ink/75 hover:text-blueprint">
-            PWD SOR Estimation
-          </Link>
-        </div>
-        {!user && (
-          <Link to="/login" className="font-medium text-blueprint hover:underline">
-            Sign in
-          </Link>
-        )}
-      </div>
-    </div>
+    <PortalShell portal={effectivePortal} searchPlaceholder="Search TN prices or projects...">
+      {children}
+    </PortalShell>
   )
 }
 
-function DashboardButton() {
-  const { user, logout } = useAuth()
+function ArchitectPortalFrame({ children }) {
   const navigate = useNavigate()
-  const location = useLocation()
-  const [fabHovered, setFabHovered] = useState(false)
-  const [profileSnapshot, setProfileSnapshot] = useState(null)
-  const token = localStorage.getItem('token')
-
-  const roleLabel = String(user?.role || '').toUpperCase()
-  const profileEditPath =
-    user?.role === 'builder'
-      ? '/builder/profile'
-      : user?.role === 'dealer'
-        ? '/dealer/profile'
-        : '/profile'
-
-  const loadProfileSnapshot = useCallback(async () => {
-    if (!user || !token) {
-      setProfileSnapshot(null)
-      return
-    }
-
-    try {
-      const res = await fetch(apiUrl('/auth/platform-me'), {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!res.ok) return
-      const data = await safeReadJson(res)
-
-      let companyName = null
-      if (String(data.role || user.role || '').toLowerCase() === 'builder') {
-        try {
-          const profileRes = await fetch(apiUrl('/api/builder/profile'), {
-            headers: { Authorization: `Bearer ${token}` },
-          })
-          if (profileRes.ok) {
-            const profileData = await safeReadJson(profileRes)
-            companyName = String(profileData?.companyName || '').trim() || null
-          }
-        } catch {
-          // ignore fallback
-        }
-      }
-
-      setProfileSnapshot({
-        email: String(data.email || user.email || ''),
-        role: String(data.role || user.role || ''),
-        organizationName: data.organizationName || null,
-        companyName,
-      })
-    } catch {
-      // ignore offline snapshot failure
-    }
-  }, [token, user])
-
-  useEffect(() => {
-    if (!user) {
-      setProfileSnapshot(null)
-      return undefined
-    }
-    void loadProfileSnapshot()
-    const onUpdated = () => void loadProfileSnapshot()
-    window.addEventListener('builder-profile-updated', onUpdated)
-    return () => window.removeEventListener('builder-profile-updated', onUpdated)
-  }, [loadProfileSnapshot, location.pathname, user])
-
-  if (!user || location.pathname === '/login') {
-    return null
-  }
-
-  const userIdLabel = profileSnapshot?.email || user.email || ''
-  const isBuilder = String(user?.role || '').toLowerCase() === 'builder'
-  const orgLabel = isBuilder
-    ? profileSnapshot?.companyName || profileSnapshot?.organizationName || ''
-    : profileSnapshot?.organizationName || ''
+  const [quickEstimateOpen, setQuickEstimateOpen] = useState(false)
 
   return (
     <>
-      <div
-        style={{
-          position: 'fixed',
-          right: 72,
-          bottom: 22,
-          zIndex: 1200,
-          pointerEvents: 'none',
-          maxWidth: 'calc(100vw - 88px)',
-        }}
+      <PortalShell
+        portal="architect"
+        searchPlaceholder="Search TN prices or SOR items..."
+        headerActions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickEstimateOpen(true)}
+              className="posh-btn-ghost !min-h-[38px] !px-3 text-xs"
+            >
+              <Calculator size={14} className="text-[#f97316]" />
+              <span className="hidden sm:inline">Quick Estimate</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/architect/takeoff')}
+              className="posh-btn-charcoal !min-h-[38px] !px-3 text-xs"
+            >
+              <Ruler size={14} />
+              <span className="hidden sm:inline">DXF Takeoff</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/architect/create')}
+              className="posh-btn-olive !min-h-[38px] !px-3 text-xs"
+            >
+              <Plus size={14} />
+              <span className="hidden sm:inline">New Project</span>
+            </button>
+          </div>
+        }
       >
+        {children}
+      </PortalShell>
+      {quickEstimateOpen ? (
         <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '6px 12px 6px 6px',
-            borderRadius: '999px',
-            border: '1px solid #e5d7f7',
-            background: 'rgba(255, 255, 255, 0.96)',
-            color: '#1a1626',
-            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.10)',
-            fontSize: 13,
-            fontWeight: 500,
-            pointerEvents: 'auto',
-            maxWidth: '100%',
-          }}
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4"
+          onClick={() => setQuickEstimateOpen(false)}
         >
-          <button
-            type="button"
-            aria-label="Edit profile"
-            title="Edit profile"
-            onClick={() => navigate(profileEditPath)}
-            style={{
-              width: 30,
-              height: 30,
-              minWidth: 30,
-              borderRadius: '999px',
-              border: '1px solid #c9b3eb',
-              background: 'linear-gradient(135deg, #ede9fe, #fdf4ff)',
-              color: '#3f2d5c',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              padding: 0,
-            }}
+          <div
+            className="panel max-h-[90vh] w-full max-w-4xl overflow-auto p-5 sm:p-6 shadow-elevated"
+            onClick={(e) => e.stopPropagation()}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
-            </svg>
-          </button>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <strong style={{ maxWidth: 'min(200px, 28vw)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {userIdLabel || '—'}
-            </strong>
-            <span style={{ color: '#6b5b7f' }}>({roleLabel || '—'})</span>
-            {orgLabel ? <span style={{ color: '#6b5b7f' }}>· {orgLabel}</span> : null}
-          </span>
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-lg font-bold text-[#1e293b]">Quick Cost Estimate</h3>
+              <button
+                type="button"
+                aria-label="Close quick estimate"
+                onClick={() => setQuickEstimateOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <FingerInAirEstimator />
+          </div>
         </div>
-      </div>
-
-      <div style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 1200 }}>
-        <button
-          type="button"
-          aria-label="Logout"
-          title="Platform Logout"
-          onMouseEnter={() => setFabHovered(true)}
-          onMouseLeave={() => setFabHovered(false)}
-          onClick={() => {
-            logout()
-            navigate('/login')
-          }}
-          style={{
-            ...pageStyles.primaryBtn,
-            width: 48,
-            height: 48,
-            minWidth: 48,
-            borderRadius: '999px',
-            padding: 0,
-            background: '#b91c1c',
-            border: '1px solid rgba(255, 255, 255, 0.24)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#ffffff',
-            boxShadow: fabHovered ? '0 0 0 4px rgba(248, 113, 113, 0.25)' : '0 8px 18px rgba(2, 6, 23, 0.3)',
-          }}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-            <path d="M7.05 7.05a7 7 0 1 0 9.9 0" />
-            <line x1="12" y1="3" x2="12" y2="12" />
-          </svg>
-        </button>
-      </div>
+      ) : null}
     </>
+  )
+}
+
+function PublicPricesFrame({ children }) {
+  return (
+    <PublicLayout>
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">{children}</div>
+    </PublicLayout>
   )
 }
 
 function ComparisonScreenWithParams() {
   const { projectId } = useParams()
-  return <ComparisonScreen projectId={projectId || ''} />
+  return (
+    <ArchitectPortalFrame>
+      <ComparisonScreen projectId={projectId || ''} />
+    </ArchitectPortalFrame>
+  )
 }
 
 export default function PlatformAppRoutes({
@@ -305,15 +174,13 @@ export default function PlatformAppRoutes({
 }) {
   return (
     <div className="platform-shell">
-      <PlatformNavBanner />
       <GlobalLoadingOverlay />
-      <BackButton />
-      <DashboardButton />
       <Routes>
+        <Route path="/landing" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/accept-invite" element={<AcceptInvite />} />
 
-        {/* Admin */}
+        {/* Admin (uses AdminShell -> PortalShell portal="admin") */}
         <Route path="/admin" element={<RequireAuth role="admin"><AdminDashboard /></RequireAuth>} />
         <Route path="/admin/users" element={<RequireAuth role="admin"><AdminUsersPage /></RequireAuth>} />
         <Route path="/admin/organizations" element={<RequireAuth role="admin"><AdminOrganizationsPage /></RequireAuth>} />
@@ -330,16 +197,18 @@ export default function PlatformAppRoutes({
         <Route path="/admin/team" element={<RequireAuth role="admin"><AdminTeamPage /></RequireAuth>} />
 
         {/* Architect */}
-        <Route path="/architect" element={<RequireAuth role="architect"><ProjectsList /></RequireAuth>} />
+        <Route path="/architect" element={<RequireAuth role="architect"><ArchitectPortalFrame><ProjectsList /></ArchitectPortalFrame></RequireAuth>} />
         <Route
           path="/architect/takeoff"
           element={
             <RequireAuth role="architect">
-              <ArchitectDxfTakeoffPage
-                result={latestAnalysis}
-                setResult={setLatestAnalysis}
-                onRequirementsSaved={onRequirementsSaved}
-              />
+              <ArchitectPortalFrame>
+                <ArchitectDxfTakeoffPage
+                  result={latestAnalysis}
+                  setResult={setLatestAnalysis}
+                  onRequirementsSaved={onRequirementsSaved}
+                />
+              </ArchitectPortalFrame>
             </RequireAuth>
           }
         />
@@ -347,63 +216,65 @@ export default function PlatformAppRoutes({
           path="/architect/project/:id/takeoff"
           element={
             <RequireAuth role="architect">
-              <ArchitectDxfTakeoffPage
-                result={latestAnalysis}
-                setResult={setLatestAnalysis}
-                onRequirementsSaved={onRequirementsSaved}
-              />
+              <ArchitectPortalFrame>
+                <ArchitectDxfTakeoffPage
+                  result={latestAnalysis}
+                  setResult={setLatestAnalysis}
+                  onRequirementsSaved={onRequirementsSaved}
+                />
+              </ArchitectPortalFrame>
             </RequireAuth>
           }
         />
-        <Route path="/architect/project/:id/validate-boq" element={<RequireAuth role="architect"><ValidateBoqPage /></RequireAuth>} />
-        <Route path="/architect/create" element={<RequireAuth role="architect"><CreateProject /></RequireAuth>} />
-        <Route path="/architect/boq-mapping" element={<RequireAuth role="architect"><BOQMapping /></RequireAuth>} />
-        <Route path="/architect/pricing" element={<RequireAuth role="architect"><PricingEngine /></RequireAuth>} />
-        <Route path="/architect/invite" element={<RequireAuth role="architect"><InviteBuilders /></RequireAuth>} />
-        <Route path="/architect/comparison" element={<RequireAuth role="architect"><ComparisonDashboard /></RequireAuth>} />
-        <Route path="/architect/received" element={<RequireAuth role="architect"><ReceivedEstimates /></RequireAuth>} />
-        <Route path="/architect/audit" element={<RequireAuth role="architect"><AuditTrail /></RequireAuth>} />
-        <Route path="/architect/projects" element={<RequireAuth role="architect"><ProjectsList /></RequireAuth>} />
+        <Route path="/architect/project/:id/validate-boq" element={<RequireAuth role="architect"><ArchitectPortalFrame><ValidateBoqPage /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/create" element={<RequireAuth role="architect"><ArchitectPortalFrame><CreateProject /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/boq-mapping" element={<RequireAuth role="architect"><ArchitectPortalFrame><BOQMapping /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/pricing" element={<RequireAuth role="architect"><ArchitectPortalFrame><PricingEngine /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/invite" element={<RequireAuth role="architect"><ArchitectPortalFrame><InviteBuilders /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/comparison" element={<RequireAuth role="architect"><ArchitectPortalFrame><ComparisonDashboard /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/received" element={<RequireAuth role="architect"><ArchitectPortalFrame><ReceivedEstimates /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/audit" element={<RequireAuth role="architect"><ArchitectPortalFrame><AuditTrail /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/projects" element={<RequireAuth role="architect"><ArchitectPortalFrame><ProjectsList /></ArchitectPortalFrame></RequireAuth>} />
         <Route
           path="/architect/plan-requirements"
           element={
             <RequireAuth role="architect">
-              <div className="mx-auto max-w-5xl px-6 py-8">
+              <ArchitectPortalFrame>
                 <PlanRequirementsModule latestAnalysis={latestAnalysis} refreshKey={requirementsRefreshKey} />
-              </div>
+              </ArchitectPortalFrame>
             </RequireAuth>
           }
         />
-        <Route path="/architect/project/:id" element={<RequireAuth role="architect"><ProjectDetailsPage /></RequireAuth>} />
-        <Route path="/architect/builders" element={<RequireAuth role="architect"><ArchitectBuilderDirectory /></RequireAuth>} />
-        <Route path="/architect/prices" element={<RequireAuth role="architect"><PriceTrackerPage /></RequireAuth>} />
-        <Route path="/architect/estimation" element={<RequireAuth role="architect"><EstimationProjectsPage /></RequireAuth>} />
-        <Route path="/architect/estimation/:projectId" element={<RequireAuth role="architect"><BOQWorkspacePage /></RequireAuth>} />
-        <Route path="/architect/estimation/templates" element={<RequireAuth role="architect"><TemplateEditorPage /></RequireAuth>} />
+        <Route path="/architect/project/:id" element={<RequireAuth role="architect"><ArchitectPortalFrame><ProjectDetailsPage /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/builders" element={<RequireAuth role="architect"><ArchitectPortalFrame><ArchitectBuilderDirectory /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/prices" element={<RequireAuth role="architect"><ArchitectPortalFrame><PriceTrackerPage /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/estimation" element={<RequireAuth role="architect"><ArchitectPortalFrame><EstimationProjectsPage /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/estimation/:projectId" element={<RequireAuth role="architect"><ArchitectPortalFrame><BOQWorkspacePage /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/estimation/templates" element={<RequireAuth role="architect"><ArchitectPortalFrame><TemplateEditorPage /></ArchitectPortalFrame></RequireAuth>} />
         <Route path="/architect/comparison/:projectId" element={<ComparisonScreenWithParams />} />
 
         {/* Builder */}
-        <Route path="/builder/profile/setup" element={<RequireAuth role="builder"><BuilderProfileSetupPage /></RequireAuth>} />
-        <Route path="/builder/profile" element={<RequireAuth role="builder"><BuilderProfileSetupPage /></RequireAuth>} />
-        <Route path="/builder" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderDashboard /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/base-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderBasePricing /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/apply-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><ApplyBasePricing /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/margins" element={<RequireAuth role="builder"><RequireBuilderProfile><MarginEngine /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/submit" element={<RequireAuth role="builder"><RequireBuilderProfile><SubmitEstimate /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/prices" element={<RequireAuth role="builder"><RequireBuilderProfile><PriceTrackerPage /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/estimation" element={<RequireAuth role="builder"><RequireBuilderProfile><EstimationProjectsPage /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/estimation/:projectId" element={<RequireAuth role="builder"><RequireBuilderProfile><BOQWorkspacePage /></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/estimation/templates" element={<RequireAuth role="builder"><RequireBuilderProfile><TemplateEditorPage /></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/profile/setup" element={<RequireAuth role="builder"><RolePortalFrame portal="builder"><BuilderProfileSetupPage /></RolePortalFrame></RequireAuth>} />
+        <Route path="/builder/profile" element={<RequireAuth role="builder"><RolePortalFrame portal="builder"><BuilderProfileSetupPage /></RolePortalFrame></RequireAuth>} />
+        <Route path="/builder" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><BuilderDashboard /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/base-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><BuilderBasePricing /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/apply-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><ApplyBasePricing /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/margins" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><MarginEngine /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/submit" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><SubmitEstimate /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/prices" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><PriceTrackerPage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/estimation" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><EstimationProjectsPage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/estimation/:projectId" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><BOQWorkspacePage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/estimation/templates" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><TemplateEditorPage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
 
         {/* Shared / Dealer / Client / Estimation */}
-        <Route path="/prices" element={<RequireAuth><PriceTrackerPage /></RequireAuth>} />
-        <Route path="/market-prices" element={<PriceTrackerPage />} />
-        <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
-        <Route path="/dealer/profile" element={<RequireAuth role="dealer"><DealerProfilePage /></RequireAuth>} />
-        <Route path="/client" element={<RequireAuth role="client"><ClientView /></RequireAuth>} />
-        <Route path="/estimation" element={<RequireAuth><EstimationProjectsPage /></RequireAuth>} />
-        <Route path="/estimation/:projectId" element={<RequireAuth><BOQWorkspacePage /></RequireAuth>} />
-        <Route path="/estimation/templates" element={<RequireAuth><TemplateEditorPage /></RequireAuth>} />
+        <Route path="/prices" element={<RequireAuth><RolePortalFrame portal="auto"><PriceTrackerPage /></RolePortalFrame></RequireAuth>} />
+        <Route path="/market-prices" element={<PublicPricesFrame><PriceTrackerPage /></PublicPricesFrame>} />
+        <Route path="/profile" element={<RequireAuth><RolePortalFrame portal="auto"><ProfilePage /></RolePortalFrame></RequireAuth>} />
+        <Route path="/dealer/profile" element={<RequireAuth role="dealer"><RolePortalFrame portal="dealer"><DealerProfilePage /></RolePortalFrame></RequireAuth>} />
+        <Route path="/client" element={<RequireAuth role="client"><RolePortalFrame portal="client"><ClientView /></RolePortalFrame></RequireAuth>} />
+        <Route path="/estimation" element={<RequireAuth><RolePortalFrame portal="auto"><EstimationProjectsPage /></RolePortalFrame></RequireAuth>} />
+        <Route path="/estimation/:projectId" element={<RequireAuth><RolePortalFrame portal="auto"><BOQWorkspacePage /></RolePortalFrame></RequireAuth>} />
+        <Route path="/estimation/templates" element={<RequireAuth><RolePortalFrame portal="auto"><TemplateEditorPage /></RolePortalFrame></RequireAuth>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

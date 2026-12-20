@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { api } from '../apiClient.js'
 import { loadGsiScript } from '../platform/auth/gsiClient.js'
+import BrandLogo from './BrandLogo.jsx'
 
 export default function GoogleLoginGate({ clientId, onAuthenticated, initialError = '' }) {
   const buttonRef = useRef(null)
@@ -71,22 +71,15 @@ export default function GoogleLoginGate({ clientId, onAuthenticated, initialErro
 
   return (
     <div className="flex min-h-screen items-center justify-center blueprint-grid px-6 py-10">
-      <div className="w-full max-w-md overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-        <div className="border-b border-border bg-white px-6 py-5 text-center">
-          <Link
-            to="/"
-            aria-label="PlanOhub.in — Return to Home Screen"
-            title="PlanOhub.in"
-            className="block transition-opacity hover:opacity-90"
-          >
-            <img
-              src="/planohub-hero.jpg"
-              alt="PlanOhub.in"
-              className="mx-auto max-h-28 w-full object-contain"
-            />
-          </Link>
-          <h1 className="mt-1 text-base font-semibold leading-tight text-ink">DXF Wall Measurement</h1>
-          <p className="mt-0.5 text-xs text-ink/55">Sign in with Google to analyze drawings &amp; access BOQ tools</p>
+      <div className="panel w-full max-w-md overflow-hidden">
+        <div className="border-b border-[#1e293b]/10 bg-white px-6 py-6 text-center">
+          <div className="flex justify-center">
+            <BrandLogo to="/" sizeClass="text-2xl" />
+          </div>
+          <h1 className="mt-3 text-lg font-bold leading-tight text-[#1e293b]">DXF Wall Measurement</h1>
+          <p className="mt-1 text-xs font-medium text-[#64748b]">
+            Sign in with Google to analyze drawings &amp; access BOQ tools
+          </p>
         </div>
 
         <div className="p-7 pt-5">
