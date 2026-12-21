@@ -1005,6 +1005,27 @@ def _mount_platform_routes(target_app: FastAPI) -> bool:
 
 _PLATFORM_MOUNTED = _mount_platform_routes(app)
 
+_BBS_MOUNT_ERROR: str | None = None
+
+
+def _mount_bbs_routes(target_app: FastAPI) -> bool:
+    """Attach the independent BBS module routes without altering existing endpoints."""
+    global _BBS_MOUNT_ERROR
+    try:
+        from bbs.errors import BBSError, handle_bbs_error
+        from bbs.router import build_bbs_router
+    except ImportError as exc:
+        _BBS_MOUNT_ERROR = str(exc)
+        print(f"[BBS] BBS routes not mounted: {exc}")
+        return False
+
+    target_app.add_exception_handler(BBSError, handle_bbs_error)
+    target_app.include_router(build_bbs_router(require_authenticated_user))
+    return True
+
+
+_BBS_MOUNTED = _mount_bbs_routes(app)
+
 _STATIC_DIR = Path(os.environ.get("STATIC_FRONTEND_DIR", "frontend/dist"))
 if os.environ.get("SERVE_STATIC_FRONTEND", "").strip() in ("1", "true", "yes") and _STATIC_DIR.is_dir():
     from fastapi.staticfiles import StaticFiles

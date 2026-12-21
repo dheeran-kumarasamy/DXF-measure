@@ -1,0 +1,25 @@
+"""Bar Bending Schedule (BBS) module for DXF Measure.
+
+Architecture invariant:
+  1. Extraction & Inventory (Phase 1-3): pure DXF parsing, unit/coordinate
+     normalisation, annotation parsing, graphical recognition, classification,
+     and element association. Zero assumed layer names or single annotation format.
+  2. Verification State (Phase 4): Confirmed / Inferred / Missing statuses with
+     immutable source traceability and audit history.
+  3. Engineering Calculation Engine (Phase 5): deterministic IS 2502 / IS 456
+     bar shapes, cutting lengths, and steel weights. Never uses AI for quantities.
+  4. Reporting & Procurement Optimisation (Phase 6-7): multi-sheet Excel, PDF,
+     and optional stock-length cutting optimisation kept strictly separate from
+     installed reinforcement weights.
+
+Currently implemented:
+  Phase 1 — DXF inventory, entity extraction, layer/block analysis, unit and
+            coordinate normalisation, repeated-pattern indexing, adapter
+            skeleton, file-based project persistence, and Phase 1 API routes.
+"""
+from __future__ import annotations
+
+BBS_SCHEMA_VERSION = "bbs-2026-12.phase1"
+BBS_CURRENT_PHASE = 1
+
+__all__ = ["BBS_SCHEMA_VERSION", "BBS_CURRENT_PHASE"]
