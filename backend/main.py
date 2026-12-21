@@ -35,7 +35,9 @@ from auth              import (create_session_token, extract_bearer_token,
 from dxf_parser        import parse_dxf
 from wall_extractor    import (extract_wall_primitives, build_wall_records,
                                 group_walls_by_material, is_wall_layer,
-                                derive_wall_gaps, select_wall_geometry)
+                                derive_wall_gaps, select_wall_geometry,
+                                collect_wall_gap_lines, MIN_FACE_MM)
+from reconcile         import reconcile, reconcile_schedule, _has_parallel_wall_mate
 from wall_adjust       import dedupe_runs_vs_openings, subtract_columns
 from volume_calculator import calculate_net_volume
 from material_profile  import load_profile, save_profile, extract_hatch_walls
@@ -43,7 +45,6 @@ from column_extractor  import extract_columns
 from legend_extractor  import extract_legend, legend_to_list
 from schedule_parser   import parse_opening_schedule
 from opening_extractor import extract_openings
-from reconcile         import reconcile, reconcile_schedule
 from llm_engine        import parse_schedule_with_llm
 from ftin              import mm_to_ftin
 from plan_builder      import build_plan
@@ -229,6 +230,7 @@ class LegendStatusBlock(BaseModel):
     present: bool
     required: bool
     used: bool
+    message: str | None = None
 
 
 class ScheduleBlock(BaseModel):
@@ -581,8 +583,13 @@ async def analyze(
             polylines=wall_polylines,
             dedup_same_side=wall_conv.get("zero_is_walls", False),
         )
-        wall_gaps = derive_wall_gaps(
+        wall_gap_source_lines = collect_wall_gap_lines(
             wall_lines,
+            wall_polylines=wall_polylines,
+            unit_to_mm=u2mm,
+        )
+        wall_gaps = derive_wall_gaps(
+            wall_gap_source_lines,
             unit_to_mm=u2mm,
             layer_pred=(lambda _lyr: True) if wall_conv.get("zero_is_walls") else None,
         )
@@ -599,6 +606,7 @@ async def analyze(
             return_debug=True,
             wall_runs=wall_records,
             w_is_windows=wall_conv.get("w_is_windows", False),
+            wall_polylines=wall_polylines,
         )
 
         #    Change 7 — drop runs that coincide with an opening (e.g. line 164).
@@ -648,13 +656,16 @@ async def analyze(
 
         # 8. Reconciliation: integrity warnings + informational schedule map.
         warnings = reconcile(dxf, legend_map, schedule, wall_groups, columns, openings)
-        warnings += _unconsumed_wall_warnings(dxf, wall_records + dropped_runs)
+        warnings += _unconsumed_wall_warnings(
+            dxf, wall_records + dropped_runs, wall_gap_lines=wall_gap_source_lines
+        )
         legend_present = bool(legend_map)
         legend_used = any((g.get("classification_source") == "legend") for g in wall_groups)
-        if not legend_present:
-            warnings.append(
-                "Legend not detected; proceeding with profile/default material classification while preserving geometry-authoritative measurement."
-            )
+        legend_notice = (
+            None
+            if legend_present
+            else "Legend not detected; proceeding with profile/default material classification while preserving geometry-authoritative measurement."
+        )
         sched_recon = reconcile_schedule(openings, schedule)
 
         result = {
@@ -675,6 +686,7 @@ async def analyze(
                 "present": legend_present,
                 "required": False,
                 "used": legend_used,
+                "message": legend_notice,
             },
             "legend": legend_to_list(legend_map),
             "walls": wall_groups,
@@ -865,16 +877,45 @@ def create_profile(
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
-def _unconsumed_wall_warnings(dxf, wall_records, min_len_mm: float = 200.0) -> list:
-    """Warn for any long wall-layer LINE not consumed by a wall run (a possible
-    dropped wall). Short jamb/junction lines below min_len_mm are ignored. On a
-    clean drawing this is empty — it is the backstop that would have caught the
-    missing Compound Wall and the dropped short pier."""
+def _unconsumed_wall_warnings(
+    dxf,
+    wall_records,
+    min_len_mm: float = 200.0,
+    wall_gap_lines: list | None = None,
+) -> list:
+    """Warn for any structural wall-layer LINE not consumed by a wall run.
+
+    Isolated unpaired stubs shorter than MIN_FACE_MM (e.g., titleblock/keyplan
+    ticks or end-caps) cannot form a single-line wall run and are excluded
+    unless they pair with a parallel wall face mate (dropped short pier).
+    """
     u = getattr(dxf, "unit_to_mm", 25.4)
-    consumed = {lid for r in wall_records for lid in r.get("line_ids", [])}
-    orphans = [l for l in getattr(dxf, "lines", [])
-               if "wall" in l.layer.lower() and "elev" not in l.layer.lower()
-               and l.id not in consumed and l.length * u >= min_len_mm]
+    consumed: set[int] = set()
+    for r in wall_records:
+        srcs = r.get("source_entity_id")
+        if isinstance(srcs, list):
+            for s in srcs:
+                if isinstance(s, str) and s.startswith("line:"):
+                    try:
+                        consumed.add(int(s.split(":", 1)[1]))
+                    except ValueError:
+                        pass
+        elif r.get("kind") not in ("closed-polyline", "open-polyline"):
+            consumed.update(r.get("line_ids", []))
+
+    candidate_pool = list(
+        wall_gap_lines if wall_gap_lines is not None else [
+            l for l in getattr(dxf, "lines", []) if is_wall_layer(l.layer)
+        ]
+    )
+    orphans = []
+    for l in getattr(dxf, "lines", []):
+        if not is_wall_layer(l.layer) or l.id in consumed:
+            continue
+        len_mm = l.length * u
+        if len_mm >= MIN_FACE_MM or (len_mm >= min_len_mm and _has_parallel_wall_mate(l, candidate_pool, u)):
+            orphans.append(l)
+
     if not orphans:
         return []
     ids = sorted(l.id for l in orphans)

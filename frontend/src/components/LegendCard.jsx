@@ -1,7 +1,16 @@
 import React from 'react'
 
-export default function LegendCard({ legend }) {
-  if (!legend?.length) return null
+export default function LegendCard({ legend, legendStatus = null }) {
+  if (!legend?.length) {
+    if (legendStatus?.message) {
+      return (
+        <div className="rounded-xl border border-[#1e293b]/10 bg-white px-5 py-3 text-xs text-[#64748b] shadow-sm">
+          <span className="font-semibold text-[#1e293b]">Legend:</span> {legendStatus.message}
+        </div>
+      )
+    }
+    return null
+  }
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
       <div className="border-b border-border px-5 py-3">

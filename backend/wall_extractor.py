@@ -15,8 +15,9 @@ reference/corrected_wall_extractor.py.
 from __future__ import annotations
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from dxf_parser import DXFLine
 from material_profile import match_thickness
 from classification_engine import ClassificationEngine
 from ftin import mm_to_ftin
@@ -66,6 +67,7 @@ class WallPrimitive:
     # subtraction (Change 6) and opening de-dup (Change 7)
     ax1: float = 0.0; ay1: float = 0.0
     ax2: float = 0.0; ay2: float = 0.0
+    poly_ids: list[int] = field(default_factory=list)
 
 @dataclass
 class OpeningCluster:
@@ -338,10 +340,165 @@ def _extract_closed_polyline_walls(polylines, unit_to_mm, min_wall_mm=MIN_WALL_M
             ay1=ay1,
             ax2=ax2,
             ay2=ay2,
+            poly_ids=[poly.id],
         ))
         primitive_id += 1
     
     return walls
+
+
+def _extract_compact_open_polyline_walls(polylines, unit_to_mm) -> tuple[list[WallPrimitive], set[int]]:
+    """Extract simple narrow (100–300 mm bbox) open wall polylines directly."""
+    walls: list[WallPrimitive] = []
+    handled_ids: set[int] = set()
+    for poly in polylines or []:
+        if not is_wall_layer(getattr(poly, "layer", "")):
+            continue
+        if "elev" in (getattr(poly, "layer", "") or "").lower():
+            continue
+        if getattr(poly, "is_closed", False):
+            continue
+
+        verts = list(getattr(poly, "vertices", []) or [])
+        if len(verts) < 3:
+            continue
+
+        length_native = 0.0
+        for i in range(len(verts) - 1):
+            length_native += math.dist(verts[i], verts[i + 1])
+        length_mm = length_native * unit_to_mm
+        if length_mm < 100.0:
+            continue
+
+        xs = [p[0] for p in verts]
+        ys = [p[1] for p in verts]
+        mid_x = (min(xs) + max(xs)) / 2.0
+        mid_y = (min(ys) + max(ys)) / 2.0
+
+        bbox_w_mm = (max(xs) - min(xs)) * unit_to_mm
+        bbox_h_mm = (max(ys) - min(ys)) * unit_to_mm
+        t_candidate = min(bbox_w_mm, bbox_h_mm)
+        if not (STRUCTURAL_THICKNESS_MIN_MM <= t_candidate <= STRUCTURAL_THICKNESS_MAX_MM):
+            continue
+
+        thickness_mm = round(t_candidate)
+        thickness_native = thickness_mm / unit_to_mm
+        seg_angle = 0.0
+        max_seg_len = -1.0
+        for i in range(len(verts) - 1):
+            x1, y1 = verts[i]
+            x2, y2 = verts[i + 1]
+            seg_len = math.hypot(x2 - x1, y2 - y1)
+            if seg_len > max_seg_len:
+                max_seg_len = seg_len
+                seg_angle = math.degrees(math.atan2(y2 - y1, x2 - x1)) % 180
+
+        pid = getattr(poly, "id", None)
+        if pid is not None:
+            handled_ids.add(pid)
+        ax = _axis_endpoints(verts, seg_angle)
+        walls.append(WallPrimitive(
+            id=len(walls),
+            length_native=length_native,
+            thickness_native=thickness_native,
+            angle_deg=seg_angle,
+            mid_x=mid_x,
+            mid_y=mid_y,
+            line_ids=[pid] if pid is not None else [],
+            kind="open-polyline",
+            outer_face_native=length_native,
+            inner_face_native=length_native,
+            centreline_native=length_native,
+            n_segments=1,
+            thickness_source="geometry",
+            ax1=ax[0], ay1=ax[1], ax2=ax[2], ay2=ax[3],
+            poly_ids=[pid] if pid is not None else [],
+        ))
+    return walls, handled_ids
+
+
+def decompose_complex_wall_polylines(
+    polylines,
+    unit_to_mm: float = 25.4,
+    excluded_poly_ids: set[int] | None = None,
+) -> tuple[list[DXFLine], dict[int, int]]:
+    """
+    Decompose multi-vertex perimeter / room wall polylines (and open wall
+    polylines wider than a single strip) into edge segments with unique negative
+    synthetic IDs so opposite wall faces pair cleanly via Path B-1 / B-1b and
+    expose wall gaps without admitting 0 mm ghost outlines.
+    """
+    seg_lines: list[DXFLine] = []
+    seg_to_poly: dict[int, int] = {}
+    excluded = excluded_poly_ids or set()
+    seg_counter = 0
+
+    for idx, poly in enumerate(polylines or []):
+        if not is_wall_layer(getattr(poly, "layer", "")):
+            continue
+        if "elev" in (getattr(poly, "layer", "") or "").lower():
+            continue
+        pid = getattr(poly, "id", idx)
+        if pid in excluded:
+            continue
+        verts = list(getattr(poly, "vertices", []) or [])
+        is_closed = bool(getattr(poly, "is_closed", False))
+        # Closed perimeter polygons have >4 vertices (reject simple 4-vertex
+        # room squares from turning into wall ghosts; they still need parallel
+        # face pairs within 75-360 mm to survive Path B-1 anyway).
+        if is_closed and len(verts) <= 4:
+            continue
+        if not is_closed and len(verts) < 3:
+            continue
+
+        seg_count = len(verts) if is_closed else len(verts) - 1
+        for i in range(seg_count):
+            x1, y1 = verts[i]
+            x2, y2 = verts[(i + 1) % len(verts)]
+            length = math.hypot(x2 - x1, y2 - y1)
+            if length <= 1e-6:
+                continue
+            seg_counter += 1
+            seg_id = -(100_000 + seg_counter)
+            ang = math.degrees(math.atan2(y2 - y1, x2 - x1)) % 180.0
+            seg_lines.append(DXFLine(
+                id=seg_id,
+                layer=poly.layer,
+                x1=x1, y1=y1, x2=x2, y2=y2,
+                length=length,
+                angle_deg=ang,
+                mid_x=(x1 + x2) / 2.0,
+                mid_y=(y1 + y2) / 2.0,
+            ))
+            seg_to_poly[seg_id] = pid
+
+    return seg_lines, seg_to_poly
+
+
+def collect_wall_gap_lines(
+    wall_lines,
+    wall_polylines=None,
+    unit_to_mm: float = 25.4,
+    min_wall_mm: float = MIN_WALL_MM,
+) -> list:
+    """
+    Combine raw wall LINEs with decomposed wall-polyline edge segments so
+    derive_wall_gaps sees openings in polyline-drawn exterior & interior walls.
+    """
+    base = list(wall_lines or [])
+    if not wall_polylines:
+        return base
+    compact_closed = _extract_closed_polyline_walls(
+        wall_polylines, unit_to_mm=unit_to_mm, min_wall_mm=min_wall_mm
+    )
+    compact_closed_ids = {pid for w in compact_closed for pid in (w.poly_ids or [])}
+    _, compact_open_ids = _extract_compact_open_polyline_walls(wall_polylines, unit_to_mm)
+    seg_lines, _ = decompose_complex_wall_polylines(
+        wall_polylines,
+        unit_to_mm=unit_to_mm,
+        excluded_poly_ids=compact_closed_ids | compact_open_ids,
+    )
+    return base + seg_lines
 
 
 def derive_wall_gaps(
@@ -814,8 +971,36 @@ def extract_wall_primitives(
     tmax = tmax_mm / unit_to_mm
     min_face = min_face_mm / unit_to_mm
 
+    # Pre-extract compact rectangular closed/open wall polylines and decompose
+    # complex multi-vertex perimeter / open polylines into synthetic face lines
+    # so Path B-1 / B-1b pairs their opposite wall faces cleanly.
+    compact_closed_walls: list[WallPrimitive] = []
+    compact_open_walls: list[WallPrimitive] = []
+    poly_seg_lines: list[DXFLine] = []
+    seg_to_poly: dict[int, int] = {}
+    if polylines:
+        compact_closed_walls = _extract_closed_polyline_walls(
+            polylines,
+            unit_to_mm=unit_to_mm,
+            min_wall_mm=min_wall_mm,
+        )
+        compact_open_walls, handled_open_ids = _extract_compact_open_polyline_walls(
+            polylines,
+            unit_to_mm=unit_to_mm,
+        )
+        handled_poly_ids = {
+            pid for w in compact_closed_walls for pid in (w.poly_ids or w.line_ids)
+        } | handled_open_ids
+        poly_seg_lines, seg_to_poly = decompose_complex_wall_polylines(
+            polylines,
+            unit_to_mm=unit_to_mm,
+            excluded_poly_ids=handled_poly_ids,
+        )
+
+    all_candidate_lines = list(lines or []) + poly_seg_lines
+
     # Only lines long enough to be a wall face participate in either path.
-    faces = [ln for ln in lines if ln.length >= min_face]
+    faces = [ln for ln in all_candidate_lines if ln.length >= min_face]
 
     # Legacy opening-gap output (optional): keep this side-output for callers
     # that request return_opening_gaps, but do not use merged faces for wall
@@ -843,7 +1028,7 @@ def extract_wall_primitives(
         for ln in faces
     ]
     face_pool.extend(_stitch_short_face_fragments(
-        lines,
+        all_candidate_lines,
         unit_to_mm=unit_to_mm,
         min_face_mm=min_face_mm,
         parallel_tol_deg=ang_tol_deg,
@@ -912,7 +1097,7 @@ def extract_wall_primitives(
             length=ln.length, angle_deg=ln.angle_deg,
             mid_x=ln.mid_x, mid_y=ln.mid_y, line_ids=[ln.id],
         )
-        for ln in lines
+        for ln in all_candidate_lines
         if short_min <= ln.length < min_face and ln.id not in used_face_ids
     ]
     short_faces = short_faces + extra_pier
@@ -944,8 +1129,14 @@ def extract_wall_primitives(
             centreline_native=ov, n_segments=1, thickness_source="geometry",
             ax1=ax[0], ay1=ax[1], ax2=ax[2], ay2=ax[3]))
 
-    # ── Path B-2: single-line walls (unpaired faces, chained into features) ──
-    singles = [ln for ln in face_pool if ln.id not in used_face_ids]
+    # ── Path B-2: single-line walls (unpaired REAL faces, chained into features) ──
+    # Do not feed decomposed polyline edges into single-line mode so unpaired
+    # room outlines / step returns never turn into 0-pair ghost walls.
+    singles = [
+        ln for ln in face_pool
+        if ln.id not in used_face_ids
+        and all(lid not in seg_to_poly for lid in ln.line_ids)
+    ]
     by_id = {ln.id: ln for ln in singles}
     parent = {ln.id: ln.id for ln in singles}
 
@@ -985,100 +1176,39 @@ def extract_wall_primitives(
             thickness_source="default",
             ax1=ax[0], ay1=ax[1], ax2=ax[2], ay2=ax[3]))
 
-    # ── Fix 2: closed polyline walls (additive path) ──────────────────────────
-    # Extract closed wall polylines and merge with LINE-based walls.
+    # ── Fix 2 & Fix 3: compact closed/open polyline boxes (additive path) ───
     if polylines:
-        polyline_walls = _extract_closed_polyline_walls(
-            polylines,
-            unit_to_mm=unit_to_mm,
-            min_wall_mm=min_wall_mm,
-        )
-        walls.extend(polyline_walls)
-
-        # Fix 3: open-polyline additive pass after closed-polylines.
-        for poly in polylines or []:
-            if not is_wall_layer(getattr(poly, "layer", "")):
+        walls.extend(compact_closed_walls)
+        for ow in compact_open_walls:
+            if any(math.hypot((w.mid_x - ow.mid_x) * unit_to_mm,
+                              (w.mid_y - ow.mid_y) * unit_to_mm) <= 50.0 for w in walls):
                 continue
-            if "elev" in (getattr(poly, "layer", "") or "").lower():
-                continue
-            if getattr(poly, "is_closed", False):
-                continue
-
-            verts = list(getattr(poly, "vertices", []) or [])
-            if len(verts) < 3:
-                continue
-
-            length_native = 0.0
-            for i in range(len(verts) - 1):
-                length_native += math.dist(verts[i], verts[i + 1])
-            length_mm = length_native * unit_to_mm
-            if length_mm < 100.0:
-                continue
-
-            xs = [p[0] for p in verts]
-            ys = [p[1] for p in verts]
-            mid_x = (min(xs) + max(xs)) / 2.0
-            mid_y = (min(ys) + max(ys)) / 2.0
-
-            bbox_w_mm = (max(xs) - min(xs)) * unit_to_mm
-            bbox_h_mm = (max(ys) - min(ys)) * unit_to_mm
-            t_candidate = min(bbox_w_mm, bbox_h_mm)
-
-            # Bug-2 fix: skip open polylines that don't pair with a parallel
-            # neighbour in the structural range (100–300 mm).  Without this, a
-            # single centerline / layout polyline would be admitted as a 0 mm
-            # wall and balloon the total length count.
-            if not (STRUCTURAL_THICKNESS_MIN_MM <= t_candidate <= STRUCTURAL_THICKNESS_MAX_MM):
-                continue
-            thickness_mm = round(t_candidate)
-            thickness_native = thickness_mm / unit_to_mm
-            thickness_source = "geometry"
-
-            # Angle from longest explicit segment (open, no closure edge).
-            seg_angle = 0.0
-            max_seg_len = -1.0
-            for i in range(len(verts) - 1):
-                x1, y1 = verts[i]
-                x2, y2 = verts[i + 1]
-                seg_len = math.hypot(x2 - x1, y2 - y1)
-                if seg_len > max_seg_len:
-                    max_seg_len = seg_len
-                    seg_angle = math.degrees(math.atan2(y2 - y1, x2 - x1)) % 180
-
-            # De-dup against existing runs by centroid proximity (<= 50mm).
-            if any(math.hypot((w.mid_x - mid_x) * unit_to_mm,
-                              (w.mid_y - mid_y) * unit_to_mm) <= 50.0 for w in walls):
-                continue
-
-            ax = _axis_endpoints(verts, seg_angle)
-            walls.append(WallPrimitive(
-                id=len(walls),
-                length_native=length_native,
-                thickness_native=thickness_native,
-                angle_deg=seg_angle,
-                mid_x=mid_x,
-                mid_y=mid_y,
-                line_ids=[poly.id],
-                kind="open-polyline",
-                outer_face_native=length_native,
-                inner_face_native=length_native,
-                centreline_native=length_native,
-                n_segments=1,
-                thickness_source=thickness_source,
-                ax1=ax[0], ay1=ax[1], ax2=ax[2], ay2=ax[3],
-            ))
+            walls.append(ow)
 
     walls = _shared_face_dedup(walls, unit_to_mm=unit_to_mm,
                                parallel_tol_deg=ang_tol_deg,
                                thickness_tol_mm=THICKNESS_TOL_MM,
                                dedup_same_side=dedup_same_side)
 
-    # Bug-2 fix: final guard — never emit a wall run with thickness ≤ 0 mm.
-    # These would render as ``0" wall (material not classified)`` in the UI and
-    # inflate the total wall length without contributing any volume.
-    walls = [w for w in walls if (w.thickness_native or 0.0) * unit_to_mm > 0.0]
+    # Translate synthetic polyline edge IDs back into poly_ids + real line_ids,
+    # keeping only structural thicknesses (100–300 mm) for pure polyline pairs.
+    final_walls: list[WallPrimitive] = []
+    for w in walls:
+        if (w.thickness_native or 0.0) * unit_to_mm <= 0.0:
+            continue
+        if seg_to_poly and any(lid in seg_to_poly for lid in (w.line_ids or [])):
+            pids = sorted({seg_to_poly[lid] for lid in w.line_ids if lid in seg_to_poly})
+            real_lids = [lid for lid in w.line_ids if lid not in seg_to_poly]
+            thk_mm = w.thickness_native * unit_to_mm
+            if not real_lids and not (STRUCTURAL_THICKNESS_MIN_MM <= thk_mm <= STRUCTURAL_THICKNESS_MAX_MM):
+                continue
+            w.poly_ids = sorted(set((w.poly_ids or []) + pids))
+            w.line_ids = real_lids
+            if w.poly_ids and w.kind in ("double-line", "short-pier"):
+                w.kind = "polyline-double-line"
+        final_walls.append(w)
 
-    walls = sorted(walls, key=lambda p: -p.length_native)
+    walls = sorted(final_walls, key=lambda p: -p.length_native)
     if return_opening_gaps:
         return walls, opening_gaps
     return walls
@@ -1116,6 +1246,9 @@ def build_wall_records(primitives, profile: dict, unit_to_mm: float) -> list[dic
             confidence = cls.confidence
             classification_source = "thickness_only"
             candidates = cls.candidates
+        poly_ids = list(getattr(p, "poly_ids", None) or [])
+        real_line_ids = [] if p.kind in ("closed-polyline", "open-polyline") and poly_ids else list(p.line_ids or [])
+        source_entities = [f"line:{lid}" for lid in real_line_ids] + [f"poly:{pid}" for pid in poly_ids]
         records.append({
             "run_id": idx,
             "material": material or f"{round(thickness_mm/25.4)}\" wall (material not classified)",
@@ -1139,7 +1272,8 @@ def build_wall_records(primitives, profile: dict, unit_to_mm: float) -> list[dic
             "segment_count": p.n_segments,
             "angle_deg": round(p.angle_deg, 2),
             "line_ids": p.line_ids,
-            "source_entity_id": [f"line:{lid}" for lid in (p.line_ids or [])],
+            "poly_ids": poly_ids,
+            "source_entity_id": source_entities,
             "mid_x_mm": round(p.mid_x * unit_to_mm, 1),
             "mid_y_mm": round(p.mid_y * unit_to_mm, 1),
             # run axis endpoints (mm) for column subtraction + opening de-dup

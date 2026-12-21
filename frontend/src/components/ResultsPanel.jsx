@@ -82,7 +82,7 @@ export default function ResultsPanel({
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-5 lg:order-1">
-          <LegendCard legend={r.legend || []} />
+          <LegendCard legend={r.legend || []} legendStatus={r.legend_status} />
           <WallTable
             walls={r.walls || []}
             units={units}

@@ -467,17 +467,25 @@ def _touches_extent(bb, extent, margin_mm):
     )
 
 
-def _line_extent_mm(lines, unit_to_mm):
-    if not lines:
+def _wall_extent_mm(wall_lines, wall_polylines, unit_to_mm):
+    xs = [c for l in (wall_lines or []) for c in (l.x1, l.x2)]
+    ys = [c for l in (wall_lines or []) for c in (l.y1, l.y2)]
+    for poly in wall_polylines or []:
+        for vx, vy in getattr(poly, "vertices", None) or []:
+            xs.append(vx)
+            ys.append(vy)
+    if not xs or not ys:
         return None
-    xs = [c for l in lines for c in (l.x1, l.x2)]
-    ys = [c for l in lines for c in (l.y1, l.y2)]
     return {
         "minx": min(xs) * unit_to_mm,
         "maxx": max(xs) * unit_to_mm,
         "miny": min(ys) * unit_to_mm,
         "maxy": max(ys) * unit_to_mm,
     }
+
+
+def _line_extent_mm(lines, unit_to_mm):
+    return _wall_extent_mm(lines, None, unit_to_mm)
 
 
 def _distance_point_to_segment(px, py, x1, y1, x2, y2):
@@ -1058,6 +1066,150 @@ def _is_wall_glass_polyline(
     return True
 
 
+def _cluster_split_by_wall_piers(clusters, wall_geom_lines, unit_to_mm):
+    """Split window line clusters accidentally chained across a solid wall pier."""
+    if not wall_geom_lines:
+        return clusters
+    out = []
+    for members in clusters:
+        if len(members) <= 1:
+            out.append(members)
+            continue
+        ax = _cluster_axis_angle(members)
+        if ax is None:
+            out.append(members)
+            continue
+        vertical = abs((ax % 180.0) - 90.0) <= WINDOW_ORIENTATION_TOL_DEG
+
+        sub_clusters = [[]]
+        if vertical:
+            ordered = sorted(members, key=lambda l: min(l.y1, l.y2))
+        else:
+            ordered = sorted(members, key=lambda l: min(l.x1, l.x2))
+
+        def _has_pier_between(a, b) -> bool:
+            if vertical:
+                ga0, ga1 = sorted((a.y1, a.y2))
+                gb0, gb1 = sorted((b.y1, b.y2))
+                p_center = ((a.x1 + a.x2) + (b.x1 + b.x2)) / 4.0
+            else:
+                ga0, ga1 = sorted((a.x1, a.x2))
+                gb0, gb1 = sorted((b.x1, b.x2))
+                p_center = ((a.y1 + a.y2) + (b.y1 + b.y2)) / 4.0
+            gap_lo = min(ga1, gb1)
+            gap_hi = max(ga0, gb0)
+            if (gap_hi - gap_lo) * unit_to_mm < 100.0:
+                return False
+            for wl in wall_geom_lines:
+                la = (getattr(wl, "angle_deg", 0.0) or 0.0) % 180.0
+                da = abs(la - (ax % 180.0))
+                if min(da, 180.0 - da) <= 60.0:
+                    continue
+                if vertical:
+                    wx0, wx1 = sorted((wl.x1, wl.x2))
+                    wy = (wl.y1 + wl.y2) / 2.0
+                    if (gap_lo - 10.0 / unit_to_mm <= wy <= gap_hi + 10.0 / unit_to_mm
+                            and wx0 - 50.0 / unit_to_mm <= p_center <= wx1 + 50.0 / unit_to_mm):
+                        return True
+                else:
+                    wy0, wy1 = sorted((wl.y1, wl.y2))
+                    wx = (wl.x1 + wl.x2) / 2.0
+                    if (gap_lo - 10.0 / unit_to_mm <= wx <= gap_hi + 10.0 / unit_to_mm
+                            and wy0 - 50.0 / unit_to_mm <= p_center <= wy1 + 50.0 / unit_to_mm):
+                        return True
+            return False
+
+        sub_clusters[0].append(ordered[0])
+        for ln in ordered[1:]:
+            prev = sub_clusters[-1][-1]
+            if _has_pier_between(prev, ln):
+                sub_clusters.append([ln])
+            else:
+                sub_clusters[-1].append(ln)
+        out.extend(sc for sc in sub_clusters if sc)
+    return out
+
+
+def _dedup_opposite_bay_window_clusters(clusters, unit_to_mm):
+    """Collapse inner & outer frame clusters belonging to the same window bay span."""
+    u = unit_to_mm
+    meta = []
+    for members in clusters:
+        span_mm = _cluster_span_mm(members, u)
+        if span_mm < MIN_WINDOW_MM:
+            continue
+        ax = _cluster_axis_angle(members)
+        bb = _cluster_bbox_mm(members, u)
+        cx, cy = _centroid(members)
+        meta.append((members, span_mm, ax, bb, cx * u, cy * u))
+
+    kept = []
+    used = set()
+    for i, (mi, wi, ai, bbi, cxi, cyi) in enumerate(meta):
+        if i in used:
+            continue
+        used.add(i)
+        group = list(mi)
+        if ai is not None:
+            vertical = abs((ai % 180.0) - 90.0) <= WINDOW_ORIENTATION_TOL_DEG
+            for j, (mj, wj, aj, bbj, cxj, cyj) in enumerate(meta):
+                if j in used or aj is None:
+                    continue
+                da = abs((ai % 180.0) - (aj % 180.0))
+                if min(da, 180.0 - da) > WINDOW_ORIENTATION_TOL_DEG:
+                    continue
+                if abs(wi - wj) > 100.0:
+                    continue
+                if vertical:
+                    long_ov = min(bbi["maxy"], bbj["maxy"]) - max(bbi["miny"], bbj["miny"])
+                    perp_sep = abs(cxi - cxj)
+                else:
+                    long_ov = min(bbi["maxx"], bbj["maxx"]) - max(bbi["minx"], bbj["minx"])
+                    perp_sep = abs(cyi - cyj)
+                if perp_sep <= 700.0 and long_ov >= 0.85 * min(wi, wj):
+                    used.add(j)
+                    group.extend(mj)
+        kept.append(group)
+    return kept
+
+
+def _count_physical_door_inserts(dxf, u: float) -> int:
+    """Count distinct physical door/gate INSERTs matching extract_openings filters + double-leaf pairs."""
+    block_arcs = getattr(dxf, "block_arcs", {}) or {}
+    skip_layers = {"fur", "furniture", "fit", "text", "title", "joinery_legend", "site", "ms_column"}
+    kept = []
+    for ins in (getattr(dxf, "inserts", []) or []):
+        ilyr = (getattr(ins, "layer", "") or "").strip().lower()
+        if ilyr in skip_layers or "wall" in ilyr:
+            continue
+        if ilyr == "d" or "door" in ilyr or block_arcs.get(getattr(ins, "block_name", None)):
+            kept.append(ins)
+
+    used = set()
+    count = 0
+    for i, a in enumerate(kept):
+        if i in used:
+            continue
+        used.add(i)
+        count += 1
+        sax = float(getattr(a, "scale_x", 1.0) or 1.0)
+        for j, b in enumerate(kept):
+            if j in used or j == i:
+                continue
+            if getattr(a, "block_name", None) != getattr(b, "block_name", None):
+                continue
+            sbx = float(getattr(b, "scale_x", 1.0) or 1.0)
+            if (sax < 0) == (sbx < 0):
+                continue
+            if abs(abs(sax) - abs(sbx)) * u > 50.0:
+                continue
+            dist_mm = math.hypot((a.x - b.x) * u, (a.y - b.y) * u)
+            if dist_mm <= 300.0:
+                used.add(j)
+                break
+    return count
+
+
 def physical_opening_count(dxf) -> int:
     """
     Independently count the opening ENTITIES physically present in the drawing —
@@ -1068,15 +1220,20 @@ def physical_opening_count(dxf) -> int:
     """
     u = getattr(dxf, "unit_to_mm", 25.4)
     wlines = [l for l in getattr(dxf, "lines", []) if _is_window_layer(l.layer)]
-    n_windows = sum(1 for members in _cluster_window_lines(wlines, u)
-                    if _cluster_span_mm(members, u) >= MIN_WINDOW_MM)
-
     try:
-        from wall_extractor import select_wall_geometry  # type: ignore
-        wl, _wp, conv = select_wall_geometry(dxf)
+        from wall_extractor import select_wall_geometry, collect_wall_gap_lines  # type: ignore
+        wl, wp, conv = select_wall_geometry(dxf)
+        wall_geom_lines = collect_wall_gap_lines(wl, wp, u)
     except Exception:
         wl = []
+        wp = []
         conv = {"w_is_windows": False}
+        wall_geom_lines = []
+
+    raw_clusters = _cluster_window_lines(wlines, u)
+    split_clusters = _cluster_split_by_wall_piers(raw_clusters, wall_geom_lines, u)
+    deduped_clusters = _dedup_opposite_bay_window_clusters(split_clusters, u)
+    n_windows = len(deduped_clusters)
 
     if conv.get("w_is_windows"):
         w_polys = [p for p in (getattr(dxf, "polylines", []) or []) if (getattr(p, "layer", "") or "").strip().lower() == "w"]
@@ -1091,21 +1248,13 @@ def physical_opening_count(dxf) -> int:
                 if _is_wall_glass_polyline(p, wl, None, plan_tags, text_records, u):
                     n_windows += 1
 
-    block_arcs = getattr(dxf, "block_arcs", {}) or {}
-    skip_layers = {"fur", "furniture", "fit", "text", "title", "joinery_legend", "site", "ms_column"}
-    n_blocks = 0
-    for ins in (getattr(dxf, "inserts", []) or []):
-        ilyr = (getattr(ins, "layer", "") or "").strip().lower()
-        if ilyr in skip_layers:
-            continue
-        if ilyr == "d" or "door" in ilyr or block_arcs.get(getattr(ins, "block_name", None)):
-            n_blocks += 1
-    return n_windows + n_blocks
+    return n_windows + _count_physical_door_inserts(dxf, u)
 
 
 def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
                      columns=None, return_debug: bool = False,
-                     wall_runs=None, w_is_windows: bool | None = None):
+                     wall_runs=None, w_is_windows: bool | None = None,
+                     wall_polylines=None):
     """
     Return one opening record per drawn symbol, merged with the schedule.
 
@@ -1128,19 +1277,23 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
     openings = []
     cluster_debug = []
 
-    # Resolve the set of wall lines used by the wall-axis tolerance matcher,
+    # Resolve the set of wall lines/polylines used by extent and wall-axis matchers,
     # and resolve whether 'W' polylines represent windows instead of walls.
-    if wall_lines is None or w_is_windows is None:
+    if wall_lines is None or w_is_windows is None or wall_polylines is None:
         try:
             from wall_extractor import select_wall_geometry  # type: ignore
-            auto_wall_lines, _wp, conv = select_wall_geometry(dxf)
+            auto_wall_lines, auto_wall_polys, conv = select_wall_geometry(dxf)
             if wall_lines is None:
                 wall_lines = auto_wall_lines
+            if wall_polylines is None:
+                wall_polylines = auto_wall_polys
             if w_is_windows is None:
                 w_is_windows = bool(conv.get("w_is_windows"))
         except Exception:
             if wall_lines is None:
                 wall_lines = []
+            if wall_polylines is None:
+                wall_polylines = []
             if w_is_windows is None:
                 w_is_windows = False
 
@@ -1180,23 +1333,19 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
         span = max(extent["maxx"] - extent["minx"], extent["maxy"] - extent["miny"])
         margin_mm = span * EDGE_NEAR_EXTENT_MARGIN_RATIO
 
-    # Plan-extent guard: a shape-only (non gap-matched) window must lie inside the
-    # structural wall envelope.  This rejects elevation/section glazing geometry
-    # drawn below or beside the plan (e.g. on IC_elevation line) without harming
-    # gap-anchored windows, which are inherently inside the wall structure.
-    wall_extent = _line_extent_mm(wall_lines, u)
+    # Plan-extent guard: include BOTH wall_lines and wall_polylines so mixed
+    # polyline+line drawings cover every structural wing.
+    wall_extent = _wall_extent_mm(wall_lines, wall_polylines, u)
     wall_extent_margin = 0.0
     if wall_extent:
         wspan = max(wall_extent["maxx"] - wall_extent["minx"],
                     wall_extent["maxy"] - wall_extent["miny"])
         wall_extent_margin = max(500.0, wspan * 0.02)
 
+    wall_geom_count = len(wall_lines or []) + len(wall_polylines or [])
+
     def _inside_wall_extent(cx_mm, cy_mm):
-        # Apply this guard only when the drawing has enough structural wall
-        # context. Some samples expose only a tiny subset of wall LINEs on
-        # wall-named layers; in those cases the extent is not representative
-        # and would falsely reject valid windows.
-        if not wall_extent or len(wall_lines or []) < 4:
+        if not wall_extent or wall_geom_count < 4:
             return True
         return (wall_extent["minx"] - wall_extent_margin <= cx_mm <= wall_extent["maxx"] + wall_extent_margin and
                 wall_extent["miny"] - wall_extent_margin <= cy_mm <= wall_extent["maxy"] + wall_extent_margin)
@@ -1241,26 +1390,44 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
         clusters = _cluster_window_lines(_avail(wlines), u)
 
     # Requirement 2: split oversized clusters at column footprints / orientation
-    # boundaries instead of rejecting them outright.
+    # boundaries instead of rejecting them outright; preserve narrow two-layer
+    # continuous fixed glazing (A-Window Opening + A-Glass) up to MAX_LARGE_WINDOW_MM.
     expanded = []
     for members in clusters:
+        span_mm = _cluster_span_mm(members, u)
         oversized = (
-            _cluster_span_mm(members, u) > MAX_WINDOW_MM
+            span_mm > MAX_WINDOW_MM
             or any((l.length * u) > MAX_WINDOW_MM for l in members)
         )
         if oversized and len(members) > 1:
             subs = _split_cluster(members, u, col_footprints)
             if subs:
                 expanded.extend(subs)
+                continue
+            wo_cnt = sum(1 for l in members if (getattr(l, "layer", "") or "").lower() == "a-window opening")
+            gl_cnt = sum(1 for l in members if (getattr(l, "layer", "") or "").lower() == "a-glass")
+            ax_cand = _cluster_axis_angle(members)
+            is_tight_two_layer = False
+            if wo_cnt >= 1 and gl_cnt >= 1 and ax_cand is not None and span_mm <= MAX_LARGE_WINDOW_MM:
+                rad = math.radians(ax_cand)
+                nx, ny = -math.sin(rad), math.cos(rad)
+                perps = [((l.x1 + l.x2) * 0.5 * nx + (l.y1 + l.y2) * 0.5 * ny) * u for l in members]
+                if perps and (max(perps) - min(perps)) <= 500.0:
+                    is_tight_two_layer = True
+            if is_tight_two_layer:
+                expanded.append(members)
             else:
-                _dbg(members, status="rejected", reason="oversized_face_geometry_not_window")
+                _dbg(members, _cluster_width_mm(members, u), status="rejected", reason="oversized_face_geometry_not_window")
         else:
             expanded.append(members)
 
     for members in expanded:
         width = _cluster_width_mm(members, u)
+        wo_pre = sum(1 for l in members if (getattr(l, "layer", "") or "").lower() == "a-window opening")
+        gl_pre = sum(1 for l in members if (getattr(l, "layer", "") or "").lower() == "a-glass")
+        max_allowed_mm = MAX_LARGE_WINDOW_MM if (wo_pre >= 1 and gl_pre >= 1) else MAX_WINDOW_MM
         # Span sanity cap applied AFTER splitting (requirement: max after split).
-        if width < MIN_WINDOW_MM or width > MAX_WINDOW_MM:
+        if width < MIN_WINDOW_MM or width > max_allowed_mm:
             _dbg(members, width, status="rejected", reason="cluster_span_out_of_bounds")
             continue
 
@@ -1341,7 +1508,7 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
             measured_width = width
             gap_id = None
             reason = "column_jamb"
-        elif wo_count >= 2 and width <= MAX_WINDOW_MM:
+        elif wo_count >= 2 and width <= max_allowed_mm:
             confidence = "medium"
             measured_width = width
             gap_id = None
@@ -1394,43 +1561,66 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
             continue
 
         vertical = abs((axis_a % 180) - 90.0) <= WINDOW_ORIENTATION_TOL_DEG
-        for j, b in enumerate(win_syms):
-            if j == i or j in used_idx:
-                continue
+
+        def _window_pair_metrics(b):
             axis_b = b.get("axis")
             bb_b = b.get("bbox") or {}
             if axis_b is None:
-                continue
+                return None
             da = abs((axis_a % 180) - (axis_b % 180))
             da = min(da, 180 - da)
             if da > WINDOW_ORIENTATION_TOL_DEG:
-                continue
-
+                return None
             if vertical:
-                perp_overlap = min(bb_a.get("maxx", 0), bb_b.get("maxx", 0)) - max(bb_a.get("minx", 0), bb_b.get("minx", 0))
-                gap = max(0.0, max(bb_a.get("miny", 0), bb_b.get("miny", 0)) - min(bb_a.get("maxy", 0), bb_b.get("maxy", 0)))
-                merged_width = max(bb_a.get("maxy", 0), bb_b.get("maxy", 0)) - min(bb_a.get("miny", 0), bb_b.get("miny", 0))
+                perp_ov = min(bb_a.get("maxx", 0), bb_b.get("maxx", 0)) - max(bb_a.get("minx", 0), bb_b.get("minx", 0))
+                g_dist = max(0.0, max(bb_a.get("miny", 0), bb_b.get("miny", 0)) - min(bb_a.get("maxy", 0), bb_b.get("maxy", 0)))
+                m_width = max(bb_a.get("maxy", 0), bb_b.get("maxy", 0)) - min(bb_a.get("miny", 0), bb_b.get("miny", 0))
+                span_ov = min(bb_a.get("maxy", 0), bb_b.get("maxy", 0)) - max(bb_a.get("miny", 0), bb_b.get("miny", 0))
+                p_sep = abs(a.get("cx", 0.0) - b.get("cx", 0.0)) * u
             else:
-                perp_overlap = min(bb_a.get("maxy", 0), bb_b.get("maxy", 0)) - max(bb_a.get("miny", 0), bb_b.get("miny", 0))
-                gap = max(0.0, max(bb_a.get("minx", 0), bb_b.get("minx", 0)) - min(bb_a.get("maxx", 0), bb_b.get("maxx", 0)))
-                merged_width = max(bb_a.get("maxx", 0), bb_b.get("maxx", 0)) - min(bb_a.get("minx", 0), bb_b.get("minx", 0))
+                perp_ov = min(bb_a.get("maxy", 0), bb_b.get("maxy", 0)) - max(bb_a.get("miny", 0), bb_b.get("miny", 0))
+                g_dist = max(0.0, max(bb_a.get("minx", 0), bb_b.get("minx", 0)) - min(bb_a.get("maxx", 0), bb_b.get("maxx", 0)))
+                m_width = max(bb_a.get("maxx", 0), bb_b.get("maxx", 0)) - min(bb_a.get("minx", 0), bb_b.get("minx", 0))
+                span_ov = min(bb_a.get("maxx", 0), bb_b.get("maxx", 0)) - max(bb_a.get("minx", 0), bb_b.get("minx", 0))
+                p_sep = abs(a.get("cy", 0.0) - b.get("cy", 0.0)) * u
+            return perp_ov, g_dist, m_width, span_ov, p_sep
 
-            if perp_overlap < -300.0:
+        # Pass 1: prioritize pairing opposite-face bay frames sharing >=85% span.
+        wa = float(a.get("measured_width_mm") or 0.0)
+        for j, b in enumerate(win_syms):
+            if j == i or j in used_idx:
                 continue
-            if gap > 300.0:
+            metrics = _window_pair_metrics(b)
+            if metrics is None:
                 continue
-            if merged_width <= 0 or merged_width > MAX_WINDOW_MM:
-                continue
+            _perp_ov, _g_dist, _m_width, span_ov, p_sep = metrics
+            wb = float(b.get("measured_width_mm") or 0.0)
+            if p_sep <= 700.0 and abs(wa - wb) <= 100.0 and span_ov >= 0.85 * min(wa, wb):
+                partner = (j, b, max(wa, wb), a.get("gap_id") or b.get("gap_id"))
+                break
 
-            partner = (j, b, merged_width)
-            break
+        # Pass 2: end-to-end split symbol recovery (skip distinct matched wall gaps).
+        if partner is None:
+            for j, b in enumerate(win_syms):
+                if j == i or j in used_idx:
+                    continue
+                if a.get("gap_id") and b.get("gap_id") and a.get("gap_id") != b.get("gap_id"):
+                    continue
+                metrics = _window_pair_metrics(b)
+                if metrics is None:
+                    continue
+                perp_ov, g_dist, m_width, _span_ov, _p_sep = metrics
+                if perp_ov < -300.0 or g_dist > 300.0 or m_width <= 0 or m_width > MAX_WINDOW_MM:
+                    continue
+                partner = (j, b, m_width, None)
+                break
 
         if partner is None:
             merged_syms.append(a)
             used_idx.add(i)
             continue
 
-        j, b, merged_width = partner
+        j, b, merged_width, merged_gap_id = partner
         used_idx.add(i)
         used_idx.add(j)
         merged_syms.append({
@@ -1439,7 +1629,7 @@ def extract_openings(dxf, schedule=None, wall_gaps=None, wall_lines=None,
             "cx": (a.get("cx", 0.0) + b.get("cx", 0.0)) / 2.0,
             "cy": (a.get("cy", 0.0) + b.get("cy", 0.0)) / 2.0,
             "confidence": "high",
-            "gap_id": None,
+            "gap_id": merged_gap_id,
             "axis": axis_a,
             "bbox": {
                 "minx": min((a.get("bbox") or {}).get("minx", 0.0), (b.get("bbox") or {}).get("minx", 0.0)),
