@@ -6,6 +6,7 @@ Each project lives under `<BBS_STORAGE_DIR>/<project_id>/` with:
   - `extraction.json`     (Phase 2 reinforcement extraction & reconciliation report)
   - `classification.json` (Phase 3 structural classification & association report)
   - `schedule.json`       (Phase 5 deterministic BBS calculation schedule)
+  - `optimization.json`   (Phase 7 optional stock-length cutting optimisation)
   - `project.json`        (metadata, overrides, status, audit history)
 
 All writes use temp-file + `os.replace` for atomic updates.
@@ -35,6 +36,7 @@ from bbs.models import (
     ClassificationReport,
     DXFInventory,
     ReinforcementExtractionReport,
+    StockOptimizationReport,
 )
 from bbs.verification import apply_verification_patch
 
@@ -296,6 +298,60 @@ def load_schedule(project_id: str) -> BBSScheduleReport:
             500,
             "bbs_schedule_corrupt",
             f"Could not load schedule for BBS project '{project_id}': {exc}",
+        ) from exc
+
+
+def save_optimization(
+    project_id: str,
+    optimization: StockOptimizationReport,
+    *,
+    actor: str = "anonymous",
+    note: str | None = None,
+) -> BBSProject:
+    pdir = _project_dir(project_id)
+    project = load_project(project_id)
+    now = _utc_now_iso()
+    _atomic_write_json(pdir / "optimization.json", optimization.model_dump())
+    project.optimization_summary = optimization.to_summary()
+    project.phase = max(project.phase, 7)
+    project.updated_at = now
+    project.audit_history.append(
+        AuditEntry(
+            timestamp=now,
+            actor=actor,
+            action="bbs_stock_optimized",
+            new_value={
+                "stock_length_m": optimization.default_stock_length_m,
+                "kerf_mm": optimization.kerf_mm,
+                "total_stock_bars_required": optimization.total_stock_bars_required,
+                "overall_wastage_pct": round(optimization.overall_wastage_pct, 2),
+            },
+            note=note or "Optional stock-length cutting optimisation completed.",
+        )
+    )
+    _atomic_write_json(pdir / "project.json", project.model_dump())
+    return project
+
+
+def load_optimization(project_id: str, *, required: bool = False) -> StockOptimizationReport | None:
+    pdir = _project_dir(project_id)
+    load_project(project_id)
+    opt_path = pdir / "optimization.json"
+    if not opt_path.is_file():
+        if required:
+            raise BBSError(
+                404,
+                "bbs_optimization_not_found",
+                f"Stock-length optimisation has not been run yet for project '{project_id}'. Call POST /bbs/projects/{project_id}/optimize first.",
+            )
+        return None
+    try:
+        return StockOptimizationReport.model_validate_json(opt_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise BBSError(
+            500,
+            "bbs_optimization_corrupt",
+            f"Could not load optimisation report for BBS project '{project_id}': {exc}",
         ) from exc
 
 

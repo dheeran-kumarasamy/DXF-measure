@@ -2919,6 +2919,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bbs/projects/{project_id}/optimize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Optimize Bbs Project */
+        post: operations["optimize_bbs_project_bbs_projects__project_id__optimize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bbs/projects/{project_id}/optimization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bbs Optimization */
+        get: operations["get_bbs_optimization_bbs_projects__project_id__optimization_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bbs/projects/{project_id}/export/excel": {
         parameters: {
             query?: never;
@@ -3221,6 +3255,25 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** BBSOptimizeRequest */
+        BBSOptimizeRequest: {
+            /**
+             * Stock Length M
+             * @default 12
+             */
+            stock_length_m: number;
+            /** Per Diameter Stock Length M */
+            per_diameter_stock_length_m?: {
+                [key: string]: number;
+            };
+            /**
+             * Kerf Mm
+             * @default 0
+             */
+            kerf_mm: number;
+            /** Note */
+            note?: string | null;
+        };
         /** BBSProject */
         BBSProject: {
             /** Id */
@@ -3235,7 +3288,7 @@ export interface components {
             file_size_bytes: number;
             /**
              * Phase
-             * @default 5
+             * @default 7
              */
             phase: number;
             /**
@@ -3273,6 +3326,7 @@ export interface components {
             extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
             classification_summary?: components["schemas"]["ClassificationSummary"] | null;
             schedule_summary?: components["schemas"]["BBSScheduleSummary"] | null;
+            optimization_summary?: components["schemas"]["StockOptimizationSummary"] | null;
             /** Audit History */
             audit_history?: components["schemas"]["AuditEntry"][];
         };
@@ -4261,6 +4315,40 @@ export interface components {
             /** Remarks */
             remarks?: string | null;
         };
+        /** CutPiece */
+        CutPiece: {
+            /** Bar Mark */
+            bar_mark: string;
+            /** Element Identification */
+            element_identification: string;
+            /** Length M */
+            length_m: number;
+        };
+        /** CuttingPattern */
+        CuttingPattern: {
+            /** Pattern Id */
+            pattern_id: string;
+            /** Cuts */
+            cuts?: components["schemas"]["CutPiece"][];
+            /** Cut Lengths M */
+            cut_lengths_m?: number[];
+            /**
+             * Repeat Count
+             * @default 1
+             */
+            repeat_count: number;
+            /** Used Length M */
+            used_length_m: number;
+            /**
+             * Kerf Loss M
+             * @default 0
+             */
+            kerf_loss_m: number;
+            /** Leftover Length M */
+            leftover_length_m: number;
+            /** Efficiency Pct */
+            efficiency_pct: number;
+        };
         /** DXFInventorySummary */
         DXFInventorySummary: {
             /** Schema Version */
@@ -4417,6 +4505,47 @@ export interface components {
              * @default 3
              */
             display_weight_dp: number;
+        };
+        /** DiameterOptimizationResult */
+        DiameterOptimizationResult: {
+            /** Diameter Mm */
+            diameter_mm: number;
+            /** Stock Length M */
+            stock_length_m: number;
+            /**
+             * Kerf Mm
+             * @default 0
+             */
+            kerf_mm: number;
+            /** Piece Count */
+            piece_count: number;
+            /** Stock Bars Required */
+            stock_bars_required: number;
+            /** Total Installed Length M */
+            total_installed_length_m: number;
+            /**
+             * Total Kerf Loss M
+             * @default 0
+             */
+            total_kerf_loss_m: number;
+            /** Total Purchased Length M */
+            total_purchased_length_m: number;
+            /** Total Leftover Length M */
+            total_leftover_length_m: number;
+            /** Theoretical Wastage Pct */
+            theoretical_wastage_pct: number;
+            /** Unit Weight Kg Per M */
+            unit_weight_kg_per_m: number;
+            /** Total Installed Weight Kg */
+            total_installed_weight_kg: number;
+            /** Total Purchased Weight Kg */
+            total_purchased_weight_kg: number;
+            /** Total Wastage Weight Kg */
+            total_wastage_weight_kg: number;
+            /** Leftover Pieces M */
+            leftover_pieces_m?: number[];
+            /** Patterns */
+            patterns?: components["schemas"]["CuttingPattern"][];
         };
         /** DiameterSummaryRow */
         DiameterSummaryRow: {
@@ -4935,6 +5064,23 @@ export interface components {
              */
             note: string;
         };
+        /** OversizedBarWarning */
+        OversizedBarWarning: {
+            /** Bar Mark */
+            bar_mark: string;
+            /** Element Identification */
+            element_identification: string;
+            /** Diameter Mm */
+            diameter_mm: number;
+            /** Quantity */
+            quantity: number;
+            /** Cutting Length M */
+            cutting_length_m: number;
+            /** Stock Length M */
+            stock_length_m: number;
+            /** Reason */
+            reason: string;
+        };
         /** ProcurementSummaryRow */
         ProcurementSummaryRow: {
             /** Diameter Mm */
@@ -5333,6 +5479,131 @@ export interface components {
             block_name?: string | null;
             /** Block Path */
             block_path?: string[];
+        };
+        /** StockOptimizationReport */
+        StockOptimizationReport: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 7
+             */
+            phase: number;
+            /** Project Id */
+            project_id: string;
+            /** Optimized At */
+            optimized_at: string;
+            /**
+             * Note
+             * @default Theoretical procurement stock-length optimisation — strictly SEPARATE from actual installed reinforcement weight in the BBS schedule.
+             */
+            note: string;
+            /** Default Stock Length M */
+            default_stock_length_m: number;
+            /** Per Diameter Stock Length M */
+            per_diameter_stock_length_m?: {
+                [key: string]: number;
+            };
+            /**
+             * Kerf Mm
+             * @default 0
+             */
+            kerf_mm: number;
+            /** By Diameter */
+            by_diameter?: components["schemas"]["DiameterOptimizationResult"][];
+            /** Oversized Bars */
+            oversized_bars?: components["schemas"]["OversizedBarWarning"][];
+            /**
+             * Total Stock Bars Required
+             * @default 0
+             */
+            total_stock_bars_required: number;
+            /**
+             * Total Installed Length M
+             * @default 0
+             */
+            total_installed_length_m: number;
+            /**
+             * Total Purchased Length M
+             * @default 0
+             */
+            total_purchased_length_m: number;
+            /**
+             * Total Leftover Length M
+             * @default 0
+             */
+            total_leftover_length_m: number;
+            /**
+             * Total Installed Weight Kg
+             * @default 0
+             */
+            total_installed_weight_kg: number;
+            /**
+             * Total Purchased Weight Kg
+             * @default 0
+             */
+            total_purchased_weight_kg: number;
+            /**
+             * Total Wastage Weight Kg
+             * @default 0
+             */
+            total_wastage_weight_kg: number;
+            /**
+             * Overall Wastage Pct
+             * @default 0
+             */
+            overall_wastage_pct: number;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** StockOptimizationSummary */
+        StockOptimizationSummary: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 7
+             */
+            phase: number;
+            /** Optimized At */
+            optimized_at: string;
+            /** Default Stock Length M */
+            default_stock_length_m: number;
+            /**
+             * Kerf Mm
+             * @default 0
+             */
+            kerf_mm: number;
+            /**
+             * Total Stock Bars Required
+             * @default 0
+             */
+            total_stock_bars_required: number;
+            /**
+             * Total Installed Weight Kg
+             * @default 0
+             */
+            total_installed_weight_kg: number;
+            /**
+             * Total Purchased Weight Kg
+             * @default 0
+             */
+            total_purchased_weight_kg: number;
+            /**
+             * Total Wastage Weight Kg
+             * @default 0
+             */
+            total_wastage_weight_kg: number;
+            /**
+             * Overall Wastage Pct
+             * @default 0
+             */
+            overall_wastage_pct: number;
+            /**
+             * Oversized Bar Count
+             * @default 0
+             */
+            oversized_bar_count: number;
         };
         /** StructuralElement */
         StructuralElement: {
@@ -11717,9 +11988,77 @@ export interface operations {
             };
         };
     };
-    export_bbs_excel_bbs_projects__project_id__export_excel_get: {
+    optimize_bbs_project_bbs_projects__project_id__optimize_post: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BBSOptimizeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOptimizationReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bbs_optimization_bbs_projects__project_id__optimization_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOptimizationReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_bbs_excel_bbs_projects__project_id__export_excel_get: {
+        parameters: {
+            query?: {
+                include_optimization?: boolean;
+            };
             header?: never;
             path: {
                 project_id: string;
@@ -11750,7 +12089,9 @@ export interface operations {
     };
     export_bbs_pdf_bbs_projects__project_id__export_pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_optimization?: boolean;
+            };
             header?: never;
             path: {
                 project_id: string;

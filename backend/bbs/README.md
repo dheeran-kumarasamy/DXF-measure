@@ -113,9 +113,21 @@ Separate backend package under `backend/bbs/` keeping DXF extraction, verificati
   - `GET /bbs/projects/{project_id}/export/pdf`
   - Both return `404 bbs_schedule_not_calculated` before calculation and stream attachments with sanitized filenames once calculated.
 
-## Known Limitations (Phase 6)
+## Phase 7 — Completed Functionality
 
-- Optional 12 m stock-length cutting-pattern optimisation (Phase 7) is not implemented yet.
-- Optional AI-assisted fallback for `ambiguous_annotations` is not wired (quarantine queue only; deterministic parsing runs exclusively).
+- **Optional 1D Stock-Length Cutting Optimisation** (`bbs/procurement.py`):
+  - Deterministic Best-Fit Decreasing (BFD) packing grouped by bar diameter with configurable `stock_length_m` (default `12.0 m`), optional `per_diameter_stock_length_m`, and optional `kerf_mm`.
+  - Reports stock bars required, grouped cutting patterns (`repeat_count`, cut lengths, efficiency %), leftover pieces, theoretical wastage % and wastage weight (`d²/162`).
+  - Strictly separated from installed reinforcement weight (`optimization.json`, never mutates `schedule.json`!).
+  - Flags bars longer than `stock_length_m` in `oversized_bars` without truncating or silently dropping them.
+- **API & Export Integration** (`bbs/storage.py`, `bbs/router.py`, `bbs/reporting.py`):
+  - Added `POST /bbs/projects/{project_id}/optimize` and `GET /bbs/projects/{project_id}/optimization`.
+  - Excel (`/export/excel`) and PDF (`/export/pdf`) include the separate `Cutting Optimisation` sheet/section when optimization exists (`include_optimization=true`, default).
+  - Added optional **Stock-Length Cutting Optimisation** controls inside `/architect/bbs`.
+
+## Remaining Notes & Future Extensions (All 7 Phases Complete)
+
+- Optional AI-assisted fallback for `ambiguous_annotations` remains unwired (quarantine queue only; deterministic parsing and IS 2502 / IS 456 calculations run exclusively).
+- Non-trivial 3D OCS normals (tilted planes other than `(0, 0, ±1)`) and `SPLINE` arc-length integration are inventoried without full 3D curve tessellation.
 - Non-trivial 3D OCS normals (tilted planes other than `(0, 0, ±1)`) and `SPLINE` arc-length integration are captured as inventory records without full 3D curve tessellation.
 - Expanded block entities are capped at `50,000` (depth `16`) with an explicit warning if hit.

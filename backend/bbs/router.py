@@ -32,12 +32,15 @@ from bbs.extraction import extract_reinforcement
 from bbs.models import (
     BBSAnalyzeResponse,
     BBSCalculateRequest,
+    BBSOptimizeRequest,
     BBSProjectListResponse,
     BBSProjectResponse,
     BBSProjectUpdateRequest,
     BBSScheduleReport,
     EntityRecord,
+    StockOptimizationReport,
 )
+from bbs.procurement import optimize_stock_lengths
 from bbs.reporting import generate_bbs_excel, generate_bbs_pdf
 from bbs.storage import (
     create_project,
@@ -45,8 +48,10 @@ from bbs.storage import (
     load_classification,
     load_extraction,
     load_inventory,
+    load_optimization,
     load_project,
     load_schedule,
+    save_optimization,
     save_schedule,
     update_project,
 )
@@ -345,10 +350,36 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
         cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")
         return cleaned or "bbs"
 
-    @router.get("/projects/{project_id}/export/excel", dependencies=deps)
-    def export_bbs_excel(project_id: str) -> Response:
+    @router.post("/projects/{project_id}/optimize", response_model=StockOptimizationReport)
+    def optimize_bbs_project(
+        project_id: str,
+        req: BBSOptimizeRequest = BBSOptimizeRequest(),
+        user: dict[str, Any] | None = Depends(user_dep),
+    ) -> StockOptimizationReport:
         schedule = load_schedule(project_id)
-        xlsx_bytes = generate_bbs_excel(schedule)
+        report = optimize_stock_lengths(
+            schedule,
+            stock_length_m=req.stock_length_m,
+            per_diameter_stock_length_m=req.per_diameter_stock_length_m,
+            kerf_mm=req.kerf_mm,
+        )
+        save_optimization(project_id, report, actor=_actor_from_user(user), note=req.note)
+        return report
+
+    @router.get("/projects/{project_id}/optimization", response_model=StockOptimizationReport, dependencies=deps)
+    def get_bbs_optimization(project_id: str) -> StockOptimizationReport:
+        opt = load_optimization(project_id, required=True)
+        assert opt is not None
+        return opt
+
+    @router.get("/projects/{project_id}/export/excel", dependencies=deps)
+    def export_bbs_excel(
+        project_id: str,
+        include_optimization: bool = Query(True),
+    ) -> Response:
+        schedule = load_schedule(project_id)
+        opt = load_optimization(project_id) if include_optimization else None
+        xlsx_bytes = generate_bbs_excel(schedule, optimization=opt)
         fname = f"{_safe_filename_stem(schedule.project_name or schedule.file_name)}.bbs.xlsx"
         return Response(
             content=xlsx_bytes,
@@ -357,9 +388,13 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
         )
 
     @router.get("/projects/{project_id}/export/pdf", dependencies=deps)
-    def export_bbs_pdf(project_id: str) -> Response:
+    def export_bbs_pdf(
+        project_id: str,
+        include_optimization: bool = Query(True),
+    ) -> Response:
         schedule = load_schedule(project_id)
-        pdf_bytes = generate_bbs_pdf(schedule)
+        opt = load_optimization(project_id) if include_optimization else None
+        pdf_bytes = generate_bbs_pdf(schedule, optimization=opt)
         fname = f"{_safe_filename_stem(schedule.project_name or schedule.file_name)}.bbs.pdf"
         return Response(
             content=pdf_bytes,

@@ -23,9 +23,11 @@ import {
   calculateBbs,
   downloadBbsExcel,
   downloadBbsPdf,
+  getBbsOptimization,
   getBbsProject,
   getBbsSchedule,
   listBbsProjects,
+  optimizeBbsStock,
   updateBbsProject,
 } from './bbsApi.js'
 
@@ -325,6 +327,9 @@ export default function BbsVerificationPage() {
   const [unitEdit, setUnitEdit] = useState('')
   const [floorDraft, setFloorDraft] = useState('')
   const [schedule, setSchedule] = useState(null)
+  const [optimization, setOptimization] = useState(null)
+  const [stockLengthM, setStockLengthM] = useState('12')
+  const [kerfMm, setKerfMm] = useState('0')
 
   const refreshList = useCallback(async () => {
     try {
@@ -349,8 +354,15 @@ export default function BbsVerificationPage() {
       try {
         const sch = await getBbsSchedule(pid)
         setSchedule(sch)
+        try {
+          const opt = await getBbsOptimization(pid)
+          setOptimization(opt)
+        } catch {
+          setOptimization(null)
+        }
       } catch {
         setSchedule(null)
+        setOptimization(null)
       }
     } catch (err) {
       setError(err?.response?.data?.detail || err?.message || 'Failed to load BBS project.')
@@ -455,6 +467,25 @@ export default function BbsVerificationPage() {
       )
     } catch (err) {
       setError(err?.response?.data?.detail || err?.message || 'BBS calculation failed.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleOptimize() {
+    if (!bundle?.project?.id) return
+    setSaving(true)
+    setError('')
+    setStatusMessage('')
+    try {
+      const opt = await optimizeBbsStock(bundle.project.id, {
+        stock_length_m: Number(stockLengthM || 12),
+        kerf_mm: Number(kerfMm || 0),
+      })
+      setOptimization(opt)
+      setStatusMessage('Stock-length cutting optimisation completed (separate from installed weight).')
+    } catch (err) {
+      setError(err?.response?.data?.detail || err?.message || 'Optimisation failed.')
     } finally {
       setSaving(false)
     }
@@ -1181,6 +1212,114 @@ export default function BbsVerificationPage() {
                           <td className="py-2 pr-4 text-right">{row.unit_weight_kg_per_m.toFixed(4)}</td>
                           <td className="py-2 pr-4 text-right font-bold">{row.total_weight_kg.toFixed(3)}</td>
                           <td className="py-2 text-right">{row.weight_share_pct.toFixed(2)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Optional Phase 7: Stock-Length Cutting Optimisation (Separate from Installed Weight) */}
+          <section className="panel p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+                  Optional Procurement · Theoretical Cutting-Stock Plan
+                </span>
+                <h2 className="text-lg font-extrabold text-[#1e293b]">
+                  Stock-Length Cutting Optimisation
+                </h2>
+                <p className="text-xs text-[#64748b]">
+                  Calculates theoretical stock bars, leftovers, and wastage separately — never mixes procurement wastage with installed BBS weight.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-end gap-2 text-xs">
+                <label className="space-y-1">
+                  <span className="block text-[10px] font-bold uppercase text-[#64748b]">Stock Len (m)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    value={stockLengthM}
+                    onChange={(e) => setStockLengthM(e.target.value)}
+                    className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-mono"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[10px] font-bold uppercase text-[#64748b]">Kerf (mm)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={kerfMm}
+                    onChange={(e) => setKerfMm(e.target.value)}
+                    className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-mono"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={!schedule || saving}
+                  onClick={handleOptimize}
+                  className="posh-btn-olive !min-h-[34px] !px-3.5 text-xs disabled:opacity-40"
+                >
+                  Run Optimisation
+                </button>
+              </div>
+            </div>
+
+            {optimization && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+                  <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3">
+                    <div className="text-[10px] font-bold uppercase text-[#64748b]">Stock Bars Required</div>
+                    <div className="text-xl font-extrabold text-[#1e293b] tabular-mono">{optimization.total_stock_bars_required}</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3">
+                    <div className="text-[10px] font-bold uppercase text-[#64748b]">Installed Weight</div>
+                    <div className="text-xl font-extrabold text-[#1e293b] tabular-mono">{optimization.total_installed_weight_kg.toFixed(3)} kg</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3">
+                    <div className="text-[10px] font-bold uppercase text-[#64748b]">Purchased Weight (Theo.)</div>
+                    <div className="text-xl font-extrabold text-[#f97316] tabular-mono">{optimization.total_purchased_weight_kg.toFixed(3)} kg</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3">
+                    <div className="text-[10px] font-bold uppercase text-[#64748b]">Theoretical Wastage</div>
+                    <div className="text-xl font-extrabold text-amber-700 tabular-mono">
+                      {optimization.total_wastage_weight_kg.toFixed(3)} kg ({optimization.overall_wastage_pct.toFixed(2)}%)
+                    </div>
+                  </div>
+                </div>
+                {optimization.oversized_bars?.length > 0 && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <strong>Oversized bar(s) excluded from packing:</strong>{' '}
+                    {optimization.oversized_bars.map((o) => `${o.bar_mark} (${o.cutting_length_m.toFixed(3)}m > ${o.stock_length_m}m)`).join(', ')}
+                  </div>
+                )}
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-[10px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                        <th className="py-2 pr-4 text-left">Dia</th>
+                        <th className="py-2 pr-4 text-right">Stock (m)</th>
+                        <th className="py-2 pr-4 text-right">Bars Req.</th>
+                        <th className="py-2 pr-4 text-right">Installed (m)</th>
+                        <th className="py-2 pr-4 text-right">Purchased (m)</th>
+                        <th className="py-2 pr-4 text-right">Leftover (m)</th>
+                        <th className="py-2 text-right">Wastage (%)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(optimization.by_diameter || []).map((row) => (
+                        <tr key={row.diameter_mm} className="border-b border-slate-100 tabular-mono">
+                          <td className="py-2 pr-4 font-bold text-[#1e293b]">Ø{row.diameter_mm}</td>
+                          <td className="py-2 pr-4 text-right">{row.stock_length_m.toFixed(1)}</td>
+                          <td className="py-2 pr-4 text-right font-bold">{row.stock_bars_required}</td>
+                          <td className="py-2 pr-4 text-right">{row.total_installed_length_m.toFixed(3)}</td>
+                          <td className="py-2 pr-4 text-right">{row.total_purchased_length_m.toFixed(3)}</td>
+                          <td className="py-2 pr-4 text-right">{row.total_leftover_length_m.toFixed(3)}</td>
+                          <td className="py-2 text-right">{row.theoretical_wastage_pct.toFixed(2)}%</td>
                         </tr>
                       ))}
                     </tbody>

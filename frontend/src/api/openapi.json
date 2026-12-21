@@ -8357,6 +8357,104 @@
         }
       }
     },
+    "/bbs/projects/{project_id}/optimize": {
+      "post": {
+        "tags": [
+          "BBS"
+        ],
+        "summary": "Optimize Bbs Project",
+        "operationId": "optimize_bbs_project_bbs_projects__project_id__optimize_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BBSOptimizeRequest",
+                "default": {
+                  "stock_length_m": 12.0,
+                  "per_diameter_stock_length_m": {},
+                  "kerf_mm": 0.0
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOptimizationReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bbs/projects/{project_id}/optimization": {
+      "get": {
+        "tags": [
+          "BBS"
+        ],
+        "summary": "Get Bbs Optimization",
+        "operationId": "get_bbs_optimization_bbs_projects__project_id__optimization_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOptimizationReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bbs/projects/{project_id}/export/excel": {
       "get": {
         "tags": [
@@ -8372,6 +8470,16 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "include_optimization",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Optimization"
             }
           }
         ],
@@ -8412,6 +8520,16 @@
             "schema": {
               "type": "string",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "include_optimization",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Optimization"
             }
           }
         ],
@@ -9224,6 +9342,44 @@
         "type": "object",
         "title": "BBSCalculateRequest"
       },
+      "BBSOptimizeRequest": {
+        "properties": {
+          "stock_length_m": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Stock Length M",
+            "default": 12.0
+          },
+          "per_diameter_stock_length_m": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Per Diameter Stock Length M"
+          },
+          "kerf_mm": {
+            "type": "number",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Kerf Mm",
+            "default": 0.0
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BBSOptimizeRequest"
+      },
       "BBSProject": {
         "properties": {
           "id": {
@@ -9249,7 +9405,7 @@
           "phase": {
             "type": "integer",
             "title": "Phase",
-            "default": 5
+            "default": 7
           },
           "status": {
             "type": "string",
@@ -9327,6 +9483,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/BBSScheduleSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optimization_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockOptimizationSummary"
               },
               {
                 "type": "null"
@@ -11942,6 +12108,81 @@
         ],
         "title": "CustomLineItemRequest"
       },
+      "CutPiece": {
+        "properties": {
+          "bar_mark": {
+            "type": "string",
+            "title": "Bar Mark"
+          },
+          "element_identification": {
+            "type": "string",
+            "title": "Element Identification"
+          },
+          "length_m": {
+            "type": "number",
+            "title": "Length M"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bar_mark",
+          "element_identification",
+          "length_m"
+        ],
+        "title": "CutPiece"
+      },
+      "CuttingPattern": {
+        "properties": {
+          "pattern_id": {
+            "type": "string",
+            "title": "Pattern Id"
+          },
+          "cuts": {
+            "items": {
+              "$ref": "#/components/schemas/CutPiece"
+            },
+            "type": "array",
+            "title": "Cuts"
+          },
+          "cut_lengths_m": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Cut Lengths M"
+          },
+          "repeat_count": {
+            "type": "integer",
+            "title": "Repeat Count",
+            "default": 1
+          },
+          "used_length_m": {
+            "type": "number",
+            "title": "Used Length M"
+          },
+          "kerf_loss_m": {
+            "type": "number",
+            "title": "Kerf Loss M",
+            "default": 0.0
+          },
+          "leftover_length_m": {
+            "type": "number",
+            "title": "Leftover Length M"
+          },
+          "efficiency_pct": {
+            "type": "number",
+            "title": "Efficiency Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pattern_id",
+          "used_length_m",
+          "leftover_length_m",
+          "efficiency_pct"
+        ],
+        "title": "CuttingPattern"
+      },
       "DXFInventorySummary": {
         "properties": {
           "schema_version": {
@@ -12288,6 +12529,98 @@
         "type": "object",
         "title": "DetailingRuleSet",
         "description": "Explicit engineering detailing rules; never silently invents missing values."
+      },
+      "DiameterOptimizationResult": {
+        "properties": {
+          "diameter_mm": {
+            "type": "number",
+            "title": "Diameter Mm"
+          },
+          "stock_length_m": {
+            "type": "number",
+            "title": "Stock Length M"
+          },
+          "kerf_mm": {
+            "type": "number",
+            "title": "Kerf Mm",
+            "default": 0.0
+          },
+          "piece_count": {
+            "type": "integer",
+            "title": "Piece Count"
+          },
+          "stock_bars_required": {
+            "type": "integer",
+            "title": "Stock Bars Required"
+          },
+          "total_installed_length_m": {
+            "type": "number",
+            "title": "Total Installed Length M"
+          },
+          "total_kerf_loss_m": {
+            "type": "number",
+            "title": "Total Kerf Loss M",
+            "default": 0.0
+          },
+          "total_purchased_length_m": {
+            "type": "number",
+            "title": "Total Purchased Length M"
+          },
+          "total_leftover_length_m": {
+            "type": "number",
+            "title": "Total Leftover Length M"
+          },
+          "theoretical_wastage_pct": {
+            "type": "number",
+            "title": "Theoretical Wastage Pct"
+          },
+          "unit_weight_kg_per_m": {
+            "type": "number",
+            "title": "Unit Weight Kg Per M"
+          },
+          "total_installed_weight_kg": {
+            "type": "number",
+            "title": "Total Installed Weight Kg"
+          },
+          "total_purchased_weight_kg": {
+            "type": "number",
+            "title": "Total Purchased Weight Kg"
+          },
+          "total_wastage_weight_kg": {
+            "type": "number",
+            "title": "Total Wastage Weight Kg"
+          },
+          "leftover_pieces_m": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Leftover Pieces M"
+          },
+          "patterns": {
+            "items": {
+              "$ref": "#/components/schemas/CuttingPattern"
+            },
+            "type": "array",
+            "title": "Patterns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "diameter_mm",
+          "stock_length_m",
+          "piece_count",
+          "stock_bars_required",
+          "total_installed_length_m",
+          "total_purchased_length_m",
+          "total_leftover_length_m",
+          "theoretical_wastage_pct",
+          "unit_weight_kg_per_m",
+          "total_installed_weight_kg",
+          "total_purchased_weight_kg",
+          "total_wastage_weight_kg"
+        ],
+        "title": "DiameterOptimizationResult"
       },
       "DiameterSummaryRow": {
         "properties": {
@@ -13782,6 +14115,49 @@
         ],
         "title": "ManualCandidateInput"
       },
+      "OversizedBarWarning": {
+        "properties": {
+          "bar_mark": {
+            "type": "string",
+            "title": "Bar Mark"
+          },
+          "element_identification": {
+            "type": "string",
+            "title": "Element Identification"
+          },
+          "diameter_mm": {
+            "type": "number",
+            "title": "Diameter Mm"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "cutting_length_m": {
+            "type": "number",
+            "title": "Cutting Length M"
+          },
+          "stock_length_m": {
+            "type": "number",
+            "title": "Stock Length M"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bar_mark",
+          "element_identification",
+          "diameter_mm",
+          "quantity",
+          "cutting_length_m",
+          "stock_length_m",
+          "reason"
+        ],
+        "title": "OversizedBarWarning"
+      },
       "ProcurementSummaryRow": {
         "properties": {
           "diameter_mm": {
@@ -14794,6 +15170,180 @@
           "layer"
         ],
         "title": "SourceReference"
+      },
+      "StockOptimizationReport": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 7
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "optimized_at": {
+            "type": "string",
+            "title": "Optimized At"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": "Theoretical procurement stock-length optimisation \u2014 strictly SEPARATE from actual installed reinforcement weight in the BBS schedule."
+          },
+          "default_stock_length_m": {
+            "type": "number",
+            "title": "Default Stock Length M"
+          },
+          "per_diameter_stock_length_m": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Per Diameter Stock Length M"
+          },
+          "kerf_mm": {
+            "type": "number",
+            "title": "Kerf Mm",
+            "default": 0.0
+          },
+          "by_diameter": {
+            "items": {
+              "$ref": "#/components/schemas/DiameterOptimizationResult"
+            },
+            "type": "array",
+            "title": "By Diameter"
+          },
+          "oversized_bars": {
+            "items": {
+              "$ref": "#/components/schemas/OversizedBarWarning"
+            },
+            "type": "array",
+            "title": "Oversized Bars"
+          },
+          "total_stock_bars_required": {
+            "type": "integer",
+            "title": "Total Stock Bars Required",
+            "default": 0
+          },
+          "total_installed_length_m": {
+            "type": "number",
+            "title": "Total Installed Length M",
+            "default": 0.0
+          },
+          "total_purchased_length_m": {
+            "type": "number",
+            "title": "Total Purchased Length M",
+            "default": 0.0
+          },
+          "total_leftover_length_m": {
+            "type": "number",
+            "title": "Total Leftover Length M",
+            "default": 0.0
+          },
+          "total_installed_weight_kg": {
+            "type": "number",
+            "title": "Total Installed Weight Kg",
+            "default": 0.0
+          },
+          "total_purchased_weight_kg": {
+            "type": "number",
+            "title": "Total Purchased Weight Kg",
+            "default": 0.0
+          },
+          "total_wastage_weight_kg": {
+            "type": "number",
+            "title": "Total Wastage Weight Kg",
+            "default": 0.0
+          },
+          "overall_wastage_pct": {
+            "type": "number",
+            "title": "Overall Wastage Pct",
+            "default": 0.0
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version",
+          "project_id",
+          "optimized_at",
+          "default_stock_length_m"
+        ],
+        "title": "StockOptimizationReport"
+      },
+      "StockOptimizationSummary": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 7
+          },
+          "optimized_at": {
+            "type": "string",
+            "title": "Optimized At"
+          },
+          "default_stock_length_m": {
+            "type": "number",
+            "title": "Default Stock Length M"
+          },
+          "kerf_mm": {
+            "type": "number",
+            "title": "Kerf Mm",
+            "default": 0.0
+          },
+          "total_stock_bars_required": {
+            "type": "integer",
+            "title": "Total Stock Bars Required",
+            "default": 0
+          },
+          "total_installed_weight_kg": {
+            "type": "number",
+            "title": "Total Installed Weight Kg",
+            "default": 0.0
+          },
+          "total_purchased_weight_kg": {
+            "type": "number",
+            "title": "Total Purchased Weight Kg",
+            "default": 0.0
+          },
+          "total_wastage_weight_kg": {
+            "type": "number",
+            "title": "Total Wastage Weight Kg",
+            "default": 0.0
+          },
+          "overall_wastage_pct": {
+            "type": "number",
+            "title": "Overall Wastage Pct",
+            "default": 0.0
+          },
+          "oversized_bar_count": {
+            "type": "integer",
+            "title": "Oversized Bar Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version",
+          "optimized_at",
+          "default_stock_length_m"
+        ],
+        "title": "StockOptimizationSummary"
       },
       "StructuralElement": {
         "properties": {

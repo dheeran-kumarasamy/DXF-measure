@@ -756,13 +756,122 @@ class BBSCalculateRequest(BaseModel):
     note: str | None = None
 
 
+class CutPiece(BaseModel):
+    bar_mark: str
+    element_identification: str
+    length_m: float
+
+
+class CuttingPattern(BaseModel):
+    pattern_id: str
+    cuts: list[CutPiece] = Field(default_factory=list)
+    cut_lengths_m: list[float] = Field(default_factory=list)
+    repeat_count: int = 1
+    used_length_m: float
+    kerf_loss_m: float = 0.0
+    leftover_length_m: float
+    efficiency_pct: float
+
+
+class OversizedBarWarning(BaseModel):
+    bar_mark: str
+    element_identification: str
+    diameter_mm: float
+    quantity: int
+    cutting_length_m: float
+    stock_length_m: float
+    reason: str
+
+
+class DiameterOptimizationResult(BaseModel):
+    diameter_mm: float
+    stock_length_m: float
+    kerf_mm: float = 0.0
+    piece_count: int
+    stock_bars_required: int
+    total_installed_length_m: float
+    total_kerf_loss_m: float = 0.0
+    total_purchased_length_m: float
+    total_leftover_length_m: float
+    theoretical_wastage_pct: float
+    unit_weight_kg_per_m: float
+    total_installed_weight_kg: float
+    total_purchased_weight_kg: float
+    total_wastage_weight_kg: float
+    leftover_pieces_m: list[float] = Field(default_factory=list)
+    patterns: list[CuttingPattern] = Field(default_factory=list)
+
+
+class StockOptimizationSummary(BaseModel):
+    schema_version: str
+    phase: int = 7
+    optimized_at: str
+    default_stock_length_m: float
+    kerf_mm: float = 0.0
+    total_stock_bars_required: int = 0
+    total_installed_weight_kg: float = 0.0
+    total_purchased_weight_kg: float = 0.0
+    total_wastage_weight_kg: float = 0.0
+    overall_wastage_pct: float = 0.0
+    oversized_bar_count: int = 0
+
+
+class StockOptimizationReport(BaseModel):
+    schema_version: str
+    phase: int = 7
+    project_id: str
+    optimized_at: str
+    note: str = (
+        "Theoretical procurement stock-length optimisation — strictly SEPARATE from "
+        "actual installed reinforcement weight in the BBS schedule."
+    )
+    default_stock_length_m: float
+    per_diameter_stock_length_m: dict[str, float] = Field(default_factory=dict)
+    kerf_mm: float = 0.0
+    by_diameter: list[DiameterOptimizationResult] = Field(default_factory=list)
+    oversized_bars: list[OversizedBarWarning] = Field(default_factory=list)
+    total_stock_bars_required: int = 0
+    total_installed_length_m: float = 0.0
+    total_purchased_length_m: float = 0.0
+    total_leftover_length_m: float = 0.0
+    total_installed_weight_kg: float = 0.0
+    total_purchased_weight_kg: float = 0.0
+    total_wastage_weight_kg: float = 0.0
+    overall_wastage_pct: float = 0.0
+    warnings: list[str] = Field(default_factory=list)
+
+    def to_summary(self) -> StockOptimizationSummary:
+        return StockOptimizationSummary(
+            schema_version=self.schema_version,
+            phase=self.phase,
+            optimized_at=self.optimized_at,
+            default_stock_length_m=self.default_stock_length_m,
+            kerf_mm=self.kerf_mm,
+            total_stock_bars_required=self.total_stock_bars_required,
+            total_installed_weight_kg=self.total_installed_weight_kg,
+            total_purchased_weight_kg=self.total_purchased_weight_kg,
+            total_wastage_weight_kg=self.total_wastage_weight_kg,
+            overall_wastage_pct=self.overall_wastage_pct,
+            oversized_bar_count=len(self.oversized_bars),
+        )
+
+
+class BBSOptimizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stock_length_m: float = Field(default=12.0, gt=0)
+    per_diameter_stock_length_m: dict[str, float] = Field(default_factory=dict)
+    kerf_mm: float = Field(default=0.0, ge=0, le=50.0)
+    note: str | None = None
+
+
 class BBSProject(BaseModel):
     id: str
     name: str
     file_name: str
     file_sha256: str
     file_size_bytes: int
-    phase: int = 5
+    phase: int = 7
     status: Literal["inventory_ready", "review_required", "approved"] = "inventory_ready"
     created_at: str
     updated_at: str
@@ -775,6 +884,7 @@ class BBSProject(BaseModel):
     extraction_summary: ReinforcementExtractionSummary | None = None
     classification_summary: ClassificationSummary | None = None
     schedule_summary: BBSScheduleSummary | None = None
+    optimization_summary: StockOptimizationSummary | None = None
     audit_history: list[AuditEntry] = Field(default_factory=list)
 
 

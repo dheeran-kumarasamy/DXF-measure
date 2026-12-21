@@ -33,10 +33,13 @@ Currently implemented:
             POST /bbs/projects/{id}/calculate + GET /bbs/projects/{id}/schedule.
   Phase 6 — Multi-sheet Excel (openpyxl) and vector-sketch PDF (PyMuPDF) BBS
             exports covering all report views (A–F) with zero new dependencies.
+  Phase 7 — Optional deterministic 1D stock-length cutting optimisation by bar
+            diameter (configurable stock length, kerf, leftovers, wastage %),
+            strictly separated from installed reinforcement weights.
 """
 from __future__ import annotations
 
-BBS_SCHEMA_VERSION = "bbs-2026-12.phase6"
-BBS_CURRENT_PHASE = 6
+BBS_SCHEMA_VERSION = "bbs-2026-12.phase7"
+BBS_CURRENT_PHASE = 7
 
 __all__ = ["BBS_SCHEMA_VERSION", "BBS_CURRENT_PHASE"]

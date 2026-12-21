@@ -83,3 +83,13 @@ export async function downloadBbsExcel(projectId, projectName = 'bbs') {
 export async function downloadBbsPdf(projectId, projectName = 'bbs') {
   return _downloadBlob(`/bbs/projects/${projectId}/export/pdf`, `${projectName}.bbs.pdf`)
 }
+
+export async function optimizeBbsStock(projectId, body = { stock_length_m: 12, kerf_mm: 0 }) {
+  const { data } = await api.post(`/bbs/projects/${projectId}/optimize`, body)
+  return data
+}
+
+export async function getBbsOptimization(projectId) {
+  const { data } = await api.get(`/bbs/projects/${projectId}/optimization`)
+  return data
+}
