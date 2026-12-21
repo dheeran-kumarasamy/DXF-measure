@@ -62,6 +62,29 @@ ConflictType = Literal[
     "non_standard_diameter",
 ]
 ConflictSeverity = Literal["info", "warning", "error"]
+StructuralElementType = Literal[
+    "footing",
+    "column",
+    "beam",
+    "plinth_beam",
+    "slab",
+    "staircase",
+    "retaining_wall",
+    "other",
+]
+ClassificationMethod = Literal[
+    "explicit_label",
+    "geometry_with_label",
+    "geometry_signature",
+    "reinforcement_ref_only",
+]
+AssociationMethod = Literal[
+    "explicit_ref",
+    "leader_link",
+    "spatial_containment",
+    "spatial_proximity",
+    "manual",
+]
 
 
 class AuditEntry(BaseModel):
@@ -443,13 +466,88 @@ class ReinforcementExtractionReport(BaseModel):
         )
 
 
+class StructuralElement(BaseModel):
+    id: str
+    mark: str | None = None
+    element_type: StructuralElementType
+    floor_level: str = "UNASSIGNED"
+    floor_status: VerificationStatus = "missing"
+    classification_method: ClassificationMethod
+    classification_reason: str
+    instance_count: int = 1
+    instance_count_status: VerificationStatus = "inferred"
+    bbox_mm: list[float] | None = None
+    dimensions_mm: dict[str, float] = Field(default_factory=dict)
+    layer: str = "0"
+    status: VerificationStatus = "inferred"
+    confidence: float = 0.0
+    source_refs: list[SourceReference] = Field(default_factory=list)
+    associated_candidate_ids: list[str] = Field(default_factory=list)
+    missing_details: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    verification_history: list[AuditEntry] = Field(default_factory=list)
+
+
+class RebarAssociation(BaseModel):
+    candidate_id: str
+    element_id: str
+    element_mark: str | None = None
+    element_type: StructuralElementType
+    method: AssociationMethod
+    confidence: float
+    status: VerificationStatus
+    distance_mm: float | None = None
+    reason: str
+    source_uids: list[str] = Field(default_factory=list)
+
+
+class ClassificationSummary(BaseModel):
+    schema_version: str
+    phase: int = 3
+    element_count: int = 0
+    element_type_counts: dict[str, int] = Field(default_factory=dict)
+    floor_counts: dict[str, int] = Field(default_factory=dict)
+    associated_candidate_count: int = 0
+    unassociated_candidate_count: int = 0
+    association_method_counts: dict[str, int] = Field(default_factory=dict)
+    status_counts: dict[str, int] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ClassificationReport(BaseModel):
+    schema_version: str
+    phase: int = 3
+    elements: list[StructuralElement] = Field(default_factory=list)
+    associations: list[RebarAssociation] = Field(default_factory=list)
+    unassociated_candidate_ids: list[str] = Field(default_factory=list)
+    element_type_counts: dict[str, int] = Field(default_factory=dict)
+    floor_counts: dict[str, int] = Field(default_factory=dict)
+    association_method_counts: dict[str, int] = Field(default_factory=dict)
+    status_counts: dict[str, int] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+
+    def to_summary(self) -> ClassificationSummary:
+        return ClassificationSummary(
+            schema_version=self.schema_version,
+            phase=self.phase,
+            element_count=len(self.elements),
+            element_type_counts=self.element_type_counts,
+            floor_counts=self.floor_counts,
+            associated_candidate_count=len(self.associations),
+            unassociated_candidate_count=len(self.unassociated_candidate_ids),
+            association_method_counts=self.association_method_counts,
+            status_counts=self.status_counts,
+            warnings=self.warnings,
+        )
+
+
 class BBSProject(BaseModel):
     id: str
     name: str
     file_name: str
     file_sha256: str
     file_size_bytes: int
-    phase: int = 2
+    phase: int = 3
     status: Literal["inventory_ready", "review_required", "approved"] = "inventory_ready"
     created_at: str
     updated_at: str
@@ -460,6 +558,7 @@ class BBSProject(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
     inventory_summary: DXFInventorySummary
     extraction_summary: ReinforcementExtractionSummary | None = None
+    classification_summary: ClassificationSummary | None = None
     audit_history: list[AuditEntry] = Field(default_factory=list)
 
 
@@ -478,6 +577,7 @@ class BBSProjectListItem(BaseModel):
     model_entity_count: int
     rebar_candidate_count: int = 0
     conflict_count: int = 0
+    structural_element_count: int = 0
 
 
 class BBSProjectListResponse(BaseModel):
@@ -493,6 +593,8 @@ class BBSAnalyzeResponse(BaseModel):
     text_preview: list[dict[str, Any]]
     extraction_summary: ReinforcementExtractionSummary | None = None
     extraction: ReinforcementExtractionReport | None = None
+    classification_summary: ClassificationSummary | None = None
+    classification: ClassificationReport | None = None
     entities: list[EntityRecord] | None = None
 
 
@@ -505,6 +607,8 @@ class BBSProjectResponse(BaseModel):
     text_preview: list[dict[str, Any]]
     extraction_summary: ReinforcementExtractionSummary | None = None
     extraction: ReinforcementExtractionReport | None = None
+    classification_summary: ClassificationSummary | None = None
+    classification: ClassificationReport | None = None
     entities: list[EntityRecord] | None = None
     entities_total: int = 0
     entities_filtered: int = 0

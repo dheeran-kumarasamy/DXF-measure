@@ -153,6 +153,14 @@ def _is_pair_compatible(txt: ReinforcementCandidate, geo: ReinforcementCandidate
     if not t_is_stir and not g_is_stir:
         # Longitudinal text vs dots, OR bar text vs open polyline/parallel array
         if geo.shape_hint == "dot_section":
+            # A both-ways / distribution spacing callout (e.g. footing mesh "T12@150 B/W")
+            # should NOT consume a column's longitudinal dot cluster.
+            if txt.quantity is None and (
+                txt.placement_zone == "both_ways"
+                or txt.role in ("distribution", "temperature")
+                or txt.spacing_mm is not None
+            ):
+                return False
             return txt.quantity is not None or txt.diameter_mm is not None
         return txt.diameter_mm is not None or txt.spacing_mm is not None
     return False

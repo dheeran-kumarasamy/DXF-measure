@@ -3066,6 +3066,8 @@ export interface components {
             }[];
             extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
             extraction?: components["schemas"]["ReinforcementExtractionReport"] | null;
+            classification_summary?: components["schemas"]["ClassificationSummary"] | null;
+            classification?: components["schemas"]["ClassificationReport"] | null;
             /** Entities */
             entities?: components["schemas"]["EntityRecord"][] | null;
         };
@@ -3083,7 +3085,7 @@ export interface components {
             file_size_bytes: number;
             /**
              * Phase
-             * @default 2
+             * @default 3
              */
             phase: number;
             /**
@@ -3119,6 +3121,7 @@ export interface components {
             };
             inventory_summary: components["schemas"]["DXFInventorySummary"];
             extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
+            classification_summary?: components["schemas"]["ClassificationSummary"] | null;
             /** Audit History */
             audit_history?: components["schemas"]["AuditEntry"][];
         };
@@ -3161,6 +3164,11 @@ export interface components {
              * @default 0
              */
             conflict_count: number;
+            /**
+             * Structural Element Count
+             * @default 0
+             */
+            structural_element_count: number;
         };
         /** BBSProjectListResponse */
         BBSProjectListResponse: {
@@ -3183,6 +3191,8 @@ export interface components {
             }[];
             extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
             extraction?: components["schemas"]["ReinforcementExtractionReport"] | null;
+            classification_summary?: components["schemas"]["ClassificationSummary"] | null;
+            classification?: components["schemas"]["ClassificationReport"] | null;
             /** Entities */
             entities?: components["schemas"]["EntityRecord"][] | null;
             /**
@@ -3394,6 +3404,11 @@ export interface components {
              * @default true
              */
             include_extraction: boolean;
+            /**
+             * Include Classification
+             * @default true
+             */
+            include_classification: boolean;
         };
         /** Body_parse_base_pricing_api_base_pricing_parse_post */
         Body_parse_base_pricing_api_base_pricing_parse_post: {
@@ -3467,6 +3482,83 @@ export interface components {
             items?: {
                 [key: string]: unknown;
             }[] | null;
+        };
+        /** ClassificationReport */
+        ClassificationReport: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 3
+             */
+            phase: number;
+            /** Elements */
+            elements?: components["schemas"]["StructuralElement"][];
+            /** Associations */
+            associations?: components["schemas"]["RebarAssociation"][];
+            /** Unassociated Candidate Ids */
+            unassociated_candidate_ids?: string[];
+            /** Element Type Counts */
+            element_type_counts?: {
+                [key: string]: number;
+            };
+            /** Floor Counts */
+            floor_counts?: {
+                [key: string]: number;
+            };
+            /** Association Method Counts */
+            association_method_counts?: {
+                [key: string]: number;
+            };
+            /** Status Counts */
+            status_counts?: {
+                [key: string]: number;
+            };
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** ClassificationSummary */
+        ClassificationSummary: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 3
+             */
+            phase: number;
+            /**
+             * Element Count
+             * @default 0
+             */
+            element_count: number;
+            /** Element Type Counts */
+            element_type_counts?: {
+                [key: string]: number;
+            };
+            /** Floor Counts */
+            floor_counts?: {
+                [key: string]: number;
+            };
+            /**
+             * Associated Candidate Count
+             * @default 0
+             */
+            associated_candidate_count: number;
+            /**
+             * Unassociated Candidate Count
+             * @default 0
+             */
+            unassociated_candidate_count: number;
+            /** Association Method Counts */
+            association_method_counts?: {
+                [key: string]: number;
+            };
+            /** Status Counts */
+            status_counts?: {
+                [key: string]: number;
+            };
+            /** Warnings */
+            warnings?: string[];
         };
         /** ComputeRateInput */
         ComputeRateInput: {
@@ -4145,6 +4237,38 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** RebarAssociation */
+        RebarAssociation: {
+            /** Candidate Id */
+            candidate_id: string;
+            /** Element Id */
+            element_id: string;
+            /** Element Mark */
+            element_mark?: string | null;
+            /**
+             * Element Type
+             * @enum {string}
+             */
+            element_type: "footing" | "column" | "beam" | "plinth_beam" | "slab" | "staircase" | "retaining_wall" | "other";
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "explicit_ref" | "leader_link" | "spatial_containment" | "spatial_proximity" | "manual";
+            /** Confidence */
+            confidence: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "inferred" | "missing";
+            /** Distance Mm */
+            distance_mm?: number | null;
+            /** Reason */
+            reason: string;
+            /** Source Uids */
+            source_uids?: string[];
+        };
         /** ReconciliationConflict */
         ReconciliationConflict: {
             /** Id */
@@ -4467,6 +4591,79 @@ export interface components {
             block_name?: string | null;
             /** Block Path */
             block_path?: string[];
+        };
+        /** StructuralElement */
+        StructuralElement: {
+            /** Id */
+            id: string;
+            /** Mark */
+            mark?: string | null;
+            /**
+             * Element Type
+             * @enum {string}
+             */
+            element_type: "footing" | "column" | "beam" | "plinth_beam" | "slab" | "staircase" | "retaining_wall" | "other";
+            /**
+             * Floor Level
+             * @default UNASSIGNED
+             */
+            floor_level: string;
+            /**
+             * Floor Status
+             * @default missing
+             * @enum {string}
+             */
+            floor_status: "confirmed" | "inferred" | "missing";
+            /**
+             * Classification Method
+             * @enum {string}
+             */
+            classification_method: "explicit_label" | "geometry_with_label" | "geometry_signature" | "reinforcement_ref_only";
+            /** Classification Reason */
+            classification_reason: string;
+            /**
+             * Instance Count
+             * @default 1
+             */
+            instance_count: number;
+            /**
+             * Instance Count Status
+             * @default inferred
+             * @enum {string}
+             */
+            instance_count_status: "confirmed" | "inferred" | "missing";
+            /** Bbox Mm */
+            bbox_mm?: number[] | null;
+            /** Dimensions Mm */
+            dimensions_mm?: {
+                [key: string]: number;
+            };
+            /**
+             * Layer
+             * @default 0
+             */
+            layer: string;
+            /**
+             * Status
+             * @default inferred
+             * @enum {string}
+             */
+            status: "confirmed" | "inferred" | "missing";
+            /**
+             * Confidence
+             * @default 0
+             */
+            confidence: number;
+            /** Source Refs */
+            source_refs?: components["schemas"]["SourceReference"][];
+            /** Associated Candidate Ids */
+            associated_candidate_ids?: string[];
+            /** Missing Details */
+            missing_details?: string[];
+            /** Warnings */
+            warnings?: string[];
+            /** Verification History */
+            verification_history?: components["schemas"]["AuditEntry"][];
         };
         /** UnitNormalization */
         UnitNormalization: {
@@ -10638,6 +10835,7 @@ export interface operations {
             query?: {
                 include_entities?: boolean;
                 include_extraction?: boolean;
+                include_classification?: boolean;
                 space?: string | null;
                 layer?: string | null;
                 entity_type?: string | null;
@@ -10677,6 +10875,7 @@ export interface operations {
             query?: {
                 include_entities?: boolean;
                 include_extraction?: boolean;
+                include_classification?: boolean;
             };
             header?: never;
             path: {

@@ -365,7 +365,7 @@ def test_phase2_api_persists_extraction_and_reruns_on_unit_override(monkeypatch,
     assert r_up.status_code == 200
     body = r_up.json()
     pid = body["project"]["id"]
-    assert body["project"]["phase"] == 2
+    assert body["project"]["phase"] >= 2
     assert body["project"]["status"] == "review_required"
     assert (tmp_path / "bbs_p2" / pid / "extraction.json").is_file()
     # Unit was missing (span=0.5 < 3), so geometry extraction was skipped initially

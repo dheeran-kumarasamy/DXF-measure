@@ -64,9 +64,21 @@ Separate backend package under `backend/bbs/` keeping DXF extraction, verificati
   - Returns `extraction_summary` and optional `extraction` (`include_extraction=true`) on `POST /bbs/analyze`, `GET /bbs/projects/{id}`, and `PUT /bbs/projects/{id}`.
   - Automatically re-runs extraction from re-normalized inventory whenever `unit_override` or `scale_override` changes.
 
-## Known Limitations (Phase 2)
+## Phase 3 — Completed Functionality
 
-- Structural element classification & multi-element bar association (grouping bars into Footing/Column/Beam/Slab/Stair/Plinth Beam/Retaining Wall objects) are scheduled for Phase 3.
+- **Layer-Independent Structural Classifier** (`bbs/element_classifier.py`):
+  - Classifies `footing`, `column`, `beam`, `plinth_beam`, `slab`, `staircase`, `retaining_wall`, and `other` using explicit labels (`TEXT`, `MTEXT`, `ATTRIB`), geometric signatures (nested column-in-footing, compact rectangle/circle with stirrups/dots, elongated beams, planar slabs with bar arrays, parallel staircase tread groups), and reinforcement-ref placeholders (`status="missing"`).
+  - Uses layer keywords only as weak secondary tie-breakers (never as mandatory assumptions).
+  - Excludes drawing sheet borders enclosing `>=90%` of model bounds from slab misclassification.
+  - Detects floor/level tags (`FOUNDATION`, `PLINTH`, `BASEMENT`, `GF`, `FF`, `SF`, `TF`, `TERRACE`, `TYPICAL`, `LVL_*`) and keeps `"UNASSIGNED"` (`floor_status="missing"`) when absent.
+- **Reinforcement-to-Element Association** (`bbs/element_classifier.py`):
+  - Deterministic priority order: `explicit_ref` -> `leader_link` -> `spatial_containment` (with role-aware column-in-footing tie-breaking) -> bounded `spatial_proximity`.
+  - Retains unassociated candidates explicitly in `unassociated_candidate_ids` (never dropped or randomly forced).
+- **Persistence & API** (`bbs/storage.py`, `bbs/router.py`):
+  - Persists `classification.json`, returns `classification_summary` and optional `classification` (`include_classification=true`), and re-runs classification automatically whenever `unit_override` or `scale_override` changes.
+
+## Known Limitations (Phase 3)
+
 - Interactive drawing review/edit UI is scheduled for Phase 4.
 - Deterministic IS 2502 / IS 456 cutting length & weight calculations and `/calculate` / `/schedule` routes are scheduled for Phase 5.
 - Excel/PDF BBS export routes (Phase 6) and procurement optimisation (Phase 7) are not implemented yet.

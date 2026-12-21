@@ -8075,6 +8075,16 @@
             }
           },
           {
+            "name": "include_classification",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Classification"
+            }
+          },
+          {
             "name": "space",
             "in": "query",
             "required": false,
@@ -8203,6 +8213,16 @@
               "type": "boolean",
               "default": true,
               "title": "Include Extraction"
+            }
+          },
+          {
+            "name": "include_classification",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Classification"
             }
           }
         ],
@@ -8804,6 +8824,26 @@
               }
             ]
           },
+          "classification_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entities": {
             "anyOf": [
               {
@@ -8855,7 +8895,7 @@
           "phase": {
             "type": "integer",
             "title": "Phase",
-            "default": 2
+            "default": 3
           },
           "status": {
             "type": "string",
@@ -8913,6 +8953,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReinforcementExtractionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classification_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationSummary"
               },
               {
                 "type": "null"
@@ -9004,6 +9054,11 @@
             "type": "integer",
             "title": "Conflict Count",
             "default": 0
+          },
+          "structural_element_count": {
+            "type": "integer",
+            "title": "Structural Element Count",
+            "default": 0
           }
         },
         "type": "object",
@@ -9090,6 +9145,26 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReinforcementExtractionReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classification_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationReport"
               },
               {
                 "type": "null"
@@ -9507,6 +9582,11 @@
             "type": "boolean",
             "title": "Include Extraction",
             "default": true
+          },
+          "include_classification": {
+            "type": "boolean",
+            "title": "Include Classification",
+            "default": true
           }
         },
         "type": "object",
@@ -9747,6 +9827,148 @@
         },
         "type": "object",
         "title": "BulkLookupRequest"
+      },
+      "ClassificationReport": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 3
+          },
+          "elements": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralElement"
+            },
+            "type": "array",
+            "title": "Elements"
+          },
+          "associations": {
+            "items": {
+              "$ref": "#/components/schemas/RebarAssociation"
+            },
+            "type": "array",
+            "title": "Associations"
+          },
+          "unassociated_candidate_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unassociated Candidate Ids"
+          },
+          "element_type_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Element Type Counts"
+          },
+          "floor_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Floor Counts"
+          },
+          "association_method_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Association Method Counts"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Status Counts"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version"
+        ],
+        "title": "ClassificationReport"
+      },
+      "ClassificationSummary": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 3
+          },
+          "element_count": {
+            "type": "integer",
+            "title": "Element Count",
+            "default": 0
+          },
+          "element_type_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Element Type Counts"
+          },
+          "floor_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Floor Counts"
+          },
+          "associated_candidate_count": {
+            "type": "integer",
+            "title": "Associated Candidate Count",
+            "default": 0
+          },
+          "unassociated_candidate_count": {
+            "type": "integer",
+            "title": "Unassociated Candidate Count",
+            "default": 0
+          },
+          "association_method_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Association Method Counts"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Status Counts"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version"
+        ],
+        "title": "ClassificationSummary"
       },
       "ComputeRateInput": {
         "properties": {
@@ -11668,6 +11890,100 @@
         ],
         "title": "ProfileBody"
       },
+      "RebarAssociation": {
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "title": "Candidate Id"
+          },
+          "element_id": {
+            "type": "string",
+            "title": "Element Id"
+          },
+          "element_mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Mark"
+          },
+          "element_type": {
+            "type": "string",
+            "enum": [
+              "footing",
+              "column",
+              "beam",
+              "plinth_beam",
+              "slab",
+              "staircase",
+              "retaining_wall",
+              "other"
+            ],
+            "title": "Element Type"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "explicit_ref",
+              "leader_link",
+              "spatial_containment",
+              "spatial_proximity",
+              "manual"
+            ],
+            "title": "Method"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "distance_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Mm"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "source_uids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Uids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candidate_id",
+          "element_id",
+          "element_type",
+          "method",
+          "confidence",
+          "status",
+          "reason"
+        ],
+        "title": "RebarAssociation"
+      },
       "ReconciliationConflict": {
         "properties": {
           "id": {
@@ -12465,6 +12781,167 @@
           "layer"
         ],
         "title": "SourceReference"
+      },
+      "StructuralElement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark"
+          },
+          "element_type": {
+            "type": "string",
+            "enum": [
+              "footing",
+              "column",
+              "beam",
+              "plinth_beam",
+              "slab",
+              "staircase",
+              "retaining_wall",
+              "other"
+            ],
+            "title": "Element Type"
+          },
+          "floor_level": {
+            "type": "string",
+            "title": "Floor Level",
+            "default": "UNASSIGNED"
+          },
+          "floor_status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Floor Status",
+            "default": "missing"
+          },
+          "classification_method": {
+            "type": "string",
+            "enum": [
+              "explicit_label",
+              "geometry_with_label",
+              "geometry_signature",
+              "reinforcement_ref_only"
+            ],
+            "title": "Classification Method"
+          },
+          "classification_reason": {
+            "type": "string",
+            "title": "Classification Reason"
+          },
+          "instance_count": {
+            "type": "integer",
+            "title": "Instance Count",
+            "default": 1
+          },
+          "instance_count_status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Instance Count Status",
+            "default": "inferred"
+          },
+          "bbox_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox Mm"
+          },
+          "dimensions_mm": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Dimensions Mm"
+          },
+          "layer": {
+            "type": "string",
+            "title": "Layer",
+            "default": "0"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Status",
+            "default": "inferred"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "default": 0.0
+          },
+          "source_refs": {
+            "items": {
+              "$ref": "#/components/schemas/SourceReference"
+            },
+            "type": "array",
+            "title": "Source Refs"
+          },
+          "associated_candidate_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Associated Candidate Ids"
+          },
+          "missing_details": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Details"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "verification_history": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array",
+            "title": "Verification History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "element_type",
+          "classification_method",
+          "classification_reason"
+        ],
+        "title": "StructuralElement"
       },
       "UnitNormalization": {
         "properties": {

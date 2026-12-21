@@ -20,10 +20,14 @@ Currently implemented:
             extraction, built-in adapter registration, general note capture,
             ambiguous annotation quarantine, duplicate detection, and
             text-to-geometry reconciliation with full source traceability.
+  Phase 3 — Layer-independent structural element classification (footings,
+            columns, beams, plinth beams, slabs, staircases, retaining walls,
+            other), floor-level detection, and deterministic reinforcement-to-
+            element association with provenance and unassociated tracking.
 """
 from __future__ import annotations
 
-BBS_SCHEMA_VERSION = "bbs-2026-12.phase2"
-BBS_CURRENT_PHASE = 2
+BBS_SCHEMA_VERSION = "bbs-2026-12.phase3"
+BBS_CURRENT_PHASE = 3
 
 __all__ = ["BBS_SCHEMA_VERSION", "BBS_CURRENT_PHASE"]
