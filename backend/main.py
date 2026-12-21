@@ -140,6 +140,7 @@ async def _main_lifespan(_app: FastAPI):
         os.environ.get("ALLOW_START_WITHOUT_DB"), False
     )
     db_ready = True
+    seed_task: asyncio.Task[Any] | None = None
     try:
         try:
             run_migrations()
@@ -150,10 +151,13 @@ async def _main_lifespan(_app: FastAPI):
         await log_critical_schema_health()
         await ensure_boq_validation_schema()
         if not os.environ.get("PYTEST_CURRENT_TEST"):
-            try:
-                await ensure_price_tracker_catalog()
-            except Exception as seed_exc:
-                print(f"[PriceTracker] Auto-seed notice: {seed_exc}")
+            async def _warm_price_catalog():
+                try:
+                    await ensure_price_tracker_catalog()
+                except Exception as seed_exc:
+                    print(f"[PriceTracker] Auto-seed notice: {seed_exc}")
+
+            seed_task = asyncio.create_task(_warm_price_catalog())
     except Exception as exc:
         db_ready = False
         _DB_ERROR = str(exc)
@@ -168,6 +172,12 @@ async def _main_lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        if seed_task is not None and not seed_task.done():
+            seed_task.cancel()
+            try:
+                await seed_task
+            except BaseException:
+                pass
         await close_db_pool()
         _DB_READY = False
 
@@ -355,6 +365,12 @@ def health():
         "db_configured": _DB_CONFIGURED,
         "db_ready": _DB_READY,
     }
+    try:
+        from planohub.modules.prices.service import get_price_catalog_status
+
+        payload["price_catalog"] = get_price_catalog_status()
+    except Exception:
+        pass
     if _PLATFORM_MOUNT_ERROR:
         payload["platform_error"] = _PLATFORM_MOUNT_ERROR
     if _DB_ERROR and not _DB_READY:

@@ -181,7 +181,7 @@ async def query_one(
 async def execute(
     sql: str, params: Sequence[Any] | dict[str, Any] | None = None
 ) -> int:
-    async with get_connection() as conn:
+    async with transaction() as conn:
         async with conn.cursor() as cur:
             await cur.execute(sql, params or ())
             return cur.rowcount or 0

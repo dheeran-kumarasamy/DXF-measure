@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import StatesDistrictDirectory from "./StatesDistrictDirectory";
+import { resolveDistrictsWithFallback } from "./tnDistrictCatalog";
 
 function matchesSearchTerm(value: unknown, query: string): boolean {
   return typeof value === "string" && value.toLowerCase().includes(query);
@@ -84,6 +85,7 @@ export default function PriceTrackerPage() {
   const isPublicMarketPricesPage = location.pathname === "/market-prices";
 
   const [districts, setDistricts] = useState<District[]>([]);
+  const [usingCatalogFallback, setUsingCatalogFallback] = useState(false);
   const [categories, setCategories] = useState<MaterialCategory[]>([]);
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
@@ -177,55 +179,85 @@ export default function PriceTrackerPage() {
     setSearchParams(nextParams, { replace: true });
   };
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [districtData, categoryData, bookmarkData, alertData] = await Promise.all([
-          fetchDistricts(),
-          fetchCategories(),
-          fetchBookmarks().catch(() => []),
-          fetchAlerts().catch(() => []),
-        ]);
+  const loadCatalogMetadata = useCallback(async (): Promise<boolean> => {
+    try {
+      const [districtData, categoryData, bookmarkData, alertData] = await Promise.all([
+        fetchDistricts().catch(() => []),
+        fetchCategories().catch(() => []),
+        fetchBookmarks().catch(() => []),
+        fetchAlerts().catch(() => []),
+      ]);
 
-        setDistricts(districtData);
-        setCategories(categoryData);
-        setBookmarks(bookmarkData);
-        setAlerts(alertData);
+      const { districts: resolvedDistricts, usingFallback } = resolveDistrictsWithFallback(districtData);
+      setDistricts(resolvedDistricts);
+      setUsingCatalogFallback(usingFallback);
+      setCategories(Array.isArray(categoryData) ? categoryData : []);
+      setBookmarks(Array.isArray(bookmarkData) ? bookmarkData : []);
+      setAlerts(Array.isArray(alertData) ? alertData : []);
 
-        if (categoryData[0]?.id) {
-          setActiveCategoryId(categoryData[0].id);
-        }
-
-        if (districtData.length > 0) {
-          const initialQ = new URLSearchParams(window.location.search).get("q")?.trim().toLowerCase() || "";
-          const matchedDistrict = initialQ ? filterDistrictsByQuery(districtData, initialQ)[0] : null;
-          const preferred =
-            matchedDistrict ||
-            districtData.find((d) => d.name.toLowerCase() === "chennai") ||
-            districtData[0];
-          if (preferred) {
-            setSelectedDistrictId((prev) => prev || preferred.id);
-          }
-        }
-      } catch (error) {
-        console.error(error);
+      if (Array.isArray(categoryData) && categoryData[0]?.id) {
+        setActiveCategoryId((prev) =>
+          prev && categoryData.some((c) => c.id === prev) ? prev : categoryData[0].id,
+        );
       }
-    })();
+
+      if (resolvedDistricts.length > 0) {
+        const initialQ = new URLSearchParams(window.location.search).get("q")?.trim().toLowerCase() || "";
+        const matchedDistrict = initialQ ? filterDistrictsByQuery(resolvedDistricts, initialQ)[0] : null;
+        const chennaiOrFirst =
+          matchedDistrict ||
+          resolvedDistricts.find((d) => d.name.toLowerCase() === "chennai") ||
+          resolvedDistricts[0];
+        setSelectedDistrictId((prev) => {
+          if (prev) {
+            const byId = resolvedDistricts.find((d) => d.id === prev);
+            if (byId) return byId.id;
+            const byName = resolvedDistricts.find((d) => d.name.toLowerCase() === prev.toLowerCase());
+            if (byName) return byName.id;
+          }
+          return chennaiOrFirst ? chennaiOrFirst.id : null;
+        });
+      }
+      return !usingFallback;
+    } catch (error) {
+      console.error(error);
+      const { districts: fallbackDistricts } = resolveDistrictsWithFallback([]);
+      setDistricts(fallbackDistricts);
+      setUsingCatalogFallback(true);
+      return false;
+    }
   }, []);
 
   useEffect(() => {
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     (async () => {
-      if (!selectedDistrictId || !activeCategory?.name || compareMode) return;
+      const ok = await loadCatalogMetadata();
+      if (!ok && active) {
+        retryTimer = setTimeout(() => {
+          if (active) void loadCatalogMetadata();
+        }, 3000);
+      }
+    })();
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [loadCatalogMetadata]);
+
+  useEffect(() => {
+    (async () => {
+      if (usingCatalogFallback || !selectedDistrictId || !activeCategory?.name || compareMode) return;
       const districtPrices = await fetchDistrictPrices(selectedDistrictId, activeCategory.name);
       setPrices(districtPrices);
       setHistoryMaterialId(null);
       setHistoryData([]);
     })().catch(console.error);
-  }, [selectedDistrictId, activeCategory?.name, compareMode]);
+  }, [usingCatalogFallback, selectedDistrictId, activeCategory?.name, compareMode]);
 
   useEffect(() => {
     (async () => {
-      if (!compareMode || compareDistrictIds.length < 2 || !activeCategory?.name) {
+      if (usingCatalogFallback || !compareMode || compareDistrictIds.length < 2 || !activeCategory?.name) {
         setCompareData(null);
         return;
       }
@@ -233,7 +265,7 @@ export default function PriceTrackerPage() {
       const data = await fetchCompare(compareDistrictIds, activeCategory.name);
       setCompareData(data);
     })().catch(console.error);
-  }, [compareMode, compareDistrictIds, activeCategory?.name]);
+  }, [usingCatalogFallback, compareMode, compareDistrictIds, activeCategory?.name]);
 
   useEffect(() => {
     if (!districts.length) return;
@@ -670,6 +702,20 @@ export default function PriceTrackerPage() {
 
         return (
           <>
+            {usingCatalogFallback ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f97316]/30 bg-[#fff7ed] px-4 py-2.5 text-xs font-medium text-[#9a3412]">
+                <span>
+                  Loaded Tamil Nadu 31-district regional catalog. Live daily material quotes will appear once the API database finishes syncing.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void loadCatalogMetadata()}
+                  className="rounded-lg bg-[#1e293b] px-3 py-1 text-[11px] font-bold text-white transition hover:bg-[#A8AE8A]"
+                >
+                  Sync Live Rates
+                </button>
+              </div>
+            ) : null}
             <div className="pt-controls">
               <div className="pt-selector-grid">
                 <label>

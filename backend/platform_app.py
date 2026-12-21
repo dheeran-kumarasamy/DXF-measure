@@ -1,6 +1,7 @@
 """FastAPI ASGI application entrypoint for the PlanoHub Domain Platform."""
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from contextlib import asynccontextmanager
@@ -51,8 +52,17 @@ def create_platform_app() -> FastAPI:
             await test_db_connection()
             await log_critical_schema_health()
             from planohub.modules.boq.service import ensure_boq_validation_schema
+            from planohub.modules.prices.service import ensure_price_tracker_catalog
 
             await ensure_boq_validation_schema()
+            if not os.environ.get("PYTEST_CURRENT_TEST"):
+                async def _warm_price_catalog():
+                    try:
+                        await ensure_price_tracker_catalog()
+                    except Exception as seed_exc:
+                        print(f"[PriceTracker] Auto-seed notice: {seed_exc}")
+
+                asyncio.create_task(_warm_price_catalog())
         except Exception as exc:
             db_ready = False
             if not allow_start_without_db:

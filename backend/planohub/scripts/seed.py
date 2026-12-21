@@ -174,41 +174,67 @@ def _district_variance(seed_str: str) -> float:
 
 async def seed_price_tracker(*, days: int = 90) -> dict[str, int]:
     """Seed districts, material categories, materials, and synthetic price history."""
+    effective_days = max(1, int(days))
     async with transaction() as conn:
         async with conn.cursor() as cur:
-            for d in DISTRICTS:
-                await cur.execute(
-                    """
-                    INSERT INTO districts (name, region, lat, lng, created_at, updated_at)
-                    VALUES (%s, %s, %s, %s, now(), now())
-                    ON CONFLICT (name)
-                    DO UPDATE SET region = EXCLUDED.region, lat = EXCLUDED.lat, lng = EXCLUDED.lng, updated_at = now()
-                    """,
-                    (d["name"], d["region"], d["lat"], d["lng"]),
-                )
+            d_names = [d["name"] for d in DISTRICTS]
+            d_regions = [d["region"] for d in DISTRICTS]
+            d_lats = [d["lat"] for d in DISTRICTS]
+            d_lngs = [d["lng"] for d in DISTRICTS]
+            await cur.execute(
+                """
+                INSERT INTO districts (name, region, lat, lng, created_at, updated_at)
+                SELECT u.name, u.region, u.lat, u.lng, now(), now()
+                FROM UNNEST(%s::text[], %s::text[], %s::numeric[], %s::numeric[])
+                     AS u(name, region, lat, lng)
+                ON CONFLICT (name)
+                DO UPDATE SET
+                  region = EXCLUDED.region,
+                  lat = EXCLUDED.lat,
+                  lng = EXCLUDED.lng,
+                  updated_at = now()
+                """,
+                (d_names, d_regions, d_lats, d_lngs),
+            )
 
-            for c_idx, cat in enumerate(CATEGORIES):
-                await cur.execute(
-                    """
-                    INSERT INTO material_categories (name, icon, sort_order)
-                    VALUES (%s, %s, %s)
-                    ON CONFLICT (name)
-                    DO UPDATE SET icon = EXCLUDED.icon, sort_order = EXCLUDED.sort_order
-                    RETURNING id
-                    """,
-                    (cat["name"], cat["icon"], c_idx + 1),
-                )
-                cat_id = (await cur.fetchone())["id"]
+            c_names = [cat["name"] for cat in CATEGORIES]
+            c_icons = [cat["icon"] for cat in CATEGORIES]
+            c_orders = list(range(1, len(CATEGORIES) + 1))
+            await cur.execute(
+                """
+                INSERT INTO material_categories (name, icon, sort_order)
+                SELECT u.name, u.icon, u.sort_order
+                FROM UNNEST(%s::text[], %s::text[], %s::int[])
+                     AS u(name, icon, sort_order)
+                ON CONFLICT (name)
+                DO UPDATE SET icon = EXCLUDED.icon, sort_order = EXCLUDED.sort_order
+                """,
+                (c_names, c_icons, c_orders),
+            )
+
+            m_cat_names: list[str] = []
+            m_names: list[str] = []
+            m_units: list[str] = []
+            m_orders: list[int] = []
+            for cat in CATEGORIES:
                 for m_idx, mat in enumerate(cat["materials"]):
-                    await cur.execute(
-                        """
-                        INSERT INTO materials (category_id, name, unit, sort_order)
-                        VALUES (%s, %s, %s, %s)
-                        ON CONFLICT (category_id, name)
-                        DO UPDATE SET unit = EXCLUDED.unit, sort_order = EXCLUDED.sort_order
-                        """,
-                        (cat_id, mat["name"], mat["unit"], m_idx + 1),
-                    )
+                    m_cat_names.append(cat["name"])
+                    m_names.append(mat["name"])
+                    m_units.append(mat["unit"])
+                    m_orders.append(m_idx + 1)
+
+            await cur.execute(
+                """
+                INSERT INTO materials (category_id, name, unit, sort_order)
+                SELECT c.id, u.name, u.unit, u.sort_order
+                FROM UNNEST(%s::text[], %s::text[], %s::text[], %s::int[])
+                     AS u(cat_name, name, unit, sort_order)
+                JOIN material_categories c ON c.name = u.cat_name
+                ON CONFLICT (category_id, name)
+                DO UPDATE SET unit = EXCLUDED.unit, sort_order = EXCLUDED.sort_order
+                """,
+                (m_cat_names, m_names, m_units, m_orders),
+            )
 
             await cur.execute("SELECT id, name, region FROM districts")
             district_rows = await cur.fetchall()
@@ -218,34 +244,54 @@ async def seed_price_tracker(*, days: int = 90) -> dict[str, int]:
             await cur.execute("DELETE FROM price_records WHERE source = 'seed_generator'")
 
             now = datetime.now(timezone.utc)
-            records: list[tuple[Any, ...]] = []
+            mat_ids: list[str] = []
+            dist_ids: list[str] = []
+            scaled_bases: list[float] = []
             for d in district_rows:
                 r_factor = REGION_FACTOR.get(d["region"], 1.0)
                 for m in material_rows:
                     base = BASE_PRICES.get(m["name"], 100.0)
                     l_factor = _district_variance(f"{d['name']}:{m['name']}")
-                    for i in range(days - 1, -1, -1):
-                        dt = now - timedelta(days=i)
-                        price = round(
-                            base * r_factor * l_factor * _day_fluctuation(days - 1 - i),
-                            2,
-                        )
-                        records.append((m["id"], d["id"], price, "seed_generator", dt, False))
+                    mat_ids.append(str(m["id"]))
+                    dist_ids.append(str(d["id"]))
+                    scaled_bases.append(base * r_factor * l_factor)
 
-            if records:
-                await cur.executemany(
+            inserted_records = 0
+            if mat_ids:
+                await cur.execute(
                     """
                     INSERT INTO price_records (material_id, district_id, price, source, scraped_at, flagged, created_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, now())
+                    SELECT
+                      u.material_id,
+                      u.district_id,
+                      ROUND((
+                        u.scaled_base *
+                        (1.0 + SIN(gs.day_offset::double precision / 6.0) * 0.02 + (gs.day_offset::double precision / 90.0) * 0.03)
+                      )::numeric, 2),
+                      'seed_generator',
+                      %s::timestamptz - make_interval(days => (%s - gs.day_offset)),
+                      false,
+                      now()
+                    FROM UNNEST(%s::uuid[], %s::uuid[], %s::double precision[])
+                         AS u(material_id, district_id, scaled_base)
+                    CROSS JOIN generate_series(0, %s) AS gs(day_offset)
                     """,
-                    records,
+                    (
+                        now,
+                        effective_days - 1,
+                        mat_ids,
+                        dist_ids,
+                        scaled_bases,
+                        effective_days - 1,
+                    ),
                 )
+                inserted_records = cur.rowcount or (len(mat_ids) * effective_days)
 
     return {
         "districts": len(DISTRICTS),
         "categories": len(CATEGORIES),
         "materials": len(material_rows),
-        "records": len(records),
+        "records": inserted_records,
     }
 
 

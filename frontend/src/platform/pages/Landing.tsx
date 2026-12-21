@@ -21,6 +21,7 @@ import {
   fetchDistrictPrices,
   fetchDistricts,
 } from "./PriceTracker/priceTracker.api";
+import { resolveDistrictsWithFallback } from "./PriceTracker/tnDistrictCatalog";
 import type { District, MaterialCategory, PriceRecord } from "./PriceTracker/types";
 
 const QUICK_ACTIONS = [
@@ -96,16 +97,25 @@ export default function Landing() {
     let cancelled = false;
     async function loadPriceMetadata() {
       try {
-        const [dList, cList] = await Promise.all([fetchDistricts(), fetchCategories()]);
+        const [dList, cList] = await Promise.all([
+          fetchDistricts().catch(() => []),
+          fetchCategories().catch(() => []),
+        ]);
         if (cancelled) return;
-        const safeDistricts = Array.isArray(dList) ? dList : [];
+        const { districts: safeDistricts } = resolveDistrictsWithFallback(dList);
         const safeCategories = Array.isArray(cList) ? cList : [];
         setDistricts(safeDistricts);
         setCategories(safeCategories);
-        if (safeDistricts.length > 0) setSelectedDistrictId(safeDistricts[0].id);
+        if (safeDistricts.length > 0) {
+          const chennai = safeDistricts.find((d) => d.name.toLowerCase() === "chennai") || safeDistricts[0];
+          setSelectedDistrictId(chennai.id);
+        }
         if (safeCategories.length > 0) setSelectedCategory(safeCategories[0].id);
       } catch {
         // Public landing stays functional when API DB is offline or unseeded
+        const { districts: fallbackDistricts } = resolveDistrictsWithFallback([]);
+        setDistricts(fallbackDistricts);
+        setSelectedDistrictId("Chennai");
       } finally {
         if (!cancelled) setPricesLoading(false);
       }
