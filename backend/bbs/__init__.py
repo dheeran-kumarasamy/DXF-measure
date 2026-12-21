@@ -24,10 +24,13 @@ Currently implemented:
             columns, beams, plinth beams, slabs, staircases, retaining walls,
             other), floor-level detection, and deterministic reinforcement-to-
             element association with provenance and unassociated tracking.
+  Phase 4 — Verification mutations (edit candidates/elements, manual entry,
+            approve/reject, conflict & ambiguous-note resolution), strict
+            approval gating, and interactive DXF review UI.
 """
 from __future__ import annotations
 
-BBS_SCHEMA_VERSION = "bbs-2026-12.phase3"
-BBS_CURRENT_PHASE = 3
+BBS_SCHEMA_VERSION = "bbs-2026-12.phase4"
+BBS_CURRENT_PHASE = 4
 
 __all__ = ["BBS_SCHEMA_VERSION", "BBS_CURRENT_PHASE"]

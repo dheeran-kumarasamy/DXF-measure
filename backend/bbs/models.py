@@ -15,7 +15,7 @@ UnitSource = Literal[
     "extent_heuristic",
     "unknown",
 ]
-RepresentationType = Literal["text", "geometry", "mixed"]
+RepresentationType = Literal["text", "geometry", "mixed", "manual"]
 BarShapeHint = Literal[
     "straight",
     "l_bar",
@@ -384,6 +384,8 @@ class ReinforcementCandidate(BaseModel):
     missing_mandatory_fields: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     verification_history: list[AuditEntry] = Field(default_factory=list)
+    rejected: bool = False
+    rejection_note: str | None = None
 
 
 class ReconciliationConflict(BaseModel):
@@ -407,6 +409,8 @@ class AmbiguousAnnotation(BaseModel):
     y_mm: float | None = None
     reason: str
     tokens_detected: list[str] = Field(default_factory=list)
+    resolved: bool = False
+    resolution_note: str | None = None
 
 
 class GeneralNoteValue(BaseModel):
@@ -584,6 +588,105 @@ class BBSProjectListResponse(BaseModel):
     projects: list[BBSProjectListItem]
 
 
+class ApprovalBlocker(BaseModel):
+    code: str
+    category: Literal["units", "conflict", "candidate", "association", "element", "ambiguous"]
+    message: str
+    target_ids: list[str] = Field(default_factory=list)
+
+
+class ApprovalReadiness(BaseModel):
+    can_approve: bool
+    blocker_count: int = 0
+    blockers: list[ApprovalBlocker] = Field(default_factory=list)
+    confirmed_candidate_count: int = 0
+    inferred_candidate_count: int = 0
+    missing_candidate_count: int = 0
+    rejected_candidate_count: int = 0
+
+
+class CandidateUpdatePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    bar_mark: str | None = None
+    element_ref: str | None = None
+    element_id: str | None = None
+    diameter_mm: float | None = Field(default=None, gt=0)
+    diameter_grade: str | None = None
+    quantity: int | None = Field(default=None, gt=0)
+    spacing_mm: float | None = Field(default=None, gt=0)
+    stirrup_legs: int | None = Field(default=None, gt=0)
+    role: ReinforcementRole | None = None
+    placement_zone: PlacementZone | None = None
+    shape_hint: BarShapeHint | None = None
+    dimensions_mm: dict[str, float] | None = None
+    segments_mm: list[float] | None = None
+    hook_bend: HookBendSpec | None = None
+    lap_anchorage: LapAnchorageSpec | None = None
+    status: VerificationStatus | None = None
+    note: str | None = None
+
+
+class ManualCandidateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    element_id: str | None = None
+    element_ref: str | None = None
+    bar_mark: str | None = None
+    diameter_mm: float = Field(gt=0)
+    diameter_grade: str | None = "Fe500"
+    quantity: int | None = Field(default=None, gt=0)
+    spacing_mm: float | None = Field(default=None, gt=0)
+    stirrup_legs: int | None = Field(default=None, gt=0)
+    role: ReinforcementRole = "main"
+    placement_zone: PlacementZone = "unknown"
+    shape_hint: BarShapeHint = "straight"
+    dimensions_mm: dict[str, float] = Field(default_factory=dict)
+    segments_mm: list[float] = Field(default_factory=list)
+    hook_bend: HookBendSpec | None = None
+    lap_anchorage: LapAnchorageSpec | None = None
+    layer: str = "MANUAL"
+    note: str = "Manually added reinforcement entry."
+
+
+class CandidateActionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    action: Literal["approve", "reject", "restore", "mark_missing"]
+    note: str | None = None
+
+
+class ElementUpdatePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    mark: str | None = None
+    element_type: StructuralElementType | None = None
+    floor_level: str | None = None
+    instance_count: int | None = Field(default=None, gt=0)
+    dimensions_mm: dict[str, float] | None = None
+    status: VerificationStatus | None = None
+    note: str | None = None
+
+
+class ConflictResolutionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    resolved: bool = True
+    resolution_note: str | None = None
+
+
+class AmbiguousResolutionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    uid: str
+    resolved: bool = True
+    resolution_note: str | None = None
+
+
 class BBSAnalyzeResponse(BaseModel):
     project: BBSProject
     inventory_summary: DXFInventorySummary
@@ -595,6 +698,7 @@ class BBSAnalyzeResponse(BaseModel):
     extraction: ReinforcementExtractionReport | None = None
     classification_summary: ClassificationSummary | None = None
     classification: ClassificationReport | None = None
+    approval_readiness: ApprovalReadiness | None = None
     entities: list[EntityRecord] | None = None
 
 
@@ -609,6 +713,7 @@ class BBSProjectResponse(BaseModel):
     extraction: ReinforcementExtractionReport | None = None
     classification_summary: ClassificationSummary | None = None
     classification: ClassificationReport | None = None
+    approval_readiness: ApprovalReadiness | None = None
     entities: list[EntityRecord] | None = None
     entities_total: int = 0
     entities_filtered: int = 0
@@ -622,3 +727,10 @@ class BBSProjectUpdateRequest(BaseModel):
     unit_override: str | None = None
     scale_override: float | None = Field(default=None, gt=0)
     metadata: dict[str, Any] | None = None
+    status: Literal["inventory_ready", "review_required", "approved"] | None = None
+    candidate_updates: list[CandidateUpdatePatch] | None = None
+    manual_candidates: list[ManualCandidateInput] | None = None
+    candidate_actions: list[CandidateActionInput] | None = None
+    element_updates: list[ElementUpdatePatch] | None = None
+    conflict_resolutions: list[ConflictResolutionInput] | None = None
+    ambiguous_resolutions: list[AmbiguousResolutionInput] | None = None

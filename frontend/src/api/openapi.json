@@ -8513,6 +8513,22 @@
             },
             "type": "array",
             "title": "Tokens Detected"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": false
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
           }
         },
         "type": "object",
@@ -8524,6 +8540,36 @@
           "reason"
         ],
         "title": "AmbiguousAnnotation"
+      },
+      "AmbiguousResolutionInput": {
+        "properties": {
+          "uid": {
+            "type": "string",
+            "title": "Uid"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": true
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uid"
+        ],
+        "title": "AmbiguousResolutionInput"
       },
       "AnalyzeResponseContract": {
         "properties": {
@@ -8716,6 +8762,89 @@
         ],
         "title": "ApiBlock"
       },
+      "ApprovalBlocker": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "units",
+              "conflict",
+              "candidate",
+              "association",
+              "element",
+              "ambiguous"
+            ],
+            "title": "Category"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "target_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Target Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "category",
+          "message"
+        ],
+        "title": "ApprovalBlocker"
+      },
+      "ApprovalReadiness": {
+        "properties": {
+          "can_approve": {
+            "type": "boolean",
+            "title": "Can Approve"
+          },
+          "blocker_count": {
+            "type": "integer",
+            "title": "Blocker Count",
+            "default": 0
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalBlocker"
+            },
+            "type": "array",
+            "title": "Blockers"
+          },
+          "confirmed_candidate_count": {
+            "type": "integer",
+            "title": "Confirmed Candidate Count",
+            "default": 0
+          },
+          "inferred_candidate_count": {
+            "type": "integer",
+            "title": "Inferred Candidate Count",
+            "default": 0
+          },
+          "missing_candidate_count": {
+            "type": "integer",
+            "title": "Missing Candidate Count",
+            "default": 0
+          },
+          "rejected_candidate_count": {
+            "type": "integer",
+            "title": "Rejected Candidate Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "can_approve"
+        ],
+        "title": "ApprovalReadiness"
+      },
       "AuditEntry": {
         "properties": {
           "timestamp": {
@@ -8838,6 +8967,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ClassificationReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approval_readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalReadiness"
               },
               {
                 "type": "null"
@@ -9171,6 +9310,16 @@
               }
             ]
           },
+          "approval_readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalReadiness"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entities": {
             "anyOf": [
               {
@@ -9265,6 +9414,106 @@
               }
             ],
             "title": "Metadata"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "inventory_ready",
+                  "review_required",
+                  "approved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "candidate_updates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CandidateUpdatePatch"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Updates"
+          },
+          "manual_candidates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ManualCandidateInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Candidates"
+          },
+          "candidate_actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CandidateActionInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Actions"
+          },
+          "element_updates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ElementUpdatePatch"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Updates"
+          },
+          "conflict_resolutions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConflictResolutionInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conflict Resolutions"
+          },
+          "ambiguous_resolutions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AmbiguousResolutionInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiguous Resolutions"
           }
         },
         "additionalProperties": false,
@@ -9828,6 +10077,291 @@
         "type": "object",
         "title": "BulkLookupRequest"
       },
+      "CandidateActionInput": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject",
+              "restore",
+              "mark_missing"
+            ],
+            "title": "Action"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "action"
+        ],
+        "title": "CandidateActionInput"
+      },
+      "CandidateUpdatePatch": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "bar_mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bar Mark"
+          },
+          "element_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Ref"
+          },
+          "element_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Id"
+          },
+          "diameter_mm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Mm"
+          },
+          "diameter_grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Grade"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "spacing_mm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing Mm"
+          },
+          "stirrup_legs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stirrup Legs"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "main",
+                  "distribution",
+                  "stirrup",
+                  "tie",
+                  "crosstie",
+                  "chair",
+                  "temperature",
+                  "extra",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "placement_zone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "bottom",
+                  "side_face",
+                  "extra_top",
+                  "extra_bottom",
+                  "mid_span",
+                  "support",
+                  "both_faces",
+                  "both_ways",
+                  "corners",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placement Zone"
+          },
+          "shape_hint": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "straight",
+                  "l_bar",
+                  "u_bar",
+                  "rectangular_stirrup",
+                  "circular_stirrup",
+                  "cranked",
+                  "dot_section",
+                  "custom",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shape Hint"
+          },
+          "dimensions_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimensions Mm"
+          },
+          "segments_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segments Mm"
+          },
+          "hook_bend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HookBendSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lap_anchorage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapAnchorageSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "inferred",
+                  "missing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "CandidateUpdatePatch"
+      },
       "ClassificationReport": {
         "properties": {
           "schema_version": {
@@ -10079,6 +10613,36 @@
           "template_id"
         ],
         "title": "ComputeRateInput"
+      },
+      "ConflictResolutionInput": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": true
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ConflictResolutionInput"
       },
       "CoordinateNormalization": {
         "properties": {
@@ -11037,6 +11601,116 @@
         "type": "object",
         "title": "DrawingHeaderInfo"
       },
+      "ElementUpdatePatch": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark"
+          },
+          "element_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "footing",
+                  "column",
+                  "beam",
+                  "plinth_beam",
+                  "slab",
+                  "staircase",
+                  "retaining_wall",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Type"
+          },
+          "floor_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor Level"
+          },
+          "instance_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Count"
+          },
+          "dimensions_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimensions Mm"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "inferred",
+                  "missing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ElementUpdatePatch"
+      },
       "EntityRecord": {
         "properties": {
           "uid": {
@@ -11871,6 +12545,196 @@
         "type": "object",
         "title": "LoginRequest"
       },
+      "ManualCandidateInput": {
+        "properties": {
+          "element_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Id"
+          },
+          "element_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Ref"
+          },
+          "bar_mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bar Mark"
+          },
+          "diameter_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Diameter Mm"
+          },
+          "diameter_grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Grade",
+            "default": "Fe500"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "spacing_mm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing Mm"
+          },
+          "stirrup_legs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stirrup Legs"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "main",
+              "distribution",
+              "stirrup",
+              "tie",
+              "crosstie",
+              "chair",
+              "temperature",
+              "extra",
+              "unknown"
+            ],
+            "title": "Role",
+            "default": "main"
+          },
+          "placement_zone": {
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom",
+              "side_face",
+              "extra_top",
+              "extra_bottom",
+              "mid_span",
+              "support",
+              "both_faces",
+              "both_ways",
+              "corners",
+              "unknown"
+            ],
+            "title": "Placement Zone",
+            "default": "unknown"
+          },
+          "shape_hint": {
+            "type": "string",
+            "enum": [
+              "straight",
+              "l_bar",
+              "u_bar",
+              "rectangular_stirrup",
+              "circular_stirrup",
+              "cranked",
+              "dot_section",
+              "custom",
+              "unknown"
+            ],
+            "title": "Shape Hint",
+            "default": "straight"
+          },
+          "dimensions_mm": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Dimensions Mm"
+          },
+          "segments_mm": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Segments Mm"
+          },
+          "hook_bend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HookBendSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lap_anchorage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapAnchorageSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layer": {
+            "type": "string",
+            "title": "Layer",
+            "default": "MANUAL"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": "Manually added reinforcement entry."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "diameter_mm"
+        ],
+        "title": "ManualCandidateInput"
+      },
       "ProfileBody": {
         "properties": {
           "name": {
@@ -12147,7 +13011,8 @@
             "enum": [
               "text",
               "geometry",
-              "mixed"
+              "mixed",
+              "manual"
             ],
             "title": "Representation"
           },
@@ -12431,6 +13296,22 @@
             },
             "type": "array",
             "title": "Verification History"
+          },
+          "rejected": {
+            "type": "boolean",
+            "title": "Rejected",
+            "default": false
+          },
+          "rejection_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Note"
           }
         },
         "type": "object",

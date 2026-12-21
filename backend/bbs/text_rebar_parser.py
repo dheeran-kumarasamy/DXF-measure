@@ -140,7 +140,7 @@ _RECT_DIM_RE = re.compile(
 
 # Bar marks and structural element references
 _BAR_MARK_RE = re.compile(
-    r"\b(?:BM|B\.M\.|BAR\s*MARK|MARK|MK)\s*[-:=]?\s*([A-Z]{0,3}\d{1,4}[A-Z]?)\b",
+    r"\b(?:(BAR\s*MARK|MARK|B\.M\.)\s*[-:=]?\s*([A-Z]{0,3}-?\d{1,4}[A-Z]?)|(BM|MK)\s*[-:=]?\s*(\d{1,4}[A-Z]?))\b",
     re.I,
 )
 _ELEMENT_REF_EXPLICIT_RE = re.compile(
@@ -358,7 +358,13 @@ def _extract_element_ref(text: str) -> str | None:
 
 def _extract_bar_mark(text: str) -> str | None:
     m = _BAR_MARK_RE.search(text)
-    return m.group(1).upper() if m else None
+    if not m:
+        return None
+    if m.group(2):
+        return m.group(2).upper()
+    if m.group(3) and m.group(4):
+        return f"{m.group(3).upper()}-{m.group(4).upper()}"
+    return None
 
 
 def _candidate_id(prefix: str, source_uid: str, index: int, key_text: str) -> str:

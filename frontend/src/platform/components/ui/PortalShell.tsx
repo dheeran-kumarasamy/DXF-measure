@@ -66,6 +66,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       items: [
         { label: "Projects", path: "/architect", icon: <FolderKanban size={16} />, matchPrefixes: ["/architect/projects", "/architect/project/"] },
         { label: "DXF Takeoff & BOQ", path: "/architect/takeoff", icon: <Ruler size={16} /> },
+        { label: "BBS Schedule (DXF)", path: "/architect/bbs", icon: <FileSpreadsheet size={16} />, matchPrefixes: ["/architect/bbs/"] },
         { label: "New Project", path: "/architect/create", icon: <PlusCircle size={16} /> },
         { label: "Invite Builders", path: "/architect/invite", icon: <UserPlus size={16} /> },
         { label: "Received Estimates", path: "/architect/received", icon: <FileSpreadsheet size={16} /> },

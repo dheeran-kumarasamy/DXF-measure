@@ -42,6 +42,7 @@ from bbs.storage import (
     load_project,
     update_project,
 )
+from bbs.verification import compute_approval_readiness
 
 
 def _actor_from_user(user: dict[str, Any] | None) -> str:
@@ -180,6 +181,7 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
             extraction=extraction if include_extraction else None,
             classification_summary=classification.to_summary(),
             classification=classification if include_classification else None,
+            approval_readiness=compute_approval_readiness(inventory, extraction, classification),
             entities=inventory.entities if include_entities else None,
         )
 
@@ -231,6 +233,7 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
                 else project.classification_summary
             ),
             classification=classification if include_classification else None,
+            approval_readiness=compute_approval_readiness(inventory, extraction, classification),
             entities=entities_out,
             entities_total=len(inventory.entities),
             entities_filtered=filtered_count if include_entities else len(inventory.entities),
@@ -267,6 +270,7 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
                 else project.classification_summary
             ),
             classification=classification if include_classification else None,
+            approval_readiness=compute_approval_readiness(inventory, extraction, classification),
             entities=inventory.entities if include_entities else None,
             entities_total=len(inventory.entities),
             entities_filtered=len(inventory.entities),

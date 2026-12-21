@@ -223,7 +223,7 @@ def test_phase3_api_persists_classification_and_reruns_on_unit_override(monkeypa
     assert r_up.status_code == 200
     body = r_up.json()
     pid = body["project"]["id"]
-    assert body["project"]["phase"] == 3
+    assert body["project"]["phase"] >= 3
     assert (tmp_path / "bbs_p3" / pid / "classification.json").is_file()
     assert body["classification_summary"]["element_count"] == 0
 

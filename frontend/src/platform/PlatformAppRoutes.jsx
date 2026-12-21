@@ -37,6 +37,7 @@ import ArchitectBuilderDirectory from './pages/architect/ArchitectBuilderDirecto
 import PlanRequirementsModule from './pages/architect/PlanRequirementsModule.jsx'
 import ArchitectDxfTakeoffPage from './pages/architect/ArchitectDxfTakeoffPage.jsx'
 import ValidateBoqPage from './pages/architect/ValidateBoqPage'
+import BbsVerificationPage from './pages/bbs/BbsVerificationPage.jsx'
 
 import BuilderDashboard from './pages/builder/BuilderDashboard'
 import BuilderBasePricing from './pages/builder/BuilderBasePricing'
@@ -227,6 +228,8 @@ export default function PlatformAppRoutes({
           }
         />
         <Route path="/architect/project/:id/validate-boq" element={<RequireAuth role="architect"><ArchitectPortalFrame><ValidateBoqPage /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/bbs" element={<RequireAuth role="architect"><ArchitectPortalFrame><BbsVerificationPage /></ArchitectPortalFrame></RequireAuth>} />
+        <Route path="/architect/bbs/:projectId" element={<RequireAuth role="architect"><ArchitectPortalFrame><BbsVerificationPage /></ArchitectPortalFrame></RequireAuth>} />
         <Route path="/architect/create" element={<RequireAuth role="architect"><ArchitectPortalFrame><CreateProject /></ArchitectPortalFrame></RequireAuth>} />
         <Route path="/architect/boq-mapping" element={<RequireAuth role="architect"><ArchitectPortalFrame><BOQMapping /></ArchitectPortalFrame></RequireAuth>} />
         <Route path="/architect/pricing" element={<RequireAuth role="architect"><ArchitectPortalFrame><PricingEngine /></ArchitectPortalFrame></RequireAuth>} />

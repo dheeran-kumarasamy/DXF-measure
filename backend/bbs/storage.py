@@ -34,6 +34,7 @@ from bbs.models import (
     DXFInventory,
     ReinforcementExtractionReport,
 )
+from bbs.verification import apply_verification_patch
 
 _PROJECT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
@@ -425,6 +426,20 @@ def update_project(
         )
         _atomic_write_json(pdir / "inventory.json", inventory.model_dump())
         _atomic_write_json(pdir / "extraction.json", extraction.model_dump())
+        _atomic_write_json(pdir / "classification.json", classification.model_dump())
+
+    ext_changed, cls_changed = apply_verification_patch(
+        project=project,
+        inventory=inventory,
+        extraction=extraction,
+        classification=classification,
+        patch=patch,
+        actor=actor,
+        now=now,
+    )
+    if ext_changed and extraction is not None:
+        _atomic_write_json(pdir / "extraction.json", extraction.model_dump())
+    if cls_changed and classification is not None:
         _atomic_write_json(pdir / "classification.json", classification.model_dump())
 
     project.updated_at = now

@@ -77,9 +77,20 @@ Separate backend package under `backend/bbs/` keeping DXF extraction, verificati
 - **Persistence & API** (`bbs/storage.py`, `bbs/router.py`):
   - Persists `classification.json`, returns `classification_summary` and optional `classification` (`include_classification=true`), and re-runs classification automatically whenever `unit_override` or `scale_override` changes.
 
-## Known Limitations (Phase 3)
+## Phase 4 — Completed Functionality
 
-- Interactive drawing review/edit UI is scheduled for Phase 4.
+- **Verification Mutation Engine & Approval Gate** (`bbs/verification.py`):
+  - Supports candidate field edits (`candidate_updates`), element reassignment (`element_id`), manual reinforcement additions (`manual_candidates`), approve/reject/restore/mark_missing actions (`candidate_actions`), structural element edits (`element_updates`), conflict resolution (`conflict_resolutions`), and ambiguous-note acknowledgement (`ambiguous_resolutions`) via `PUT /bbs/projects/{project_id}`.
+  - Retains immutable `source_refs` and appends field-level `AuditEntry` records in both per-item `verification_history` and `project.audit_history`.
+  - Computes `approval_readiness` (`can_approve`, `blockers`) and blocks `status="approved"` with `422 bbs_approval_blocked` whenever unconfirmed units, open warning/error conflicts, unreviewed ambiguous notes, missing mandatory fields, unapproved inferred entries, unassociated candidates, or incomplete elements remain.
+  - Automatically revokes `approved` back to `review_required` if any subsequent edit is made.
+- **Interactive Verification UI** (`frontend/src/platform/pages/bbs/`):
+  - Routed at `/architect/bbs` and `/architect/bbs/:projectId` inside the Architect `PortalShell`.
+  - `BbsDrawingViewer.jsx`: pan/zoom/SVG-export viewer over source DXF entities (origin-normalized) with status-coded structural element overlays and `#f97316` source-geometry highlighting.
+  - `BbsVerificationPage.jsx`: DXF upload, unit confirmation, KPI strip, live approval blocker checklist, filterable element list, floor confirmation, inline candidate edit/approve/reject/restore, manual missing-bar entry, conflict/unassociated/ambiguous/general-notes/audit tabs, and source-ref/history drawer.
+
+## Known Limitations (Phase 4)
+
 - Deterministic IS 2502 / IS 456 cutting length & weight calculations and `/calculate` / `/schedule` routes are scheduled for Phase 5.
 - Excel/PDF BBS export routes (Phase 6) and procurement optimisation (Phase 7) are not implemented yet.
 - Optional AI-assisted fallback for `ambiguous_annotations` is not wired (quarantine queue only; deterministic parsing runs exclusively).

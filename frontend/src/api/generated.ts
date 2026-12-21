@@ -2958,6 +2958,25 @@ export interface components {
             reason: string;
             /** Tokens Detected */
             tokens_detected?: string[];
+            /**
+             * Resolved
+             * @default false
+             */
+            resolved: boolean;
+            /** Resolution Note */
+            resolution_note?: string | null;
+        };
+        /** AmbiguousResolutionInput */
+        AmbiguousResolutionInput: {
+            /** Uid */
+            uid: string;
+            /**
+             * Resolved
+             * @default true
+             */
+            resolved: boolean;
+            /** Resolution Note */
+            resolution_note?: string | null;
         };
         /** AnalyzeResponseContract */
         AnalyzeResponseContract: {
@@ -3030,6 +3049,52 @@ export interface components {
             /** Llm Used For */
             llm_used_for: string | null;
         };
+        /** ApprovalBlocker */
+        ApprovalBlocker: {
+            /** Code */
+            code: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "units" | "conflict" | "candidate" | "association" | "element" | "ambiguous";
+            /** Message */
+            message: string;
+            /** Target Ids */
+            target_ids?: string[];
+        };
+        /** ApprovalReadiness */
+        ApprovalReadiness: {
+            /** Can Approve */
+            can_approve: boolean;
+            /**
+             * Blocker Count
+             * @default 0
+             */
+            blocker_count: number;
+            /** Blockers */
+            blockers?: components["schemas"]["ApprovalBlocker"][];
+            /**
+             * Confirmed Candidate Count
+             * @default 0
+             */
+            confirmed_candidate_count: number;
+            /**
+             * Inferred Candidate Count
+             * @default 0
+             */
+            inferred_candidate_count: number;
+            /**
+             * Missing Candidate Count
+             * @default 0
+             */
+            missing_candidate_count: number;
+            /**
+             * Rejected Candidate Count
+             * @default 0
+             */
+            rejected_candidate_count: number;
+        };
         /** AuditEntry */
         AuditEntry: {
             /** Timestamp */
@@ -3068,6 +3133,7 @@ export interface components {
             extraction?: components["schemas"]["ReinforcementExtractionReport"] | null;
             classification_summary?: components["schemas"]["ClassificationSummary"] | null;
             classification?: components["schemas"]["ClassificationReport"] | null;
+            approval_readiness?: components["schemas"]["ApprovalReadiness"] | null;
             /** Entities */
             entities?: components["schemas"]["EntityRecord"][] | null;
         };
@@ -3193,6 +3259,7 @@ export interface components {
             extraction?: components["schemas"]["ReinforcementExtractionReport"] | null;
             classification_summary?: components["schemas"]["ClassificationSummary"] | null;
             classification?: components["schemas"]["ClassificationReport"] | null;
+            approval_readiness?: components["schemas"]["ApprovalReadiness"] | null;
             /** Entities */
             entities?: components["schemas"]["EntityRecord"][] | null;
             /**
@@ -3220,6 +3287,20 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             } | null;
+            /** Status */
+            status?: ("inventory_ready" | "review_required" | "approved") | null;
+            /** Candidate Updates */
+            candidate_updates?: components["schemas"]["CandidateUpdatePatch"][] | null;
+            /** Manual Candidates */
+            manual_candidates?: components["schemas"]["ManualCandidateInput"][] | null;
+            /** Candidate Actions */
+            candidate_actions?: components["schemas"]["CandidateActionInput"][] | null;
+            /** Element Updates */
+            element_updates?: components["schemas"]["ElementUpdatePatch"][] | null;
+            /** Conflict Resolutions */
+            conflict_resolutions?: components["schemas"]["ConflictResolutionInput"][] | null;
+            /** Ambiguous Resolutions */
+            ambiguous_resolutions?: components["schemas"]["AmbiguousResolutionInput"][] | null;
         };
         /** BatchComputeRequest */
         BatchComputeRequest: {
@@ -3483,6 +3564,57 @@ export interface components {
                 [key: string]: unknown;
             }[] | null;
         };
+        /** CandidateActionInput */
+        CandidateActionInput: {
+            /** Id */
+            id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject" | "restore" | "mark_missing";
+            /** Note */
+            note?: string | null;
+        };
+        /** CandidateUpdatePatch */
+        CandidateUpdatePatch: {
+            /** Id */
+            id: string;
+            /** Bar Mark */
+            bar_mark?: string | null;
+            /** Element Ref */
+            element_ref?: string | null;
+            /** Element Id */
+            element_id?: string | null;
+            /** Diameter Mm */
+            diameter_mm?: number | null;
+            /** Diameter Grade */
+            diameter_grade?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Spacing Mm */
+            spacing_mm?: number | null;
+            /** Stirrup Legs */
+            stirrup_legs?: number | null;
+            /** Role */
+            role?: ("main" | "distribution" | "stirrup" | "tie" | "crosstie" | "chair" | "temperature" | "extra" | "unknown") | null;
+            /** Placement Zone */
+            placement_zone?: ("top" | "bottom" | "side_face" | "extra_top" | "extra_bottom" | "mid_span" | "support" | "both_faces" | "both_ways" | "corners" | "unknown") | null;
+            /** Shape Hint */
+            shape_hint?: ("straight" | "l_bar" | "u_bar" | "rectangular_stirrup" | "circular_stirrup" | "cranked" | "dot_section" | "custom" | "unknown") | null;
+            /** Dimensions Mm */
+            dimensions_mm?: {
+                [key: string]: number;
+            } | null;
+            /** Segments Mm */
+            segments_mm?: number[] | null;
+            hook_bend?: components["schemas"]["HookBendSpec"] | null;
+            lap_anchorage?: components["schemas"]["LapAnchorageSpec"] | null;
+            /** Status */
+            status?: ("confirmed" | "inferred" | "missing") | null;
+            /** Note */
+            note?: string | null;
+        };
         /** ClassificationReport */
         ClassificationReport: {
             /** Schema Version */
@@ -3586,6 +3718,18 @@ export interface components {
             override_profit?: number | null;
             /** Override Gst */
             override_gst?: number | null;
+        };
+        /** ConflictResolutionInput */
+        ConflictResolutionInput: {
+            /** Id */
+            id: string;
+            /**
+             * Resolved
+             * @default true
+             */
+            resolved: boolean;
+            /** Resolution Note */
+            resolution_note?: string | null;
         };
         /** CoordinateNormalization */
         CoordinateNormalization: {
@@ -3929,6 +4073,27 @@ export interface components {
              */
             encoding: string;
         };
+        /** ElementUpdatePatch */
+        ElementUpdatePatch: {
+            /** Id */
+            id: string;
+            /** Mark */
+            mark?: string | null;
+            /** Element Type */
+            element_type?: ("footing" | "column" | "beam" | "plinth_beam" | "slab" | "staircase" | "retaining_wall" | "other") | null;
+            /** Floor Level */
+            floor_level?: string | null;
+            /** Instance Count */
+            instance_count?: number | null;
+            /** Dimensions Mm */
+            dimensions_mm?: {
+                [key: string]: number;
+            } | null;
+            /** Status */
+            status?: ("confirmed" | "inferred" | "missing") | null;
+            /** Note */
+            note?: string | null;
+        };
         /** EntityRecord */
         EntityRecord: {
             /** Uid */
@@ -4228,6 +4393,64 @@ export interface components {
              */
             password: string;
         };
+        /** ManualCandidateInput */
+        ManualCandidateInput: {
+            /** Element Id */
+            element_id?: string | null;
+            /** Element Ref */
+            element_ref?: string | null;
+            /** Bar Mark */
+            bar_mark?: string | null;
+            /** Diameter Mm */
+            diameter_mm: number;
+            /**
+             * Diameter Grade
+             * @default Fe500
+             */
+            diameter_grade: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Spacing Mm */
+            spacing_mm?: number | null;
+            /** Stirrup Legs */
+            stirrup_legs?: number | null;
+            /**
+             * Role
+             * @default main
+             * @enum {string}
+             */
+            role: "main" | "distribution" | "stirrup" | "tie" | "crosstie" | "chair" | "temperature" | "extra" | "unknown";
+            /**
+             * Placement Zone
+             * @default unknown
+             * @enum {string}
+             */
+            placement_zone: "top" | "bottom" | "side_face" | "extra_top" | "extra_bottom" | "mid_span" | "support" | "both_faces" | "both_ways" | "corners" | "unknown";
+            /**
+             * Shape Hint
+             * @default straight
+             * @enum {string}
+             */
+            shape_hint: "straight" | "l_bar" | "u_bar" | "rectangular_stirrup" | "circular_stirrup" | "cranked" | "dot_section" | "custom" | "unknown";
+            /** Dimensions Mm */
+            dimensions_mm?: {
+                [key: string]: number;
+            };
+            /** Segments Mm */
+            segments_mm?: number[];
+            hook_bend?: components["schemas"]["HookBendSpec"] | null;
+            lap_anchorage?: components["schemas"]["LapAnchorageSpec"] | null;
+            /**
+             * Layer
+             * @default MANUAL
+             */
+            layer: string;
+            /**
+             * Note
+             * @default Manually added reinforcement entry.
+             */
+            note: string;
+        };
         /** ProfileBody */
         ProfileBody: {
             /** Name */
@@ -4335,7 +4558,7 @@ export interface components {
              * Representation
              * @enum {string}
              */
-            representation: "text" | "geometry" | "mixed";
+            representation: "text" | "geometry" | "mixed" | "manual";
             /** Adapter Name */
             adapter_name: string;
             /** Raw Text */
@@ -4418,6 +4641,13 @@ export interface components {
             warnings?: string[];
             /** Verification History */
             verification_history?: components["schemas"]["AuditEntry"][];
+            /**
+             * Rejected
+             * @default false
+             */
+            rejected: boolean;
+            /** Rejection Note */
+            rejection_note?: string | null;
         };
         /** ReinforcementExtractionReport */
         ReinforcementExtractionReport: {
