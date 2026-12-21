@@ -31,10 +31,12 @@ Currently implemented:
             with IS 2502:1961 / IS 456:2000, full-precision cutting length &
             d²/162 weight calculations, all 6 BBS report views (A–F), and
             POST /bbs/projects/{id}/calculate + GET /bbs/projects/{id}/schedule.
+  Phase 6 — Multi-sheet Excel (openpyxl) and vector-sketch PDF (PyMuPDF) BBS
+            exports covering all report views (A–F) with zero new dependencies.
 """
 from __future__ import annotations
 
-BBS_SCHEMA_VERSION = "bbs-2026-12.phase5"
-BBS_CURRENT_PHASE = 5
+BBS_SCHEMA_VERSION = "bbs-2026-12.phase6"
+BBS_CURRENT_PHASE = 6
 
 __all__ = ["BBS_SCHEMA_VERSION", "BBS_CURRENT_PHASE"]

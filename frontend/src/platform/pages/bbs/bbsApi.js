@@ -50,3 +50,36 @@ export async function updateBbsProject(projectId, patch) {
   })
   return data
 }
+
+export async function calculateBbs(projectId, body = { use_is_code_preset: true }) {
+  const { data } = await api.post(`/bbs/projects/${projectId}/calculate`, body)
+  return data
+}
+
+export async function getBbsSchedule(projectId) {
+  const { data } = await api.get(`/bbs/projects/${projectId}/schedule`)
+  return data
+}
+
+async function _downloadBlob(url, fallbackName) {
+  const response = await api.get(url, { responseType: 'blob' })
+  const disposition = response?.headers?.['content-disposition'] || ''
+  const match = disposition.match(/filename="?([^";]+)"?/i)
+  const fileName = match ? match[1] : fallbackName
+  const blobUrl = URL.createObjectURL(response.data)
+  const a = document.createElement('a')
+  a.href = blobUrl
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 250)
+}
+
+export async function downloadBbsExcel(projectId, projectName = 'bbs') {
+  return _downloadBlob(`/bbs/projects/${projectId}/export/excel`, `${projectName}.bbs.xlsx`)
+}
+
+export async function downloadBbsPdf(projectId, projectName = 'bbs') {
+  return _downloadBlob(`/bbs/projects/${projectId}/export/pdf`, `${projectName}.bbs.pdf`)
+}

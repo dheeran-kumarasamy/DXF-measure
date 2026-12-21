@@ -102,9 +102,20 @@ Separate backend package under `backend/bbs/` keeping DXF extraction, verificati
   - Added `POST /bbs/projects/{project_id}/calculate` and `GET /bbs/projects/{project_id}/schedule`.
   - Persists `schedule.json` and updates `project.schedule_summary` + audit history.
 
-## Known Limitations (Phase 5)
+## Phase 6 — Completed Functionality
 
-- Excel/PDF BBS export routes (Phase 6) and stock-length cutting-pattern optimisation (Phase 7) are not implemented yet.
+- **Excel & PDF Reporters** (`bbs/reporting.py`):
+  - Zero new dependencies (reuses `openpyxl` and `pymupdf`).
+  - `generate_bbs_excel()`: Multi-sheet `.xlsx` (`Summary`, `Diameter Summary`, `Floor-wise BBS`, `Element-wise BBS`, `Bar-Mark Schedule`, `Procurement Summary`, `Rules & Assumptions`, optional `Skipped Items`, and Phase 7 hook `Cutting Optimisation`). Stores full-precision numeric values with Excel display formatting and preliminary watermark banners.
+  - `generate_bbs_pdf()`: Landscape A4 paginated `.pdf` covering all report views (A–F) with KPI cards, mini vector bar-shape sketches, preliminary banners, rules/assumptions, and `Page X of Y` footers.
+- **Export Endpoints** (`bbs/router.py`):
+  - `GET /bbs/projects/{project_id}/export/excel`
+  - `GET /bbs/projects/{project_id}/export/pdf`
+  - Both return `404 bbs_schedule_not_calculated` before calculation and stream attachments with sanitized filenames once calculated.
+
+## Known Limitations (Phase 6)
+
+- Optional 12 m stock-length cutting-pattern optimisation (Phase 7) is not implemented yet.
 - Optional AI-assisted fallback for `ambiguous_annotations` is not wired (quarantine queue only; deterministic parsing runs exclusively).
 - Non-trivial 3D OCS normals (tilted planes other than `(0, 0, ±1)`) and `SPLINE` arc-length integration are captured as inventory records without full 3D curve tessellation.
 - Expanded block entities are capped at `50,000` (depth `16`) with an explicit warning if hit.

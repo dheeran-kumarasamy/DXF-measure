@@ -17,10 +17,12 @@ from __future__ import annotations
 import asyncio
 import math
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import Response
 
 from bbs.dxf_inventory import build_dxf_inventory
 from bbs.element_classifier import classify_and_associate
@@ -36,6 +38,7 @@ from bbs.models import (
     BBSScheduleReport,
     EntityRecord,
 )
+from bbs.reporting import generate_bbs_excel, generate_bbs_pdf
 from bbs.storage import (
     create_project,
     list_projects,
@@ -336,5 +339,32 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
     @router.get("/projects/{project_id}/schedule", response_model=BBSScheduleReport, dependencies=deps)
     def get_bbs_schedule(project_id: str) -> BBSScheduleReport:
         return load_schedule(project_id)
+
+    def _safe_filename_stem(raw_name: str) -> str:
+        stem = Path(raw_name or "bbs").stem
+        cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")
+        return cleaned or "bbs"
+
+    @router.get("/projects/{project_id}/export/excel", dependencies=deps)
+    def export_bbs_excel(project_id: str) -> Response:
+        schedule = load_schedule(project_id)
+        xlsx_bytes = generate_bbs_excel(schedule)
+        fname = f"{_safe_filename_stem(schedule.project_name or schedule.file_name)}.bbs.xlsx"
+        return Response(
+            content=xlsx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+
+    @router.get("/projects/{project_id}/export/pdf", dependencies=deps)
+    def export_bbs_pdf(project_id: str) -> Response:
+        schedule = load_schedule(project_id)
+        pdf_bytes = generate_bbs_pdf(schedule)
+        fname = f"{_safe_filename_stem(schedule.project_name or schedule.file_name)}.bbs.pdf"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
 
     return router

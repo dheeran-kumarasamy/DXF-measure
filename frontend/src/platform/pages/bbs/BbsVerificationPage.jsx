@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
+  Calculator,
   CheckCircle2,
+  Download,
   Edit3,
   FileUp,
   History,
@@ -18,7 +20,11 @@ import { StatusPill } from '../../components/ui/StatusPill'
 import BbsDrawingViewer from './BbsDrawingViewer.jsx'
 import {
   analyzeBbsDxf,
+  calculateBbs,
+  downloadBbsExcel,
+  downloadBbsPdf,
   getBbsProject,
+  getBbsSchedule,
   listBbsProjects,
   updateBbsProject,
 } from './bbsApi.js'
@@ -318,6 +324,7 @@ export default function BbsVerificationPage() {
   const [bottomTab, setBottomTab] = useState('conflicts')
   const [unitEdit, setUnitEdit] = useState('')
   const [floorDraft, setFloorDraft] = useState('')
+  const [schedule, setSchedule] = useState(null)
 
   const refreshList = useCallback(async () => {
     try {
@@ -339,6 +346,12 @@ export default function BbsVerificationPage() {
       setUnitEdit(data?.project?.unit_override || '')
       const els = data?.classification?.elements || []
       setSelectedElementId((prev) => (prev && els.some((e) => e.id === prev) ? prev : els[0]?.id || null))
+      try {
+        const sch = await getBbsSchedule(pid)
+        setSchedule(sch)
+      } catch {
+        setSchedule(null)
+      }
     } catch (err) {
       setError(err?.response?.data?.detail || err?.message || 'Failed to load BBS project.')
     } finally {
@@ -419,6 +432,29 @@ export default function BbsVerificationPage() {
         err?.message ||
         'Update failed.'
       setError(msg)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleCalculate({ allowPreliminary = false } = {}) {
+    if (!bundle?.project?.id) return
+    setSaving(true)
+    setError('')
+    setStatusMessage('')
+    try {
+      const sch = await calculateBbs(bundle.project.id, {
+        use_is_code_preset: true,
+        allow_preliminary: allowPreliminary,
+      })
+      setSchedule(sch)
+      setStatusMessage(
+        sch.is_preliminary
+          ? 'Preliminary BBS calculated (IS 2502/456 preset).'
+          : 'Final BBS calculated (IS 2502/456 preset).'
+      )
+    } catch (err) {
+      setError(err?.response?.data?.detail || err?.message || 'BBS calculation failed.')
     } finally {
       setSaving(false)
     }
@@ -1040,6 +1076,119 @@ export default function BbsVerificationPage() {
               )}
             </div>
           </div>
+
+          {/* BBS Schedule & Multi-Sheet Excel / PDF Exports */}
+          <section className="panel p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+                  IS 2502:1961 / IS 456:2000 · Deterministic Calculation & Exports
+                </span>
+                <h2 className="text-lg font-extrabold text-[#1e293b]">
+                  BBS Schedule & Reports
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {bundle.project.status === 'approved' ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleCalculate({ allowPreliminary: false })}
+                    className="posh-btn-olive !min-h-[36px] !px-3.5 text-xs"
+                  >
+                    <Calculator size={14} /> Calculate Final BBS
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleCalculate({ allowPreliminary: true })}
+                    className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs"
+                  >
+                    <Calculator size={14} className="text-[#f97316]" /> Calculate Preliminary BBS
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!schedule || saving}
+                  onClick={() => downloadBbsExcel(bundle.project.id, bundle.project.name)}
+                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs disabled:opacity-40"
+                >
+                  <Download size={14} /> Export Excel
+                </button>
+                <button
+                  type="button"
+                  disabled={!schedule || saving}
+                  onClick={() => downloadBbsPdf(bundle.project.id, bundle.project.name)}
+                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs disabled:opacity-40"
+                >
+                  <Download size={14} /> Export PDF
+                </button>
+              </div>
+            </div>
+
+            {!schedule ? (
+              <p className="text-xs text-[#64748b]">
+                No BBS schedule calculated yet. Click <strong>Calculate {bundle.project.status === 'approved' ? 'Final' : 'Preliminary'} BBS</strong> to compute cutting lengths, weights (d²/162), and enable Excel & PDF exports.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {schedule.is_preliminary && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                    PRELIMINARY schedule calculated on an unapproved project — do not use for final procurement.
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-6 text-xs">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-[#64748b]">Total Weight</div>
+                    <div className="text-xl font-extrabold text-[#1e293b] tabular-mono">
+                      {schedule.complete_building_bbs.total_weight_kg.toFixed(3)} kg
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-[#64748b]">Total Length</div>
+                    <div className="text-xl font-extrabold text-[#1e293b] tabular-mono">
+                      {schedule.complete_building_bbs.total_length_m.toFixed(3)} m
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-[#64748b]">Bar Marks / Skipped</div>
+                    <div className="text-xl font-extrabold text-[#1e293b] tabular-mono">
+                      {schedule.complete_building_bbs.bar_mark_count} / {schedule.complete_building_bbs.skipped_candidate_count}
+                    </div>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-[10px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                        <th className="py-2 pr-4 text-left">Dia (mm)</th>
+                        <th className="py-2 pr-4 text-right">Marks</th>
+                        <th className="py-2 pr-4 text-right">Qty</th>
+                        <th className="py-2 pr-4 text-right">Total Len (m)</th>
+                        <th className="py-2 pr-4 text-right">Unit Wt (kg/m)</th>
+                        <th className="py-2 pr-4 text-right">Total Wt (kg)</th>
+                        <th className="py-2 text-right">Share (%)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(schedule.diameter_wise_summary || []).map((row) => (
+                        <tr key={row.diameter_mm} className="border-b border-slate-100 tabular-mono">
+                          <td className="py-2 pr-4 font-bold text-[#1e293b]">Ø{row.diameter_mm}</td>
+                          <td className="py-2 pr-4 text-right">{row.bar_mark_count}</td>
+                          <td className="py-2 pr-4 text-right">{row.total_quantity}</td>
+                          <td className="py-2 pr-4 text-right">{row.total_length_m.toFixed(3)}</td>
+                          <td className="py-2 pr-4 text-right">{row.unit_weight_kg_per_m.toFixed(4)}</td>
+                          <td className="py-2 pr-4 text-right font-bold">{row.total_weight_kg.toFixed(3)}</td>
+                          <td className="py-2 text-right">{row.weight_share_pct.toFixed(2)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </section>
         </>
       )}
     </div>
