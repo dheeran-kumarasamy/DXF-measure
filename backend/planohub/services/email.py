@@ -1,15 +1,53 @@
 """Brevo HTTP v3 API and SMTP fallback email delivery service."""
 from __future__ import annotations
 
+import asyncio
 import os
 import re
+import smtplib
+import ssl
 from email.message import EmailMessage
 from typing import Any
 
-import aiosmtplib
 import httpx
 
 from planohub.core.config import parse_bool
+
+
+def sanitize_header_value(value: str) -> str:
+    """Strip CR/LF characters from email headers to prevent header injection."""
+    return " ".join(str(value or "").replace("\r", " ").replace("\n", " ").split())
+
+
+def mask_email(email: str) -> str:
+    """Mask email local-part for safe logging (e.g. ab***@domain.com)."""
+    raw = str(email or "").strip()
+    if "@" not in raw:
+        return "***"
+    local, domain = raw.split("@", 1)
+    if len(local) <= 2:
+        return f"***@{domain}"
+    return f"{local[:2]}***@{domain}"
+
+
+def _env_name() -> str:
+    return (
+        os.environ.get("APP_ENV")
+        or os.environ.get("VERCEL_ENV")
+        or os.environ.get("NODE_ENV")
+        or os.environ.get("ENVIRONMENT")
+        or "development"
+    ).strip().lower()
+
+
+def _is_production_env() -> bool:
+    return _env_name() == "production"
+
+
+def _normalize_smtp_host(host: str) -> str:
+    cleaned = str(host or "").strip()
+    cleaned = re.sub(r"^https?://", "", cleaned, flags=re.IGNORECASE)
+    return cleaned.rstrip("/")
 
 
 def _get_brevo_api_key() -> str:
@@ -43,24 +81,31 @@ def _is_likely_smtp_connectivity_error(exc: Exception) -> bool:
 
 
 def get_email_delivery_health() -> dict[str, Any]:
-    host = (
+    host = _normalize_smtp_host(
         os.environ.get("SMTP_HOST")
         or os.environ.get("BREVO_SMTP_HOST")
         or "smtp-relay.brevo.com"
-    ).strip()
+    )
     port = int(os.environ.get("SMTP_PORT") or os.environ.get("BREVO_SMTP_PORT") or "587")
     user = (
-        os.environ.get("SMTP_USER") or os.environ.get("BREVO_SMTP_LOGIN") or ""
+        os.environ.get("SMTP_USERNAME")
+        or os.environ.get("SMTP_USER")
+        or os.environ.get("BREVO_SMTP_LOGIN")
+        or ""
     ).strip()
     pass_val = (
-        os.environ.get("SMTP_PASS") or os.environ.get("BREVO_SMTP_KEY") or ""
+        os.environ.get("SMTP_PASSWORD")
+        or os.environ.get("SMTP_PASS")
+        or os.environ.get("BREVO_SMTP_KEY")
+        or ""
     ).strip()
     secure = parse_bool(os.environ.get("SMTP_SECURE"), port == 465)
     from_addr = (
-        os.environ.get("SMTP_FROM")
+        os.environ.get("SES_FROM_EMAIL")
+        or os.environ.get("EMAIL_FROM")
+        or os.environ.get("SMTP_FROM")
         or os.environ.get("BREVO_SMTP_FROM")
-        or os.environ.get("SMTP_USER")
-        or os.environ.get("BREVO_SMTP_LOGIN")
+        or user
         or ""
     ).strip()
 
@@ -131,17 +176,41 @@ async def _send_via_brevo_api(
             detail = f"Brevo API status={response.status_code}" + (
                 f" {err_text}" if err_text else ""
             )
-            print(f"[email] Brevo API send failed for {to}: {detail}")
+            print(f"[email] Brevo API send failed for {mask_email(to)}: {detail}")
             return False, detail
         return True, None
     except httpx.TimeoutException:
         detail = "Brevo API request timeout"
-        print(f"[email] Brevo API request failed for {to}: {detail}")
+        print(f"[email] Brevo API request failed for {mask_email(to)}: {detail}")
         return False, detail
     except Exception as exc:
         detail = f"Brevo API request error: {exc}"
-        print(f"[email] Brevo API request failed for {to}: {detail}")
+        print(f"[email] Brevo API request failed for {mask_email(to)}: {detail}")
         return False, detail
+
+
+def _send_via_smtp_sync(
+    *,
+    host: str,
+    port: int,
+    username: str,
+    password: str,
+    secure: bool,
+    timeout_sec: float,
+    msg: EmailMessage,
+) -> None:
+    context = ssl.create_default_context()
+    if secure or port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=timeout_sec, context=context) as server:
+            server.login(username, password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=timeout_sec) as server:
+            server.ehlo()
+            server.starttls(context=context)
+            server.ehlo()
+            server.login(username, password)
+            server.send_message(msg)
 
 
 async def _send_via_smtp(
@@ -150,50 +219,91 @@ async def _send_via_smtp(
     to: str,
     subject: str,
     text: str,
-    html: str,
+    html: str | None = None,
 ) -> None:
     health = get_email_delivery_health()["smtp"]
     if not health["configured"]:
-        raise RuntimeError("SMTP is not configured")
+        raise RuntimeError("SMTP_NOT_CONFIGURED")
 
     msg = EmailMessage()
-    msg["From"] = from_header
-    msg["To"] = to
-    msg["Subject"] = subject
-    msg.set_content(text)
-    msg.add_alternative(html, subtype="html")
+    msg["From"] = sanitize_header_value(from_header)
+    msg["To"] = sanitize_header_value(to)
+    msg["Subject"] = sanitize_header_value(subject)
+    msg.set_content(text, charset="utf-8")
+    if html:
+        msg.add_alternative(html, subtype="html")
 
     user = (
-        os.environ.get("SMTP_USER") or os.environ.get("BREVO_SMTP_LOGIN") or ""
+        os.environ.get("SMTP_USERNAME")
+        or os.environ.get("SMTP_USER")
+        or os.environ.get("BREVO_SMTP_LOGIN")
+        or ""
     ).strip()
     password = (
-        os.environ.get("SMTP_PASS") or os.environ.get("BREVO_SMTP_KEY") or ""
+        os.environ.get("SMTP_PASSWORD")
+        or os.environ.get("SMTP_PASS")
+        or os.environ.get("BREVO_SMTP_KEY")
+        or ""
     ).strip()
-    timeout_sec = float(os.environ.get("SMTP_CONNECTION_TIMEOUT_MS") or "10000") / 1000.0
+    timeout_sec = float(os.environ.get("SMTP_CONNECTION_TIMEOUT_MS") or "5000") / 1000.0
 
-    await aiosmtplib.send(
-        msg,
-        hostname=health["host"],
+    await asyncio.to_thread(
+        _send_via_smtp_sync,
+        host=health["host"],
         port=health["port"],
         username=user,
         password=password,
-        use_tls=health["secure"],
-        start_tls=not health["secure"],
-        timeout=timeout_sec,
+        secure=bool(health["secure"]),
+        timeout_sec=timeout_sec,
+        msg=msg,
     )
+
+
+async def send_plain_text_email(
+    to_email: str,
+    subject: str,
+    body_text: str,
+) -> tuple[bool, str | None]:
+    """Send a plain-text transactional email using BuildOHub SMTP invariants."""
+    if not _is_production_env():
+        print(
+            f"[email] Non-production ({_env_name()}) — suppressed email send to {mask_email(to_email)}"
+        )
+        return True, None
+
+    health = get_email_delivery_health()["smtp"]
+    if not health["configured"]:
+        return False, "SMTP_NOT_CONFIGURED"
+
+    from_header, _, _ = _resolve_sender()
+    try:
+        await _send_via_smtp(
+            from_header=from_header,
+            to=to_email,
+            subject=subject,
+            text=body_text,
+            html=None,
+        )
+        return True, None
+    except Exception as exc:
+        print(f"[email] DELIVERY_FAILED for {mask_email(to_email)}: {type(exc).__name__}")
+        return False, f"DELIVERY_FAILED: {type(exc).__name__}: {exc}"
 
 
 def _resolve_sender() -> tuple[str, str, str | None]:
     from_raw = (
-        os.environ.get("SMTP_FROM")
+        os.environ.get("SES_FROM_EMAIL")
+        or os.environ.get("EMAIL_FROM")
+        or os.environ.get("SMTP_FROM")
         or os.environ.get("BREVO_SMTP_FROM")
+        or os.environ.get("SMTP_USERNAME")
         or os.environ.get("SMTP_USER")
         or os.environ.get("BREVO_SMTP_LOGIN")
-        or "no-reply@example.com"
+        or "noreply@planohub.in"
     )
     from_email, from_name = _parse_from_address(from_raw)
-    header = from_raw if from_email else "no-reply@example.com"
-    return header, (from_email or "no-reply@example.com"), from_name
+    header = sanitize_header_value(from_raw if from_email else "Planohub <noreply@planohub.in>")
+    return header, (from_email or "noreply@planohub.in"), from_name
 
 
 async def send_invite_email(
@@ -233,6 +343,12 @@ async def send_invite_email(
     </div>
     """
 
+    if not _is_production_env():
+        print(
+            f"[email] Non-production ({_env_name()}) — suppressed invite email send to {mask_email(to)}"
+        )
+        return True
+
     if _get_brevo_api_key():
         ok, err = await _send_via_brevo_api(
             to=to,
@@ -243,7 +359,7 @@ async def send_invite_email(
             from_name=from_name or app_name,
         )
         if not ok:
-            print(f"[email] Invite Brevo API send failed for {to}: {err}")
+            print(f"[email] Invite Brevo API send failed for {mask_email(to)}: {err}")
         return ok
 
     health = get_email_delivery_health()
@@ -264,7 +380,7 @@ async def send_invite_email(
         )
         return True
     except Exception as exc:
-        print(f"[email] sendMail failed for {to}: {exc}")
+        print(f"[email] sendMail failed for {mask_email(to)}: {exc}")
         if _is_likely_smtp_connectivity_error(exc):
             ok, _ = await _send_via_brevo_api(
                 to=to,
@@ -301,6 +417,12 @@ async def send_otp_email(*, to: str, otp: str, purpose: str | None = None) -> No
     </div>
     """
 
+    if not _is_production_env():
+        print(
+            f"[email] Non-production ({_env_name()}) — suppressed OTP email send to {mask_email(to)}"
+        )
+        return
+
     if _get_brevo_api_key():
         ok, err = await _send_via_brevo_api(
             to=to,
@@ -312,7 +434,7 @@ async def send_otp_email(*, to: str, otp: str, purpose: str | None = None) -> No
         )
         if ok:
             return
-        raise RuntimeError(f"Email delivery failed: {err or 'Brevo API request failed'}")
+        raise RuntimeError(f"DELIVERY_FAILED: {err or 'Brevo API request failed'}")
 
     health = get_email_delivery_health()
     if not health["smtp"]["configured"]:
@@ -327,7 +449,7 @@ async def send_otp_email(*, to: str, otp: str, purpose: str | None = None) -> No
         if ok:
             return
         raise RuntimeError(
-            f"Email service is not configured. {err or 'Please contact support or try again later.'}"
+            f"SMTP_NOT_CONFIGURED: {err or 'Email service is not configured.'}"
         )
 
     try:
@@ -346,5 +468,5 @@ async def send_otp_email(*, to: str, otp: str, purpose: str | None = None) -> No
             )
             if ok:
                 return
-            raise RuntimeError(f"Email delivery failed: {exc}; {err}") from exc
-        raise RuntimeError(f"Email delivery failed: {exc}") from exc
+            raise RuntimeError(f"DELIVERY_FAILED: {exc}; {err}") from exc
+        raise RuntimeError(f"DELIVERY_FAILED: {exc}") from exc
