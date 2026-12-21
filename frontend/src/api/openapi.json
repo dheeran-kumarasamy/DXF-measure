@@ -8065,6 +8065,16 @@
             }
           },
           {
+            "name": "include_extraction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Extraction"
+            }
+          },
+          {
             "name": "space",
             "in": "query",
             "required": false,
@@ -8183,6 +8193,16 @@
               "type": "boolean",
               "default": false,
               "title": "Include Entities"
+            }
+          },
+          {
+            "name": "include_extraction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Extraction"
             }
           }
         ],
@@ -8422,6 +8442,68 @@
         },
         "type": "object",
         "title": "AdminEditPendingTemplateRequest"
+      },
+      "AmbiguousAnnotation": {
+        "properties": {
+          "uid": {
+            "type": "string",
+            "title": "Uid"
+          },
+          "layer": {
+            "type": "string",
+            "title": "Layer"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "raw_text": {
+            "type": "string",
+            "title": "Raw Text"
+          },
+          "x_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X Mm"
+          },
+          "y_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y Mm"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "tokens_detected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tokens Detected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uid",
+          "layer",
+          "entity_type",
+          "raw_text",
+          "reason"
+        ],
+        "title": "AmbiguousAnnotation"
       },
       "AnalyzeResponseContract": {
         "properties": {
@@ -8702,6 +8784,26 @@
             "type": "array",
             "title": "Text Preview"
           },
+          "extraction_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReinforcementExtractionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReinforcementExtractionReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entities": {
             "anyOf": [
               {
@@ -8753,7 +8855,7 @@
           "phase": {
             "type": "integer",
             "title": "Phase",
-            "default": 1
+            "default": 2
           },
           "status": {
             "type": "string",
@@ -8806,6 +8908,16 @@
           },
           "inventory_summary": {
             "$ref": "#/components/schemas/DXFInventorySummary"
+          },
+          "extraction_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReinforcementExtractionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "audit_history": {
             "items": {
@@ -8882,6 +8994,16 @@
           "model_entity_count": {
             "type": "integer",
             "title": "Model Entity Count"
+          },
+          "rebar_candidate_count": {
+            "type": "integer",
+            "title": "Rebar Candidate Count",
+            "default": 0
+          },
+          "conflict_count": {
+            "type": "integer",
+            "title": "Conflict Count",
+            "default": 0
           }
         },
         "type": "object",
@@ -8953,6 +9075,26 @@
             },
             "type": "array",
             "title": "Text Preview"
+          },
+          "extraction_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReinforcementExtractionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReinforcementExtractionReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "entities": {
             "anyOf": [
@@ -9360,6 +9502,11 @@
             "type": "boolean",
             "title": "Include Entities",
             "default": false
+          },
+          "include_extraction": {
+            "type": "boolean",
+            "title": "Include Extraction",
+            "default": true
           }
         },
         "type": "object",
@@ -10844,6 +10991,53 @@
         ],
         "title": "EntityRecord"
       },
+      "ExtractedFieldProvenance": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "source_uids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Uids"
+          },
+          "raw_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Token"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ExtractedFieldProvenance"
+      },
       "FingerInAirRequest": {
         "properties": {
           "building_class": {
@@ -10960,6 +11154,54 @@
         "type": "object",
         "title": "FingerInAirRequest"
       },
+      "GeneralNoteValue": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "raw_text": {
+            "type": "string",
+            "title": "Raw Text"
+          },
+          "source_uid": {
+            "type": "string",
+            "title": "Source Uid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Status",
+            "default": "confirmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value",
+          "raw_text",
+          "source_uid"
+        ],
+        "title": "GeneralNoteValue"
+      },
       "GoogleLoginBody": {
         "properties": {
           "credential": {
@@ -11026,6 +11268,61 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HookBendSpec": {
+        "properties": {
+          "hook_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hook Angle Deg"
+          },
+          "hook_length_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hook Length Mm"
+          },
+          "bend_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bend Angle Deg"
+          },
+          "is_bent_up": {
+            "type": "boolean",
+            "title": "Is Bent Up",
+            "default": false
+          },
+          "raw_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Text"
+          }
+        },
+        "type": "object",
+        "title": "HookBendSpec"
+      },
       "InviteTeamMemberRequest": {
         "properties": {
           "email": {
@@ -11042,6 +11339,100 @@
         },
         "type": "object",
         "title": "InviteTeamMemberRequest"
+      },
+      "LapAnchorageSpec": {
+        "properties": {
+          "lap_length_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lap Length Mm"
+          },
+          "lap_diameter_mult": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lap Diameter Mult"
+          },
+          "development_length_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Development Length Mm"
+          },
+          "ld_diameter_mult": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ld Diameter Mult"
+          },
+          "anchorage_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchorage Mm"
+          },
+          "anchorage_diameter_mult": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchorage Diameter Mult"
+          },
+          "cover_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Mm"
+          },
+          "raw_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Text"
+          }
+        },
+        "type": "object",
+        "title": "LapAnchorageSpec"
       },
       "LayerInfo": {
         "properties": {
@@ -11277,6 +11668,84 @@
         ],
         "title": "ProfileBody"
       },
+      "ReconciliationConflict": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "conflict_type": {
+            "type": "string",
+            "enum": [
+              "duplicate_exact",
+              "duplicate_text_overlap",
+              "text_geometry_mismatch",
+              "unit_conflict",
+              "diameter_conflict",
+              "spacing_conflict",
+              "shape_conflict",
+              "non_standard_diameter"
+            ],
+            "title": "Conflict Type"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
+            "title": "Severity"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "candidate_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Candidate Ids"
+          },
+          "source_uids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Uids"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": false
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "conflict_type",
+          "severity",
+          "message"
+        ],
+        "title": "ReconciliationConflict"
+      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -11350,6 +11819,476 @@
         },
         "type": "object",
         "title": "RegisterRequest"
+      },
+      "ReinforcementCandidate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "representation": {
+            "type": "string",
+            "enum": [
+              "text",
+              "geometry",
+              "mixed"
+            ],
+            "title": "Representation"
+          },
+          "adapter_name": {
+            "type": "string",
+            "title": "Adapter Name"
+          },
+          "raw_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Text"
+          },
+          "bar_mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bar Mark"
+          },
+          "element_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Ref"
+          },
+          "diameter_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Mm"
+          },
+          "diameter_grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Grade"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Expression"
+          },
+          "layer_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layer Count"
+          },
+          "spacing_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing Mm"
+          },
+          "spacing_zones_mm": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Spacing Zones Mm"
+          },
+          "stirrup_legs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stirrup Legs"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "main",
+              "distribution",
+              "stirrup",
+              "tie",
+              "crosstie",
+              "chair",
+              "temperature",
+              "extra",
+              "unknown"
+            ],
+            "title": "Role",
+            "default": "unknown"
+          },
+          "placement_zone": {
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom",
+              "side_face",
+              "extra_top",
+              "extra_bottom",
+              "mid_span",
+              "support",
+              "both_faces",
+              "both_ways",
+              "corners",
+              "unknown"
+            ],
+            "title": "Placement Zone",
+            "default": "unknown"
+          },
+          "shape_hint": {
+            "type": "string",
+            "enum": [
+              "straight",
+              "l_bar",
+              "u_bar",
+              "rectangular_stirrup",
+              "circular_stirrup",
+              "cranked",
+              "dot_section",
+              "custom",
+              "unknown"
+            ],
+            "title": "Shape Hint",
+            "default": "unknown"
+          },
+          "dimensions_mm": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Dimensions Mm"
+          },
+          "segments_mm": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Segments Mm"
+          },
+          "segment_angles_deg": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Segment Angles Deg"
+          },
+          "hook_bend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HookBendSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lap_anchorage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapAnchorageSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "anchor_xy_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Xy Mm"
+          },
+          "layer": {
+            "type": "string",
+            "title": "Layer",
+            "default": "0"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Status",
+            "default": "inferred"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "default": 0.0
+          },
+          "source_refs": {
+            "items": {
+              "$ref": "#/components/schemas/SourceReference"
+            },
+            "type": "array",
+            "title": "Source Refs"
+          },
+          "field_status": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExtractedFieldProvenance"
+            },
+            "type": "object",
+            "title": "Field Status"
+          },
+          "missing_mandatory_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Mandatory Fields"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "verification_history": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array",
+            "title": "Verification History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "representation",
+          "adapter_name"
+        ],
+        "title": "ReinforcementCandidate"
+      },
+      "ReinforcementExtractionReport": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 2
+          },
+          "adapters_run": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Adapters Run"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReinforcementCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationConflict"
+            },
+            "type": "array",
+            "title": "Conflicts"
+          },
+          "ambiguous_annotations": {
+            "items": {
+              "$ref": "#/components/schemas/AmbiguousAnnotation"
+            },
+            "type": "array",
+            "title": "Ambiguous Annotations"
+          },
+          "drawing_notes": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralNoteValue"
+            },
+            "type": "array",
+            "title": "Drawing Notes"
+          },
+          "duplicates_merged_count": {
+            "type": "integer",
+            "title": "Duplicates Merged Count",
+            "default": 0
+          },
+          "mixed_reconciled_count": {
+            "type": "integer",
+            "title": "Mixed Reconciled Count",
+            "default": 0
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Status Counts"
+          },
+          "representation_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Representation Counts"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version"
+        ],
+        "title": "ReinforcementExtractionReport"
+      },
+      "ReinforcementExtractionSummary": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 2
+          },
+          "adapters_run": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Adapters Run"
+          },
+          "candidate_count": {
+            "type": "integer",
+            "title": "Candidate Count",
+            "default": 0
+          },
+          "conflict_count": {
+            "type": "integer",
+            "title": "Conflict Count",
+            "default": 0
+          },
+          "unresolved_conflict_count": {
+            "type": "integer",
+            "title": "Unresolved Conflict Count",
+            "default": 0
+          },
+          "ambiguous_annotation_count": {
+            "type": "integer",
+            "title": "Ambiguous Annotation Count",
+            "default": 0
+          },
+          "duplicates_merged_count": {
+            "type": "integer",
+            "title": "Duplicates Merged Count",
+            "default": 0
+          },
+          "mixed_reconciled_count": {
+            "type": "integer",
+            "title": "Mixed Reconciled Count",
+            "default": 0
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Status Counts"
+          },
+          "representation_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Representation Counts"
+          },
+          "general_notes_count": {
+            "type": "integer",
+            "title": "General Notes Count",
+            "default": 0
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version"
+        ],
+        "title": "ReinforcementExtractionSummary"
       },
       "RepeatedPatternInfo": {
         "properties": {
@@ -11463,6 +12402,69 @@
         },
         "type": "object",
         "title": "SendOtpRequest"
+      },
+      "SourceReference": {
+        "properties": {
+          "uid": {
+            "type": "string",
+            "title": "Uid"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "model",
+              "paper",
+              "block_def",
+              "block_instance"
+            ],
+            "title": "Space"
+          },
+          "layer": {
+            "type": "string",
+            "title": "Layer"
+          },
+          "block_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Name"
+          },
+          "block_path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Block Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uid",
+          "entity_type",
+          "space",
+          "layer"
+        ],
+        "title": "SourceReference"
       },
       "UnitNormalization": {
         "properties": {

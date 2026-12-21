@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
 from bbs.dxf_inventory import build_dxf_inventory
 from bbs.errors import BBSError
+from bbs.extraction import extract_reinforcement
 from bbs.models import (
     BBSAnalyzeResponse,
     BBSProjectListResponse,
@@ -34,6 +35,7 @@ from bbs.models import (
 from bbs.storage import (
     create_project,
     list_projects,
+    load_extraction,
     load_inventory,
     load_project,
     update_project,
@@ -97,6 +99,7 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
         scale_override: float = Form(1.0),
         notes: str = Form(""),
         include_entities: bool = Form(False),
+        include_extraction: bool = Form(True),
         user: dict[str, Any] | None = Depends(user_dep),
     ) -> BBSAnalyzeResponse:
         max_mb = int(os.environ.get("MAX_FILE_SIZE_MB", "50"))
@@ -136,11 +139,13 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
                 unit_override=clean_unit,
                 scale_override=float(scale_override),
             )
+            extraction = await asyncio.to_thread(extract_reinforcement, inventory)
             project = await asyncio.to_thread(
                 create_project,
                 raw_bytes=raw_bytes,
                 file_name=filename,
                 inventory=inventory,
+                extraction=extraction,
                 project_name=project_name.strip() or None,
                 unit_override=clean_unit,
                 scale_override=float(scale_override),
@@ -164,6 +169,8 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
             blocks=inventory.blocks,
             repeated_patterns=inventory.repeated_patterns,
             text_preview=inventory.text_preview,
+            extraction_summary=extraction.to_summary(),
+            extraction=extraction if include_extraction else None,
             entities=inventory.entities if include_entities else None,
         )
 
@@ -175,6 +182,7 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
     def get_bbs_project(
         project_id: str,
         include_entities: bool = Query(False),
+        include_extraction: bool = Query(True),
         space: str | None = Query(None),
         layer: str | None = Query(None),
         entity_type: str | None = Query(None),
@@ -183,6 +191,7 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
     ) -> BBSProjectResponse:
         project = load_project(project_id)
         inventory = load_inventory(project_id)
+        extraction = load_extraction(project_id)
         entities_out: list[EntityRecord] | None = None
         filtered_count = 0
         if include_entities:
@@ -201,6 +210,10 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
             blocks=inventory.blocks,
             repeated_patterns=inventory.repeated_patterns,
             text_preview=inventory.text_preview,
+            extraction_summary=(
+                extraction.to_summary() if extraction is not None else project.extraction_summary
+            ),
+            extraction=extraction if include_extraction else None,
             entities=entities_out,
             entities_total=len(inventory.entities),
             entities_filtered=filtered_count if include_entities else len(inventory.entities),
@@ -211,9 +224,10 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
         project_id: str,
         patch: BBSProjectUpdateRequest,
         include_entities: bool = Query(False),
+        include_extraction: bool = Query(True),
         user: dict[str, Any] | None = Depends(user_dep),
     ) -> BBSProjectResponse:
-        project, inventory = update_project(
+        project, inventory, extraction = update_project(
             project_id,
             patch,
             actor=_actor_from_user(user),
@@ -225,6 +239,10 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
             blocks=inventory.blocks,
             repeated_patterns=inventory.repeated_patterns,
             text_preview=inventory.text_preview,
+            extraction_summary=(
+                extraction.to_summary() if extraction is not None else project.extraction_summary
+            ),
+            extraction=extraction if include_extraction else None,
             entities=inventory.entities if include_entities else None,
             entities_total=len(inventory.entities),
             entities_filtered=len(inventory.entities),

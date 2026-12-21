@@ -42,13 +42,34 @@ Separate backend package under `backend/bbs/` keeping DXF extraction, verificati
   - `GET /bbs/projects/{project_id}` (supports `include_entities`, `space`, `layer`, `entity_type`, `limit`, `offset`)
   - `PUT /bbs/projects/{project_id}`
 
-## Known Limitations (Phase 1)
+## Phase 2 — Completed Functionality
 
-- No reinforcement text/graphical extraction yet (Phase 2).
-- No structural element classification or reinforcement-to-element association yet (Phase 3).
-- No interactive verification UI yet (Phase 4).
-- No cutting length / weight calculation engine or `/calculate` / `/schedule` routes yet (Phase 5).
-- No Excel/PDF BBS export routes yet (Phase 6).
-- No stock-length procurement optimisation yet (Phase 7).
+- **Consultant-Independent Text Parser** (`bbs/text_rebar_parser.py`):
+  - Scans `TEXT`, `MTEXT` (multi-line), `INSERT` `ATTRIB`s, and `DIMENSION` override text with zero hardcoded layer names.
+  - Normalises AutoCAD control escapes & Unicode symbols (`%%c`, `%%d`, `%%p`, `\U+2205`, `\U+00D8`, `Φ`, `Ø`, `⌀`, `∅`).
+  - Parses count+diameter (`4-T16`, `2+2-Y20`, `2 layers 4-T16`, `6 nos 16mm`), multi-group splits (`4-T16 + 2-T12`), spacing (`@150`, `@100/150/100 c/c`, `@6" c/c`, `@0.15m`, `@15cm`), stirrup legs (`2L-T8@150`, `4-LEGGED`), roles (`main`, `distribution`, `stirrup`, `tie`, `crosstie`, `chair`, `temperature`, `extra`), placement zones (`top`, `bottom`, `extra_top`, `extra_bottom`, `both_faces`, `both_ways`, `side_face`, `mid_span`, `support`, `corners`), explicit dimensions (`L=3.6m`, `350x550`), bar marks, element references (`F1`, `C2`, `B12`, `PB1`, `S1`, `ST1`, `RW1`), hook/bend specs, lap/Ld/anchorage/cover specs, and drawing-level general notes.
+  - Flags non-standard bar diameters as `inferred` with warnings and quarantines unparseable rebar-like annotations into `ambiguous_annotations` (never invents missing values).
+- **Layer-Independent Graphical Recognizer** (`bbs/geometry_rebar_recognizer.py`):
+  - Identifies rectangular stirrups (concentric cover inset, curved corner bulges, rebar-scale stroke width), circular stirrups/ties (concentric radial inset), rebar cross-section dot clusters inside section boundaries, parallel equal-length bar arrays (`>=3` uniformly spaced lines), and open bar shapes (`l_bar`, `u_bar`, `cranked`, rebar-width `straight`).
+  - Skips graphical extraction safely when drawing units are unresolved (`unit_to_mm is None`).
+  - Tags all geometry-only detections as `inferred` pending annotation pairing or human review.
+- **Built-In Adapters** (`bbs/adapters/builtin.py`):
+  - `GenericTextRebarAdapter` (priority 10) and `GenericGeometryRebarAdapter` (priority 20) run through `AdapterRegistry`, keeping custom consultant adapters drop-in.
+- **Duplicate Detection & Reconciliation** (`bbs/reconciliation.py`):
+  - Merges exact duplicate text/geometry entities while preserving all `SourceReference` entries.
+  - Pairs compatible text and geometry candidates via `LEADER` links or spatial proximity into `representation="mixed"` records.
+  - Emits explicit `ReconciliationConflict` records (`duplicate_exact`, `text_geometry_mismatch`, `diameter_conflict`, `spacing_conflict`, `shape_conflict`) without silently overwriting conflicting values; downgrades conflicted candidates to `inferred`.
+- **Orchestrator & Persistence** (`bbs/extraction.py`, `bbs/storage.py`, `bbs/router.py`):
+  - Persists `extraction.json` alongside `source.dxf`, `inventory.json`, and `project.json`.
+  - Returns `extraction_summary` and optional `extraction` (`include_extraction=true`) on `POST /bbs/analyze`, `GET /bbs/projects/{id}`, and `PUT /bbs/projects/{id}`.
+  - Automatically re-runs extraction from re-normalized inventory whenever `unit_override` or `scale_override` changes.
+
+## Known Limitations (Phase 2)
+
+- Structural element classification & multi-element bar association (grouping bars into Footing/Column/Beam/Slab/Stair/Plinth Beam/Retaining Wall objects) are scheduled for Phase 3.
+- Interactive drawing review/edit UI is scheduled for Phase 4.
+- Deterministic IS 2502 / IS 456 cutting length & weight calculations and `/calculate` / `/schedule` routes are scheduled for Phase 5.
+- Excel/PDF BBS export routes (Phase 6) and procurement optimisation (Phase 7) are not implemented yet.
+- Optional AI-assisted fallback for `ambiguous_annotations` is not wired (quarantine queue only; deterministic parsing runs exclusively).
 - Non-trivial 3D OCS normals (tilted planes other than `(0, 0, ±1)`) and `SPLINE` arc-length integration are captured as inventory records without full 3D curve tessellation.
 - Expanded block entities are capped at `50,000` (depth `16`) with an explicit warning if hit.

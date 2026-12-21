@@ -59,7 +59,27 @@ from bbs.units import (
     transform_angle_deg,
     transform_scale_factor,
 )
-from dxf_parser import _clean_text, hatch_boundary_dimensions
+from dxf_parser import _clean_text as _raw_clean_text, hatch_boundary_dimensions
+
+_DXF_UNICODE_RE = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
+
+
+def _clean_text(raw_text: str) -> str:
+    """Decode AutoCAD \\U+XXXX escapes before MTEXT formatting strip."""
+    def _decode_escape(match: re.Match[str]) -> str:
+        code = int(match.group(1), 16)
+        if code in (0x2205, 0x00D8, 0x2300, 0x00F8, 0x03A6, 0x03C6):
+            return "Ø"
+        if code == 0x00B0:
+            return "°"
+        if code == 0x00B1:
+            return "±"
+        try:
+            return chr(code)
+        except ValueError:
+            return match.group(0)
+
+    return _raw_clean_text(_DXF_UNICODE_RE.sub(_decode_escape, str(raw_text or "")))
 
 _MAX_BLOCK_DEPTH = 16
 _MAX_EXPANDED_ENTITIES = 50_000

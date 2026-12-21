@@ -2940,6 +2940,25 @@ export interface components {
             /** Remarks */
             remarks?: string | null;
         };
+        /** AmbiguousAnnotation */
+        AmbiguousAnnotation: {
+            /** Uid */
+            uid: string;
+            /** Layer */
+            layer: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Raw Text */
+            raw_text: string;
+            /** X Mm */
+            x_mm?: number | null;
+            /** Y Mm */
+            y_mm?: number | null;
+            /** Reason */
+            reason: string;
+            /** Tokens Detected */
+            tokens_detected?: string[];
+        };
         /** AnalyzeResponseContract */
         AnalyzeResponseContract: {
             /** Schema Version */
@@ -3045,6 +3064,8 @@ export interface components {
             text_preview: {
                 [key: string]: unknown;
             }[];
+            extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
+            extraction?: components["schemas"]["ReinforcementExtractionReport"] | null;
             /** Entities */
             entities?: components["schemas"]["EntityRecord"][] | null;
         };
@@ -3062,7 +3083,7 @@ export interface components {
             file_size_bytes: number;
             /**
              * Phase
-             * @default 1
+             * @default 2
              */
             phase: number;
             /**
@@ -3097,6 +3118,7 @@ export interface components {
                 [key: string]: unknown;
             };
             inventory_summary: components["schemas"]["DXFInventorySummary"];
+            extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
             /** Audit History */
             audit_history?: components["schemas"]["AuditEntry"][];
         };
@@ -3129,6 +3151,16 @@ export interface components {
             block_count: number;
             /** Model Entity Count */
             model_entity_count: number;
+            /**
+             * Rebar Candidate Count
+             * @default 0
+             */
+            rebar_candidate_count: number;
+            /**
+             * Conflict Count
+             * @default 0
+             */
+            conflict_count: number;
         };
         /** BBSProjectListResponse */
         BBSProjectListResponse: {
@@ -3149,6 +3181,8 @@ export interface components {
             text_preview: {
                 [key: string]: unknown;
             }[];
+            extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
+            extraction?: components["schemas"]["ReinforcementExtractionReport"] | null;
             /** Entities */
             entities?: components["schemas"]["EntityRecord"][] | null;
             /**
@@ -3355,6 +3389,11 @@ export interface components {
              * @default false
              */
             include_entities: boolean;
+            /**
+             * Include Extraction
+             * @default true
+             */
+            include_extraction: boolean;
         };
         /** Body_parse_base_pricing_api_base_pricing_parse_post */
         Body_parse_base_pricing_api_base_pricing_parse_post: {
@@ -3863,6 +3902,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ExtractedFieldProvenance */
+        ExtractedFieldProvenance: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "inferred" | "missing";
+            /** Source Uids */
+            source_uids?: string[];
+            /** Raw Token */
+            raw_token?: string | null;
+            /** Note */
+            note?: string | null;
+        };
         /** FingerInAirRequest */
         FingerInAirRequest: {
             /** Building Class */
@@ -3886,6 +3939,25 @@ export interface components {
             /** Escalation Percent */
             escalation_percent?: number | null;
         };
+        /** GeneralNoteValue */
+        GeneralNoteValue: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: unknown;
+            /** Unit */
+            unit?: string | null;
+            /** Raw Text */
+            raw_text: string;
+            /** Source Uid */
+            source_uid: string;
+            /**
+             * Status
+             * @default confirmed
+             * @enum {string}
+             */
+            status: "confirmed" | "inferred" | "missing";
+        };
         /** GoogleLoginBody */
         GoogleLoginBody: {
             /** Credential */
@@ -3907,10 +3979,45 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HookBendSpec */
+        HookBendSpec: {
+            /** Hook Angle Deg */
+            hook_angle_deg?: number | null;
+            /** Hook Length Mm */
+            hook_length_mm?: number | null;
+            /** Bend Angle Deg */
+            bend_angle_deg?: number | null;
+            /**
+             * Is Bent Up
+             * @default false
+             */
+            is_bent_up: boolean;
+            /** Raw Text */
+            raw_text?: string | null;
+        };
         /** InviteTeamMemberRequest */
         InviteTeamMemberRequest: {
             /** Email */
             email?: string | null;
+        };
+        /** LapAnchorageSpec */
+        LapAnchorageSpec: {
+            /** Lap Length Mm */
+            lap_length_mm?: number | null;
+            /** Lap Diameter Mult */
+            lap_diameter_mult?: number | null;
+            /** Development Length Mm */
+            development_length_mm?: number | null;
+            /** Ld Diameter Mult */
+            ld_diameter_mult?: number | null;
+            /** Anchorage Mm */
+            anchorage_mm?: number | null;
+            /** Anchorage Diameter Mult */
+            anchorage_diameter_mult?: number | null;
+            /** Cover Mm */
+            cover_mm?: number | null;
+            /** Raw Text */
+            raw_text?: string | null;
         };
         /** LayerInfo */
         LayerInfo: {
@@ -4038,6 +4145,38 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** ReconciliationConflict */
+        ReconciliationConflict: {
+            /** Id */
+            id: string;
+            /**
+             * Conflict Type
+             * @enum {string}
+             */
+            conflict_type: "duplicate_exact" | "duplicate_text_overlap" | "text_geometry_mismatch" | "unit_conflict" | "diameter_conflict" | "spacing_conflict" | "shape_conflict" | "non_standard_diameter";
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "error";
+            /** Message */
+            message: string;
+            /** Candidate Ids */
+            candidate_ids?: string[];
+            /** Source Uids */
+            source_uids?: string[];
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Resolved
+             * @default false
+             */
+            resolved: boolean;
+            /** Resolution Note */
+            resolution_note?: string | null;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /**
@@ -4063,6 +4202,195 @@ export interface components {
             phoneNumber?: string | null;
             dealerData?: components["schemas"]["DealerRegistrationData"] | null;
             builderData?: components["schemas"]["BuilderRegistrationData"] | null;
+        };
+        /** ReinforcementCandidate */
+        ReinforcementCandidate: {
+            /** Id */
+            id: string;
+            /**
+             * Representation
+             * @enum {string}
+             */
+            representation: "text" | "geometry" | "mixed";
+            /** Adapter Name */
+            adapter_name: string;
+            /** Raw Text */
+            raw_text?: string | null;
+            /** Bar Mark */
+            bar_mark?: string | null;
+            /** Element Ref */
+            element_ref?: string | null;
+            /** Diameter Mm */
+            diameter_mm?: number | null;
+            /** Diameter Grade */
+            diameter_grade?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Quantity Expression */
+            quantity_expression?: string | null;
+            /** Layer Count */
+            layer_count?: number | null;
+            /** Spacing Mm */
+            spacing_mm?: number | null;
+            /** Spacing Zones Mm */
+            spacing_zones_mm?: number[];
+            /** Stirrup Legs */
+            stirrup_legs?: number | null;
+            /**
+             * Role
+             * @default unknown
+             * @enum {string}
+             */
+            role: "main" | "distribution" | "stirrup" | "tie" | "crosstie" | "chair" | "temperature" | "extra" | "unknown";
+            /**
+             * Placement Zone
+             * @default unknown
+             * @enum {string}
+             */
+            placement_zone: "top" | "bottom" | "side_face" | "extra_top" | "extra_bottom" | "mid_span" | "support" | "both_faces" | "both_ways" | "corners" | "unknown";
+            /**
+             * Shape Hint
+             * @default unknown
+             * @enum {string}
+             */
+            shape_hint: "straight" | "l_bar" | "u_bar" | "rectangular_stirrup" | "circular_stirrup" | "cranked" | "dot_section" | "custom" | "unknown";
+            /** Dimensions Mm */
+            dimensions_mm?: {
+                [key: string]: number;
+            };
+            /** Segments Mm */
+            segments_mm?: number[];
+            /** Segment Angles Deg */
+            segment_angles_deg?: number[];
+            hook_bend?: components["schemas"]["HookBendSpec"] | null;
+            lap_anchorage?: components["schemas"]["LapAnchorageSpec"] | null;
+            /** Anchor Xy Mm */
+            anchor_xy_mm?: number[] | null;
+            /**
+             * Layer
+             * @default 0
+             */
+            layer: string;
+            /**
+             * Status
+             * @default inferred
+             * @enum {string}
+             */
+            status: "confirmed" | "inferred" | "missing";
+            /**
+             * Confidence
+             * @default 0
+             */
+            confidence: number;
+            /** Source Refs */
+            source_refs?: components["schemas"]["SourceReference"][];
+            /** Field Status */
+            field_status?: {
+                [key: string]: components["schemas"]["ExtractedFieldProvenance"];
+            };
+            /** Missing Mandatory Fields */
+            missing_mandatory_fields?: string[];
+            /** Warnings */
+            warnings?: string[];
+            /** Verification History */
+            verification_history?: components["schemas"]["AuditEntry"][];
+        };
+        /** ReinforcementExtractionReport */
+        ReinforcementExtractionReport: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 2
+             */
+            phase: number;
+            /** Adapters Run */
+            adapters_run?: string[];
+            /** Candidates */
+            candidates?: components["schemas"]["ReinforcementCandidate"][];
+            /** Conflicts */
+            conflicts?: components["schemas"]["ReconciliationConflict"][];
+            /** Ambiguous Annotations */
+            ambiguous_annotations?: components["schemas"]["AmbiguousAnnotation"][];
+            /** Drawing Notes */
+            drawing_notes?: components["schemas"]["GeneralNoteValue"][];
+            /**
+             * Duplicates Merged Count
+             * @default 0
+             */
+            duplicates_merged_count: number;
+            /**
+             * Mixed Reconciled Count
+             * @default 0
+             */
+            mixed_reconciled_count: number;
+            /** Status Counts */
+            status_counts?: {
+                [key: string]: number;
+            };
+            /** Representation Counts */
+            representation_counts?: {
+                [key: string]: number;
+            };
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** ReinforcementExtractionSummary */
+        ReinforcementExtractionSummary: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 2
+             */
+            phase: number;
+            /** Adapters Run */
+            adapters_run?: string[];
+            /**
+             * Candidate Count
+             * @default 0
+             */
+            candidate_count: number;
+            /**
+             * Conflict Count
+             * @default 0
+             */
+            conflict_count: number;
+            /**
+             * Unresolved Conflict Count
+             * @default 0
+             */
+            unresolved_conflict_count: number;
+            /**
+             * Ambiguous Annotation Count
+             * @default 0
+             */
+            ambiguous_annotation_count: number;
+            /**
+             * Duplicates Merged Count
+             * @default 0
+             */
+            duplicates_merged_count: number;
+            /**
+             * Mixed Reconciled Count
+             * @default 0
+             */
+            mixed_reconciled_count: number;
+            /** Status Counts */
+            status_counts?: {
+                [key: string]: number;
+            };
+            /** Representation Counts */
+            representation_counts?: {
+                [key: string]: number;
+            };
+            /**
+             * General Notes Count
+             * @default 0
+             */
+            general_notes_count: number;
+            /** Warnings */
+            warnings?: string[];
         };
         /** RepeatedPatternInfo */
         RepeatedPatternInfo: {
@@ -4119,6 +4447,26 @@ export interface components {
              * @default
              */
             email: string;
+        };
+        /** SourceReference */
+        SourceReference: {
+            /** Uid */
+            uid: string;
+            /** Handle */
+            handle?: string | null;
+            /** Entity Type */
+            entity_type: string;
+            /**
+             * Space
+             * @enum {string}
+             */
+            space: "model" | "paper" | "block_def" | "block_instance";
+            /** Layer */
+            layer: string;
+            /** Block Name */
+            block_name?: string | null;
+            /** Block Path */
+            block_path?: string[];
         };
         /** UnitNormalization */
         UnitNormalization: {
@@ -10289,6 +10637,7 @@ export interface operations {
         parameters: {
             query?: {
                 include_entities?: boolean;
+                include_extraction?: boolean;
                 space?: string | null;
                 layer?: string | null;
                 entity_type?: string | null;
@@ -10327,6 +10676,7 @@ export interface operations {
         parameters: {
             query?: {
                 include_entities?: boolean;
+                include_extraction?: boolean;
             };
             header?: never;
             path: {

@@ -16,10 +16,14 @@ Currently implemented:
   Phase 1 — DXF inventory, entity extraction, layer/block analysis, unit and
             coordinate normalisation, repeated-pattern indexing, adapter
             skeleton, file-based project persistence, and Phase 1 API routes.
+  Phase 2 — Consultant-independent deterministic text & graphical reinforcement
+            extraction, built-in adapter registration, general note capture,
+            ambiguous annotation quarantine, duplicate detection, and
+            text-to-geometry reconciliation with full source traceability.
 """
 from __future__ import annotations
 
-BBS_SCHEMA_VERSION = "bbs-2026-12.phase1"
-BBS_CURRENT_PHASE = 1
+BBS_SCHEMA_VERSION = "bbs-2026-12.phase2"
+BBS_CURRENT_PHASE = 2
 
 __all__ = ["BBS_SCHEMA_VERSION", "BBS_CURRENT_PHASE"]

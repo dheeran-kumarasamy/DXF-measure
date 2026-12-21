@@ -1,9 +1,10 @@
 """File-based persistence for BBS projects (no database, no migrations).
 
 Each project lives under `<BBS_STORAGE_DIR>/<project_id>/` with:
-  - `source.dxf`     (immutable original upload for complete traceability)
-  - `inventory.json` (Phase 1 normalised DXF inventory)
-  - `project.json`   (metadata, overrides, status, audit history)
+  - `source.dxf`      (immutable original upload for complete traceability)
+  - `inventory.json`  (Phase 1 normalised DXF inventory)
+  - `extraction.json` (Phase 2 reinforcement extraction & reconciliation report)
+  - `project.json`    (metadata, overrides, status, audit history)
 
 All writes use temp-file + `os.replace` for atomic updates.
 """
@@ -18,14 +19,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from bbs import BBS_CURRENT_PHASE
 from bbs.dxf_inventory import build_dxf_inventory
 from bbs.errors import BBSError
+from bbs.extraction import extract_reinforcement
 from bbs.models import (
     AuditEntry,
     BBSProject,
     BBSProjectListItem,
     BBSProjectUpdateRequest,
     DXFInventory,
+    ReinforcementExtractionReport,
 )
 
 _PROJECT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -86,6 +90,7 @@ def create_project(
     raw_bytes: bytes,
     file_name: str,
     inventory: DXFInventory,
+    extraction: ReinforcementExtractionReport | None = None,
     project_name: str | None = None,
     unit_override: str | None = None,
     scale_override: float = 1.0,
@@ -98,18 +103,23 @@ def create_project(
     clean_name = (project_name or "").strip() or Path(file_name).stem or "Untitled BBS Project"
     clean_unit = (unit_override or "").strip().lower() or None
 
-    status = (
-        "review_required"
-        if inventory.units.status in ("inferred", "missing")
-        else "inventory_ready"
+    ext_summary = extraction.to_summary() if extraction is not None else None
+    needs_review = inventory.units.status in ("inferred", "missing") or (
+        ext_summary is not None
+        and (
+            ext_summary.unresolved_conflict_count > 0
+            or ext_summary.ambiguous_annotation_count > 0
+            or ext_summary.status_counts.get("missing", 0) > 0
+        )
     )
+    status = "review_required" if needs_review else "inventory_ready"
     project = BBSProject(
         id=project_id,
         name=clean_name,
         file_name=file_name,
         file_sha256=inventory.file_sha256,
         file_size_bytes=inventory.file_size_bytes,
-        phase=1,
+        phase=BBS_CURRENT_PHASE,
         status=status,
         created_at=now,
         updated_at=now,
@@ -119,6 +129,7 @@ def create_project(
         notes=notes or "",
         metadata={},
         inventory_summary=inventory.to_summary(),
+        extraction_summary=ext_summary,
         audit_history=[
             AuditEntry(
                 timestamp=now,
@@ -129,14 +140,18 @@ def create_project(
                     "unit_name": inventory.units.unit_name,
                     "unit_status": inventory.units.status,
                     "scale_override": float(scale_override or 1.0),
+                    "rebar_candidate_count": ext_summary.candidate_count if ext_summary else 0,
+                    "conflict_count": ext_summary.conflict_count if ext_summary else 0,
                 },
-                note="Phase 1 DXF inventory completed.",
+                note="Phase 1 DXF inventory and Phase 2 reinforcement extraction completed.",
             )
         ],
     )
 
     _atomic_write_bytes(pdir / "source.dxf", raw_bytes)
     _atomic_write_json(pdir / "inventory.json", inventory.model_dump())
+    if extraction is not None:
+        _atomic_write_json(pdir / "extraction.json", extraction.model_dump())
     _atomic_write_json(pdir / "project.json", project.model_dump())
     return project
 
@@ -175,6 +190,23 @@ def load_inventory(project_id: str) -> DXFInventory:
         ) from exc
 
 
+def load_extraction(project_id: str) -> ReinforcementExtractionReport | None:
+    pdir = _project_dir(project_id)
+    ext_path = pdir / "extraction.json"
+    if not ext_path.is_file():
+        return None
+    try:
+        return ReinforcementExtractionReport.model_validate_json(
+            ext_path.read_text(encoding="utf-8")
+        )
+    except Exception as exc:
+        raise BBSError(
+            500,
+            "bbs_extraction_corrupt",
+            f"Could not load extraction report for BBS project '{project_id}': {exc}",
+        ) from exc
+
+
 def list_projects() -> list[BBSProjectListItem]:
     root = get_storage_dir()
     if not root.exists():
@@ -189,6 +221,7 @@ def list_projects() -> list[BBSProjectListItem]:
         try:
             proj = BBSProject.model_validate_json(meta_path.read_text(encoding="utf-8"))
             inv_sum = proj.inventory_summary
+            ext_sum = proj.extraction_summary
             items.append(
                 BBSProjectListItem(
                     id=proj.id,
@@ -203,6 +236,8 @@ def list_projects() -> list[BBSProjectListItem]:
                     layer_count=inv_sum.layer_count,
                     block_count=inv_sum.block_count,
                     model_entity_count=inv_sum.model_entity_count,
+                    rebar_candidate_count=ext_sum.candidate_count if ext_sum else 0,
+                    conflict_count=ext_sum.conflict_count if ext_sum else 0,
                 )
             )
         except Exception:
@@ -216,10 +251,11 @@ def update_project(
     patch: BBSProjectUpdateRequest,
     *,
     actor: str = "anonymous",
-) -> tuple[BBSProject, DXFInventory]:
+) -> tuple[BBSProject, DXFInventory, ReinforcementExtractionReport | None]:
     pdir = _project_dir(project_id)
     project = load_project(project_id)
     inventory = load_inventory(project_id)
+    extraction = load_extraction(project_id)
     now = _utc_now_iso()
     fields_set = patch.model_fields_set
     renormalize = False
@@ -313,12 +349,17 @@ def update_project(
             unit_override=project.unit_override,
             scale_override=project.scale_override,
         )
+        extraction = extract_reinforcement(inventory)
+        ext_summary = extraction.to_summary()
         project.inventory_summary = inventory.to_summary()
-        project.status = (
-            "review_required"
-            if inventory.units.status in ("inferred", "missing")
-            else "inventory_ready"
+        project.extraction_summary = ext_summary
+        project.phase = BBS_CURRENT_PHASE
+        needs_review = inventory.units.status in ("inferred", "missing") or (
+            ext_summary.unresolved_conflict_count > 0
+            or ext_summary.ambiguous_annotation_count > 0
+            or ext_summary.status_counts.get("missing", 0) > 0
         )
+        project.status = "review_required" if needs_review else "inventory_ready"
         project.audit_history.append(
             AuditEntry(
                 timestamp=now,
@@ -328,11 +369,13 @@ def update_project(
                     "unit_name": inventory.units.unit_name,
                     "unit_status": inventory.units.status,
                     "effective_unit_to_mm": inventory.units.effective_unit_to_mm,
+                    "rebar_candidate_count": ext_summary.candidate_count,
                 },
             )
         )
         _atomic_write_json(pdir / "inventory.json", inventory.model_dump())
+        _atomic_write_json(pdir / "extraction.json", extraction.model_dump())
 
     project.updated_at = now
     _atomic_write_json(pdir / "project.json", project.model_dump())
-    return project, inventory
+    return project, inventory, extraction

@@ -15,6 +15,53 @@ UnitSource = Literal[
     "extent_heuristic",
     "unknown",
 ]
+RepresentationType = Literal["text", "geometry", "mixed"]
+BarShapeHint = Literal[
+    "straight",
+    "l_bar",
+    "u_bar",
+    "rectangular_stirrup",
+    "circular_stirrup",
+    "cranked",
+    "dot_section",
+    "custom",
+    "unknown",
+]
+ReinforcementRole = Literal[
+    "main",
+    "distribution",
+    "stirrup",
+    "tie",
+    "crosstie",
+    "chair",
+    "temperature",
+    "extra",
+    "unknown",
+]
+PlacementZone = Literal[
+    "top",
+    "bottom",
+    "side_face",
+    "extra_top",
+    "extra_bottom",
+    "mid_span",
+    "support",
+    "both_faces",
+    "both_ways",
+    "corners",
+    "unknown",
+]
+ConflictType = Literal[
+    "duplicate_exact",
+    "duplicate_text_overlap",
+    "text_geometry_mismatch",
+    "unit_conflict",
+    "diameter_conflict",
+    "spacing_conflict",
+    "shape_conflict",
+    "non_standard_diameter",
+]
+ConflictSeverity = Literal["info", "warning", "error"]
 
 
 class AuditEntry(BaseModel):
@@ -256,13 +303,153 @@ class DXFInventory(BaseModel):
         )
 
 
+class ExtractedFieldProvenance(BaseModel):
+    status: VerificationStatus
+    source_uids: list[str] = Field(default_factory=list)
+    raw_token: str | None = None
+    note: str | None = None
+
+
+class HookBendSpec(BaseModel):
+    hook_angle_deg: float | None = None
+    hook_length_mm: float | None = None
+    bend_angle_deg: float | None = None
+    is_bent_up: bool = False
+    raw_text: str | None = None
+
+
+class LapAnchorageSpec(BaseModel):
+    lap_length_mm: float | None = None
+    lap_diameter_mult: float | None = None
+    development_length_mm: float | None = None
+    ld_diameter_mult: float | None = None
+    anchorage_mm: float | None = None
+    anchorage_diameter_mult: float | None = None
+    cover_mm: float | None = None
+    raw_text: str | None = None
+
+
+class ReinforcementCandidate(BaseModel):
+    id: str
+    representation: RepresentationType
+    adapter_name: str
+    raw_text: str | None = None
+    bar_mark: str | None = None
+    element_ref: str | None = None
+    diameter_mm: float | None = None
+    diameter_grade: str | None = None
+    quantity: int | None = None
+    quantity_expression: str | None = None
+    layer_count: int | None = None
+    spacing_mm: float | None = None
+    spacing_zones_mm: list[float] = Field(default_factory=list)
+    stirrup_legs: int | None = None
+    role: ReinforcementRole = "unknown"
+    placement_zone: PlacementZone = "unknown"
+    shape_hint: BarShapeHint = "unknown"
+    dimensions_mm: dict[str, float] = Field(default_factory=dict)
+    segments_mm: list[float] = Field(default_factory=list)
+    segment_angles_deg: list[float] = Field(default_factory=list)
+    hook_bend: HookBendSpec | None = None
+    lap_anchorage: LapAnchorageSpec | None = None
+    anchor_xy_mm: list[float] | None = None
+    layer: str = "0"
+    status: VerificationStatus = "inferred"
+    confidence: float = 0.0
+    source_refs: list[SourceReference] = Field(default_factory=list)
+    field_status: dict[str, ExtractedFieldProvenance] = Field(default_factory=dict)
+    missing_mandatory_fields: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    verification_history: list[AuditEntry] = Field(default_factory=list)
+
+
+class ReconciliationConflict(BaseModel):
+    id: str
+    conflict_type: ConflictType
+    severity: ConflictSeverity
+    message: str
+    candidate_ids: list[str] = Field(default_factory=list)
+    source_uids: list[str] = Field(default_factory=list)
+    details: dict[str, Any] = Field(default_factory=dict)
+    resolved: bool = False
+    resolution_note: str | None = None
+
+
+class AmbiguousAnnotation(BaseModel):
+    uid: str
+    layer: str
+    entity_type: str
+    raw_text: str
+    x_mm: float | None = None
+    y_mm: float | None = None
+    reason: str
+    tokens_detected: list[str] = Field(default_factory=list)
+
+
+class GeneralNoteValue(BaseModel):
+    key: str
+    value: Any
+    unit: str | None = None
+    raw_text: str
+    source_uid: str
+    status: VerificationStatus = "confirmed"
+
+
+class ReinforcementExtractionSummary(BaseModel):
+    schema_version: str
+    phase: int = 2
+    adapters_run: list[str] = Field(default_factory=list)
+    candidate_count: int = 0
+    conflict_count: int = 0
+    unresolved_conflict_count: int = 0
+    ambiguous_annotation_count: int = 0
+    duplicates_merged_count: int = 0
+    mixed_reconciled_count: int = 0
+    status_counts: dict[str, int] = Field(default_factory=dict)
+    representation_counts: dict[str, int] = Field(default_factory=dict)
+    general_notes_count: int = 0
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ReinforcementExtractionReport(BaseModel):
+    schema_version: str
+    phase: int = 2
+    adapters_run: list[str] = Field(default_factory=list)
+    candidates: list[ReinforcementCandidate] = Field(default_factory=list)
+    conflicts: list[ReconciliationConflict] = Field(default_factory=list)
+    ambiguous_annotations: list[AmbiguousAnnotation] = Field(default_factory=list)
+    drawing_notes: list[GeneralNoteValue] = Field(default_factory=list)
+    duplicates_merged_count: int = 0
+    mixed_reconciled_count: int = 0
+    status_counts: dict[str, int] = Field(default_factory=dict)
+    representation_counts: dict[str, int] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+
+    def to_summary(self) -> ReinforcementExtractionSummary:
+        return ReinforcementExtractionSummary(
+            schema_version=self.schema_version,
+            phase=self.phase,
+            adapters_run=self.adapters_run,
+            candidate_count=len(self.candidates),
+            conflict_count=len(self.conflicts),
+            unresolved_conflict_count=sum(1 for c in self.conflicts if not c.resolved),
+            ambiguous_annotation_count=len(self.ambiguous_annotations),
+            duplicates_merged_count=self.duplicates_merged_count,
+            mixed_reconciled_count=self.mixed_reconciled_count,
+            status_counts=self.status_counts,
+            representation_counts=self.representation_counts,
+            general_notes_count=len(self.drawing_notes),
+            warnings=self.warnings,
+        )
+
+
 class BBSProject(BaseModel):
     id: str
     name: str
     file_name: str
     file_sha256: str
     file_size_bytes: int
-    phase: int = 1
+    phase: int = 2
     status: Literal["inventory_ready", "review_required", "approved"] = "inventory_ready"
     created_at: str
     updated_at: str
@@ -272,6 +459,7 @@ class BBSProject(BaseModel):
     notes: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
     inventory_summary: DXFInventorySummary
+    extraction_summary: ReinforcementExtractionSummary | None = None
     audit_history: list[AuditEntry] = Field(default_factory=list)
 
 
@@ -288,6 +476,8 @@ class BBSProjectListItem(BaseModel):
     layer_count: int
     block_count: int
     model_entity_count: int
+    rebar_candidate_count: int = 0
+    conflict_count: int = 0
 
 
 class BBSProjectListResponse(BaseModel):
@@ -301,6 +491,8 @@ class BBSAnalyzeResponse(BaseModel):
     blocks: list[BlockDefinitionInfo]
     repeated_patterns: list[RepeatedPatternInfo]
     text_preview: list[dict[str, Any]]
+    extraction_summary: ReinforcementExtractionSummary | None = None
+    extraction: ReinforcementExtractionReport | None = None
     entities: list[EntityRecord] | None = None
 
 
@@ -311,6 +503,8 @@ class BBSProjectResponse(BaseModel):
     blocks: list[BlockDefinitionInfo]
     repeated_patterns: list[RepeatedPatternInfo]
     text_preview: list[dict[str, Any]]
+    extraction_summary: ReinforcementExtractionSummary | None = None
+    extraction: ReinforcementExtractionReport | None = None
     entities: list[EntityRecord] | None = None
     entities_total: int = 0
     entities_filtered: int = 0
