@@ -8259,6 +8259,103 @@
           }
         }
       }
+    },
+    "/bbs/projects/{project_id}/calculate": {
+      "post": {
+        "tags": [
+          "BBS"
+        ],
+        "summary": "Calculate Bbs Project",
+        "operationId": "calculate_bbs_project_bbs_projects__project_id__calculate_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BBSCalculateRequest",
+                "default": {
+                  "use_is_code_preset": false,
+                  "allow_preliminary": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BBSScheduleReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bbs/projects/{project_id}/schedule": {
+      "get": {
+        "tags": [
+          "BBS"
+        ],
+        "summary": "Get Bbs Schedule",
+        "operationId": "get_bbs_schedule_bbs_projects__project_id__schedule_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BBSScheduleReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9009,6 +9106,44 @@
         ],
         "title": "BBSAnalyzeResponse"
       },
+      "BBSCalculateRequest": {
+        "properties": {
+          "rules": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetailingRuleSet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "use_is_code_preset": {
+            "type": "boolean",
+            "title": "Use Is Code Preset",
+            "default": false
+          },
+          "allow_preliminary": {
+            "type": "boolean",
+            "title": "Allow Preliminary",
+            "default": false
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BBSCalculateRequest"
+      },
       "BBSProject": {
         "properties": {
           "id": {
@@ -9034,7 +9169,7 @@
           "phase": {
             "type": "integer",
             "title": "Phase",
-            "default": 3
+            "default": 5
           },
           "status": {
             "type": "string",
@@ -9102,6 +9237,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ClassificationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BBSScheduleSummary"
               },
               {
                 "type": "null"
@@ -9520,6 +9665,412 @@
         "type": "object",
         "title": "BBSProjectUpdateRequest"
       },
+      "BBSScheduleReport": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 5
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "calculated_at": {
+            "type": "string",
+            "title": "Calculated At"
+          },
+          "is_preliminary": {
+            "type": "boolean",
+            "title": "Is Preliminary",
+            "default": false
+          },
+          "rules_applied": {
+            "$ref": "#/components/schemas/DetailingRuleSet"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "complete_building_bbs": {
+            "$ref": "#/components/schemas/BuildingBBSSummary"
+          },
+          "floor_wise_bbs": {
+            "items": {
+              "$ref": "#/components/schemas/FloorSummaryRow"
+            },
+            "type": "array",
+            "title": "Floor Wise Bbs"
+          },
+          "element_wise_bbs": {
+            "items": {
+              "$ref": "#/components/schemas/ElementScheduleRow"
+            },
+            "type": "array",
+            "title": "Element Wise Bbs"
+          },
+          "bar_mark_schedule": {
+            "items": {
+              "$ref": "#/components/schemas/BarMarkRecord"
+            },
+            "type": "array",
+            "title": "Bar Mark Schedule"
+          },
+          "diameter_wise_summary": {
+            "items": {
+              "$ref": "#/components/schemas/DiameterSummaryRow"
+            },
+            "type": "array",
+            "title": "Diameter Wise Summary"
+          },
+          "procurement_summary": {
+            "items": {
+              "$ref": "#/components/schemas/ProcurementSummaryRow"
+            },
+            "type": "array",
+            "title": "Procurement Summary"
+          },
+          "skipped_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedCandidate"
+            },
+            "type": "array",
+            "title": "Skipped Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version",
+          "project_id",
+          "project_name",
+          "file_name",
+          "calculated_at",
+          "rules_applied",
+          "complete_building_bbs"
+        ],
+        "title": "BBSScheduleReport"
+      },
+      "BBSScheduleSummary": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "phase": {
+            "type": "integer",
+            "title": "Phase",
+            "default": 5
+          },
+          "calculated_at": {
+            "type": "string",
+            "title": "Calculated At"
+          },
+          "is_preliminary": {
+            "type": "boolean",
+            "title": "Is Preliminary",
+            "default": false
+          },
+          "code_standard": {
+            "type": "string",
+            "title": "Code Standard"
+          },
+          "code_edition": {
+            "type": "string",
+            "title": "Code Edition"
+          },
+          "bar_mark_count": {
+            "type": "integer",
+            "title": "Bar Mark Count",
+            "default": 0
+          },
+          "skipped_candidate_count": {
+            "type": "integer",
+            "title": "Skipped Candidate Count",
+            "default": 0
+          },
+          "total_length_m": {
+            "type": "number",
+            "title": "Total Length M",
+            "default": 0.0
+          },
+          "total_weight_kg": {
+            "type": "number",
+            "title": "Total Weight Kg",
+            "default": 0.0
+          },
+          "total_weight_mt": {
+            "type": "number",
+            "title": "Total Weight Mt",
+            "default": 0.0
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version",
+          "calculated_at",
+          "code_standard",
+          "code_edition"
+        ],
+        "title": "BBSScheduleSummary"
+      },
+      "BarMarkRecord": {
+        "properties": {
+          "bar_mark": {
+            "type": "string",
+            "title": "Bar Mark"
+          },
+          "candidate_id": {
+            "type": "string",
+            "title": "Candidate Id"
+          },
+          "floor": {
+            "type": "string",
+            "title": "Floor"
+          },
+          "structural_element": {
+            "type": "string",
+            "enum": [
+              "footing",
+              "column",
+              "beam",
+              "plinth_beam",
+              "slab",
+              "staircase",
+              "retaining_wall",
+              "other"
+            ],
+            "title": "Structural Element"
+          },
+          "element_identification": {
+            "type": "string",
+            "title": "Element Identification"
+          },
+          "element_id": {
+            "type": "string",
+            "title": "Element Id"
+          },
+          "element_instance_count": {
+            "type": "integer",
+            "title": "Element Instance Count",
+            "default": 1
+          },
+          "reinforcement_description": {
+            "type": "string",
+            "title": "Reinforcement Description"
+          },
+          "diameter_mm": {
+            "type": "number",
+            "title": "Diameter Mm"
+          },
+          "diameter_grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Grade"
+          },
+          "bar_shape": {
+            "type": "string",
+            "enum": [
+              "straight",
+              "l_bar",
+              "u_bar",
+              "rectangular_stirrup",
+              "circular_stirrup",
+              "cranked",
+              "custom"
+            ],
+            "title": "Bar Shape"
+          },
+          "shape_dimensions_mm": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Shape Dimensions Mm"
+          },
+          "quantity_per_element": {
+            "type": "integer",
+            "title": "Quantity Per Element"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "individual_cutting_length_mm": {
+            "type": "number",
+            "title": "Individual Cutting Length Mm"
+          },
+          "individual_cutting_length_m": {
+            "type": "number",
+            "title": "Individual Cutting Length M"
+          },
+          "total_length_m": {
+            "type": "number",
+            "title": "Total Length M"
+          },
+          "unit_weight_kg_per_m": {
+            "type": "number",
+            "title": "Unit Weight Kg Per M"
+          },
+          "total_weight_kg": {
+            "type": "number",
+            "title": "Total Weight Kg"
+          },
+          "bend_geometry": {
+            "items": {
+              "$ref": "#/components/schemas/BendDetail"
+            },
+            "type": "array",
+            "title": "Bend Geometry"
+          },
+          "hook_count": {
+            "type": "integer",
+            "title": "Hook Count",
+            "default": 0
+          },
+          "hook_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hook Angle Deg"
+          },
+          "hook_length_mm": {
+            "type": "number",
+            "title": "Hook Length Mm",
+            "default": 0.0
+          },
+          "hook_total_mm": {
+            "type": "number",
+            "title": "Hook Total Mm",
+            "default": 0.0
+          },
+          "lap_count": {
+            "type": "integer",
+            "title": "Lap Count",
+            "default": 0
+          },
+          "lap_length_mm": {
+            "type": "number",
+            "title": "Lap Length Mm",
+            "default": 0.0
+          },
+          "lap_total_mm": {
+            "type": "number",
+            "title": "Lap Total Mm",
+            "default": 0.0
+          },
+          "development_length_mm": {
+            "type": "number",
+            "title": "Development Length Mm",
+            "default": 0.0
+          },
+          "deductions_total_mm": {
+            "type": "number",
+            "title": "Deductions Total Mm",
+            "default": 0.0
+          },
+          "allowances_total_mm": {
+            "type": "number",
+            "title": "Allowances Total Mm",
+            "default": 0.0
+          },
+          "formula_breakdown": {
+            "type": "string",
+            "title": "Formula Breakdown"
+          },
+          "source_refs": {
+            "items": {
+              "$ref": "#/components/schemas/SourceReference"
+            },
+            "type": "array",
+            "title": "Source Refs"
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "missing"
+            ],
+            "title": "Verification Status"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bar_mark",
+          "candidate_id",
+          "floor",
+          "structural_element",
+          "element_identification",
+          "element_id",
+          "reinforcement_description",
+          "diameter_mm",
+          "bar_shape",
+          "quantity_per_element",
+          "quantity",
+          "individual_cutting_length_mm",
+          "individual_cutting_length_m",
+          "total_length_m",
+          "unit_weight_kg_per_m",
+          "total_weight_kg",
+          "formula_breakdown",
+          "verification_status"
+        ],
+        "title": "BarMarkRecord"
+      },
       "BatchComputeRequest": {
         "properties": {
           "items": {
@@ -9539,6 +10090,34 @@
         },
         "type": "object",
         "title": "BatchComputeRequest"
+      },
+      "BendDetail": {
+        "properties": {
+          "angle_deg": {
+            "type": "number",
+            "title": "Angle Deg"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "default": 1
+          },
+          "deduction_d_mult": {
+            "type": "number",
+            "title": "Deduction D Mult"
+          },
+          "deduction_mm": {
+            "type": "number",
+            "title": "Deduction Mm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "angle_deg",
+          "deduction_d_mult",
+          "deduction_mm"
+        ],
+        "title": "BendDetail"
       },
       "BlockAttributeDef": {
         "properties": {
@@ -10055,6 +10634,64 @@
         "additionalProperties": true,
         "type": "object",
         "title": "BuilderRegistrationData"
+      },
+      "BuildingBBSSummary": {
+        "properties": {
+          "element_count": {
+            "type": "integer",
+            "title": "Element Count"
+          },
+          "bar_mark_count": {
+            "type": "integer",
+            "title": "Bar Mark Count"
+          },
+          "total_quantity": {
+            "type": "integer",
+            "title": "Total Quantity"
+          },
+          "total_length_m": {
+            "type": "number",
+            "title": "Total Length M"
+          },
+          "total_weight_kg": {
+            "type": "number",
+            "title": "Total Weight Kg"
+          },
+          "total_weight_mt": {
+            "type": "number",
+            "title": "Total Weight Mt"
+          },
+          "skipped_candidate_count": {
+            "type": "integer",
+            "title": "Skipped Candidate Count",
+            "default": 0
+          },
+          "is_preliminary": {
+            "type": "boolean",
+            "title": "Is Preliminary",
+            "default": false
+          },
+          "code_standard": {
+            "type": "string",
+            "title": "Code Standard"
+          },
+          "code_edition": {
+            "type": "string",
+            "title": "Code Edition"
+          }
+        },
+        "type": "object",
+        "required": [
+          "element_count",
+          "bar_mark_count",
+          "total_quantity",
+          "total_length_m",
+          "total_weight_kg",
+          "total_weight_mt",
+          "code_standard",
+          "code_edition"
+        ],
+        "title": "BuildingBBSSummary"
       },
       "BulkLookupRequest": {
         "properties": {
@@ -11417,6 +12054,209 @@
         "type": "object",
         "title": "DealerRegistrationData"
       },
+      "DetailingRuleSet": {
+        "properties": {
+          "rule_set_name": {
+            "type": "string",
+            "title": "Rule Set Name",
+            "default": "custom"
+          },
+          "code_standard": {
+            "type": "string",
+            "title": "Code Standard",
+            "default": "IS 2502:1961 / IS 456:2000"
+          },
+          "code_edition": {
+            "type": "string",
+            "title": "Code Edition",
+            "default": "IS 2502:1961 (Reaffirmed 1999); IS 456:2000 (4th Rev, Reaffirmed 2021)"
+          },
+          "approved_by_user": {
+            "type": "boolean",
+            "title": "Approved By User",
+            "default": false
+          },
+          "weight_divisor": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Weight Divisor",
+            "default": 162.0
+          },
+          "apply_bend_deductions": {
+            "type": "boolean",
+            "title": "Apply Bend Deductions",
+            "default": true
+          },
+          "bend_deduction_d_mult": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Bend Deduction D Mult"
+          },
+          "stirrup_hook_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stirrup Hook Angle Deg"
+          },
+          "stirrup_hook_length_d_mult": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stirrup Hook Length D Mult"
+          },
+          "stirrup_dim_basis": {
+            "type": "string",
+            "enum": [
+              "stirrup_outer",
+              "stirrup_centerline",
+              "element_outer"
+            ],
+            "title": "Stirrup Dim Basis",
+            "default": "stirrup_outer"
+          },
+          "cover_mm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Mm"
+          },
+          "lap_diameter_mult": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lap Diameter Mult"
+          },
+          "ld_diameter_mult": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ld Diameter Mult"
+          },
+          "anchorage_diameter_mult": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchorage Diameter Mult"
+          },
+          "include_development_length": {
+            "type": "boolean",
+            "title": "Include Development Length",
+            "default": false
+          },
+          "auto_lap_above_stock_length": {
+            "type": "boolean",
+            "title": "Auto Lap Above Stock Length",
+            "default": false
+          },
+          "stock_bar_length_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Stock Bar Length Mm",
+            "default": 12000.0
+          },
+          "display_length_dp": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Display Length Dp",
+            "default": 3
+          },
+          "display_weight_dp": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Display Weight Dp",
+            "default": 3
+          }
+        },
+        "type": "object",
+        "title": "DetailingRuleSet",
+        "description": "Explicit engineering detailing rules; never silently invents missing values."
+      },
+      "DiameterSummaryRow": {
+        "properties": {
+          "diameter_mm": {
+            "type": "number",
+            "title": "Diameter Mm"
+          },
+          "bar_mark_count": {
+            "type": "integer",
+            "title": "Bar Mark Count"
+          },
+          "total_quantity": {
+            "type": "integer",
+            "title": "Total Quantity"
+          },
+          "total_length_m": {
+            "type": "number",
+            "title": "Total Length M"
+          },
+          "unit_weight_kg_per_m": {
+            "type": "number",
+            "title": "Unit Weight Kg Per M"
+          },
+          "total_weight_kg": {
+            "type": "number",
+            "title": "Total Weight Kg"
+          },
+          "total_weight_mt": {
+            "type": "number",
+            "title": "Total Weight Mt"
+          },
+          "weight_share_pct": {
+            "type": "number",
+            "title": "Weight Share Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "diameter_mm",
+          "bar_mark_count",
+          "total_quantity",
+          "total_length_m",
+          "unit_weight_kg_per_m",
+          "total_weight_kg",
+          "total_weight_mt",
+          "weight_share_pct"
+        ],
+        "title": "DiameterSummaryRow"
+      },
       "DimensionSummary": {
         "properties": {
           "total_count": {
@@ -11600,6 +12440,83 @@
         },
         "type": "object",
         "title": "DrawingHeaderInfo"
+      },
+      "ElementScheduleRow": {
+        "properties": {
+          "element_id": {
+            "type": "string",
+            "title": "Element Id"
+          },
+          "element_identification": {
+            "type": "string",
+            "title": "Element Identification"
+          },
+          "structural_element": {
+            "type": "string",
+            "enum": [
+              "footing",
+              "column",
+              "beam",
+              "plinth_beam",
+              "slab",
+              "staircase",
+              "retaining_wall",
+              "other"
+            ],
+            "title": "Structural Element"
+          },
+          "floor": {
+            "type": "string",
+            "title": "Floor"
+          },
+          "instance_count": {
+            "type": "integer",
+            "title": "Instance Count"
+          },
+          "bar_mark_count": {
+            "type": "integer",
+            "title": "Bar Mark Count"
+          },
+          "total_quantity": {
+            "type": "integer",
+            "title": "Total Quantity"
+          },
+          "total_length_m": {
+            "type": "number",
+            "title": "Total Length M"
+          },
+          "total_weight_kg": {
+            "type": "number",
+            "title": "Total Weight Kg"
+          },
+          "diameter_breakdown_kg": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Diameter Breakdown Kg"
+          },
+          "bar_marks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bar Marks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "element_id",
+          "element_identification",
+          "structural_element",
+          "floor",
+          "instance_count",
+          "bar_mark_count",
+          "total_quantity",
+          "total_length_m",
+          "total_weight_kg"
+        ],
+        "title": "ElementScheduleRow"
       },
       "ElementUpdatePatch": {
         "properties": {
@@ -12049,6 +12966,56 @@
         },
         "type": "object",
         "title": "FingerInAirRequest"
+      },
+      "FloorSummaryRow": {
+        "properties": {
+          "floor": {
+            "type": "string",
+            "title": "Floor"
+          },
+          "element_count": {
+            "type": "integer",
+            "title": "Element Count"
+          },
+          "bar_mark_count": {
+            "type": "integer",
+            "title": "Bar Mark Count"
+          },
+          "total_quantity": {
+            "type": "integer",
+            "title": "Total Quantity"
+          },
+          "total_length_m": {
+            "type": "number",
+            "title": "Total Length M"
+          },
+          "total_weight_kg": {
+            "type": "number",
+            "title": "Total Weight Kg"
+          },
+          "total_weight_mt": {
+            "type": "number",
+            "title": "Total Weight Mt"
+          },
+          "diameter_breakdown_kg": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Diameter Breakdown Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "floor",
+          "element_count",
+          "bar_mark_count",
+          "total_quantity",
+          "total_length_m",
+          "total_weight_kg",
+          "total_weight_mt"
+        ],
+        "title": "FloorSummaryRow"
       },
       "GeneralNoteValue": {
         "properties": {
@@ -12734,6 +13701,44 @@
           "diameter_mm"
         ],
         "title": "ManualCandidateInput"
+      },
+      "ProcurementSummaryRow": {
+        "properties": {
+          "diameter_mm": {
+            "type": "number",
+            "title": "Diameter Mm"
+          },
+          "installed_total_length_m": {
+            "type": "number",
+            "title": "Installed Total Length M"
+          },
+          "installed_total_weight_kg": {
+            "type": "number",
+            "title": "Installed Total Weight Kg"
+          },
+          "installed_total_weight_mt": {
+            "type": "number",
+            "title": "Installed Total Weight Mt"
+          },
+          "stock_length_m": {
+            "type": "number",
+            "title": "Stock Length M"
+          },
+          "theoretical_stock_bars_note": {
+            "type": "string",
+            "title": "Theoretical Stock Bars Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "diameter_mm",
+          "installed_total_length_m",
+          "installed_total_weight_kg",
+          "installed_total_weight_mt",
+          "stock_length_m",
+          "theoretical_stock_bars_note"
+        ],
+        "title": "ProcurementSummaryRow"
       },
       "ProfileBody": {
         "properties": {
@@ -13599,6 +14604,53 @@
         },
         "type": "object",
         "title": "SendOtpRequest"
+      },
+      "SkippedCandidate": {
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "title": "Candidate Id"
+          },
+          "bar_mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bar Mark"
+          },
+          "element_identification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Identification"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candidate_id",
+          "reason"
+        ],
+        "title": "SkippedCandidate"
       },
       "SourceReference": {
         "properties": {

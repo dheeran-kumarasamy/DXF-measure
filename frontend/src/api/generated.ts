@@ -2885,6 +2885,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bbs/projects/{project_id}/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Calculate Bbs Project */
+        post: operations["calculate_bbs_project_bbs_projects__project_id__calculate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bbs/projects/{project_id}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bbs Schedule */
+        get: operations["get_bbs_schedule_bbs_projects__project_id__schedule_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3137,6 +3171,22 @@ export interface components {
             /** Entities */
             entities?: components["schemas"]["EntityRecord"][] | null;
         };
+        /** BBSCalculateRequest */
+        BBSCalculateRequest: {
+            rules?: components["schemas"]["DetailingRuleSet"] | null;
+            /**
+             * Use Is Code Preset
+             * @default false
+             */
+            use_is_code_preset: boolean;
+            /**
+             * Allow Preliminary
+             * @default false
+             */
+            allow_preliminary: boolean;
+            /** Note */
+            note?: string | null;
+        };
         /** BBSProject */
         BBSProject: {
             /** Id */
@@ -3151,7 +3201,7 @@ export interface components {
             file_size_bytes: number;
             /**
              * Phase
-             * @default 3
+             * @default 5
              */
             phase: number;
             /**
@@ -3188,6 +3238,7 @@ export interface components {
             inventory_summary: components["schemas"]["DXFInventorySummary"];
             extraction_summary?: components["schemas"]["ReinforcementExtractionSummary"] | null;
             classification_summary?: components["schemas"]["ClassificationSummary"] | null;
+            schedule_summary?: components["schemas"]["BBSScheduleSummary"] | null;
             /** Audit History */
             audit_history?: components["schemas"]["AuditEntry"][];
         };
@@ -3302,10 +3353,227 @@ export interface components {
             /** Ambiguous Resolutions */
             ambiguous_resolutions?: components["schemas"]["AmbiguousResolutionInput"][] | null;
         };
+        /** BBSScheduleReport */
+        BBSScheduleReport: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 5
+             */
+            phase: number;
+            /** Project Id */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /** File Name */
+            file_name: string;
+            /** Calculated At */
+            calculated_at: string;
+            /**
+             * Is Preliminary
+             * @default false
+             */
+            is_preliminary: boolean;
+            rules_applied: components["schemas"]["DetailingRuleSet"];
+            /** Assumptions */
+            assumptions?: string[];
+            /** Warnings */
+            warnings?: string[];
+            complete_building_bbs: components["schemas"]["BuildingBBSSummary"];
+            /** Floor Wise Bbs */
+            floor_wise_bbs?: components["schemas"]["FloorSummaryRow"][];
+            /** Element Wise Bbs */
+            element_wise_bbs?: components["schemas"]["ElementScheduleRow"][];
+            /** Bar Mark Schedule */
+            bar_mark_schedule?: components["schemas"]["BarMarkRecord"][];
+            /** Diameter Wise Summary */
+            diameter_wise_summary?: components["schemas"]["DiameterSummaryRow"][];
+            /** Procurement Summary */
+            procurement_summary?: components["schemas"]["ProcurementSummaryRow"][];
+            /** Skipped Candidates */
+            skipped_candidates?: components["schemas"]["SkippedCandidate"][];
+        };
+        /** BBSScheduleSummary */
+        BBSScheduleSummary: {
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Phase
+             * @default 5
+             */
+            phase: number;
+            /** Calculated At */
+            calculated_at: string;
+            /**
+             * Is Preliminary
+             * @default false
+             */
+            is_preliminary: boolean;
+            /** Code Standard */
+            code_standard: string;
+            /** Code Edition */
+            code_edition: string;
+            /**
+             * Bar Mark Count
+             * @default 0
+             */
+            bar_mark_count: number;
+            /**
+             * Skipped Candidate Count
+             * @default 0
+             */
+            skipped_candidate_count: number;
+            /**
+             * Total Length M
+             * @default 0
+             */
+            total_length_m: number;
+            /**
+             * Total Weight Kg
+             * @default 0
+             */
+            total_weight_kg: number;
+            /**
+             * Total Weight Mt
+             * @default 0
+             */
+            total_weight_mt: number;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** BarMarkRecord */
+        BarMarkRecord: {
+            /** Bar Mark */
+            bar_mark: string;
+            /** Candidate Id */
+            candidate_id: string;
+            /** Floor */
+            floor: string;
+            /**
+             * Structural Element
+             * @enum {string}
+             */
+            structural_element: "footing" | "column" | "beam" | "plinth_beam" | "slab" | "staircase" | "retaining_wall" | "other";
+            /** Element Identification */
+            element_identification: string;
+            /** Element Id */
+            element_id: string;
+            /**
+             * Element Instance Count
+             * @default 1
+             */
+            element_instance_count: number;
+            /** Reinforcement Description */
+            reinforcement_description: string;
+            /** Diameter Mm */
+            diameter_mm: number;
+            /** Diameter Grade */
+            diameter_grade?: string | null;
+            /**
+             * Bar Shape
+             * @enum {string}
+             */
+            bar_shape: "straight" | "l_bar" | "u_bar" | "rectangular_stirrup" | "circular_stirrup" | "cranked" | "custom";
+            /** Shape Dimensions Mm */
+            shape_dimensions_mm?: {
+                [key: string]: number;
+            };
+            /** Quantity Per Element */
+            quantity_per_element: number;
+            /** Quantity */
+            quantity: number;
+            /** Individual Cutting Length Mm */
+            individual_cutting_length_mm: number;
+            /** Individual Cutting Length M */
+            individual_cutting_length_m: number;
+            /** Total Length M */
+            total_length_m: number;
+            /** Unit Weight Kg Per M */
+            unit_weight_kg_per_m: number;
+            /** Total Weight Kg */
+            total_weight_kg: number;
+            /** Bend Geometry */
+            bend_geometry?: components["schemas"]["BendDetail"][];
+            /**
+             * Hook Count
+             * @default 0
+             */
+            hook_count: number;
+            /** Hook Angle Deg */
+            hook_angle_deg?: number | null;
+            /**
+             * Hook Length Mm
+             * @default 0
+             */
+            hook_length_mm: number;
+            /**
+             * Hook Total Mm
+             * @default 0
+             */
+            hook_total_mm: number;
+            /**
+             * Lap Count
+             * @default 0
+             */
+            lap_count: number;
+            /**
+             * Lap Length Mm
+             * @default 0
+             */
+            lap_length_mm: number;
+            /**
+             * Lap Total Mm
+             * @default 0
+             */
+            lap_total_mm: number;
+            /**
+             * Development Length Mm
+             * @default 0
+             */
+            development_length_mm: number;
+            /**
+             * Deductions Total Mm
+             * @default 0
+             */
+            deductions_total_mm: number;
+            /**
+             * Allowances Total Mm
+             * @default 0
+             */
+            allowances_total_mm: number;
+            /** Formula Breakdown */
+            formula_breakdown: string;
+            /** Source Refs */
+            source_refs?: components["schemas"]["SourceReference"][];
+            /**
+             * Verification Status
+             * @enum {string}
+             */
+            verification_status: "confirmed" | "inferred" | "missing";
+            /** Assumptions */
+            assumptions?: string[];
+            /** Warnings */
+            warnings?: string[];
+        };
         /** BatchComputeRequest */
         BatchComputeRequest: {
             /** Items */
             items?: components["schemas"]["ComputeRateInput"][] | null;
+        };
+        /** BendDetail */
+        BendDetail: {
+            /** Angle Deg */
+            angle_deg: number;
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
+            /** Deduction D Mult */
+            deduction_d_mult: number;
+            /** Deduction Mm */
+            deduction_mm: number;
         };
         /** BlockAttributeDef */
         BlockAttributeDef: {
@@ -3556,6 +3824,35 @@ export interface components {
             specialties?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** BuildingBBSSummary */
+        BuildingBBSSummary: {
+            /** Element Count */
+            element_count: number;
+            /** Bar Mark Count */
+            bar_mark_count: number;
+            /** Total Quantity */
+            total_quantity: number;
+            /** Total Length M */
+            total_length_m: number;
+            /** Total Weight Kg */
+            total_weight_kg: number;
+            /** Total Weight Mt */
+            total_weight_mt: number;
+            /**
+             * Skipped Candidate Count
+             * @default 0
+             */
+            skipped_candidate_count: number;
+            /**
+             * Is Preliminary
+             * @default false
+             */
+            is_preliminary: boolean;
+            /** Code Standard */
+            code_standard: string;
+            /** Code Edition */
+            code_edition: string;
         };
         /** BulkLookupRequest */
         BulkLookupRequest: {
@@ -4004,6 +4301,108 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * DetailingRuleSet
+         * @description Explicit engineering detailing rules; never silently invents missing values.
+         */
+        DetailingRuleSet: {
+            /**
+             * Rule Set Name
+             * @default custom
+             */
+            rule_set_name: string;
+            /**
+             * Code Standard
+             * @default IS 2502:1961 / IS 456:2000
+             */
+            code_standard: string;
+            /**
+             * Code Edition
+             * @default IS 2502:1961 (Reaffirmed 1999); IS 456:2000 (4th Rev, Reaffirmed 2021)
+             */
+            code_edition: string;
+            /**
+             * Approved By User
+             * @default false
+             */
+            approved_by_user: boolean;
+            /**
+             * Weight Divisor
+             * @default 162
+             */
+            weight_divisor: number;
+            /**
+             * Apply Bend Deductions
+             * @default true
+             */
+            apply_bend_deductions: boolean;
+            /** Bend Deduction D Mult */
+            bend_deduction_d_mult?: {
+                [key: string]: number;
+            };
+            /** Stirrup Hook Angle Deg */
+            stirrup_hook_angle_deg?: number | null;
+            /** Stirrup Hook Length D Mult */
+            stirrup_hook_length_d_mult?: number | null;
+            /**
+             * Stirrup Dim Basis
+             * @default stirrup_outer
+             * @enum {string}
+             */
+            stirrup_dim_basis: "stirrup_outer" | "stirrup_centerline" | "element_outer";
+            /** Cover Mm */
+            cover_mm?: number | null;
+            /** Lap Diameter Mult */
+            lap_diameter_mult?: number | null;
+            /** Ld Diameter Mult */
+            ld_diameter_mult?: number | null;
+            /** Anchorage Diameter Mult */
+            anchorage_diameter_mult?: number | null;
+            /**
+             * Include Development Length
+             * @default false
+             */
+            include_development_length: boolean;
+            /**
+             * Auto Lap Above Stock Length
+             * @default false
+             */
+            auto_lap_above_stock_length: boolean;
+            /**
+             * Stock Bar Length Mm
+             * @default 12000
+             */
+            stock_bar_length_mm: number;
+            /**
+             * Display Length Dp
+             * @default 3
+             */
+            display_length_dp: number;
+            /**
+             * Display Weight Dp
+             * @default 3
+             */
+            display_weight_dp: number;
+        };
+        /** DiameterSummaryRow */
+        DiameterSummaryRow: {
+            /** Diameter Mm */
+            diameter_mm: number;
+            /** Bar Mark Count */
+            bar_mark_count: number;
+            /** Total Quantity */
+            total_quantity: number;
+            /** Total Length M */
+            total_length_m: number;
+            /** Unit Weight Kg Per M */
+            unit_weight_kg_per_m: number;
+            /** Total Weight Kg */
+            total_weight_kg: number;
+            /** Total Weight Mt */
+            total_weight_mt: number;
+            /** Weight Share Pct */
+            weight_share_pct: number;
+        };
         /** DimensionSummary */
         DimensionSummary: {
             /**
@@ -4072,6 +4471,36 @@ export interface components {
              * @default utf-8
              */
             encoding: string;
+        };
+        /** ElementScheduleRow */
+        ElementScheduleRow: {
+            /** Element Id */
+            element_id: string;
+            /** Element Identification */
+            element_identification: string;
+            /**
+             * Structural Element
+             * @enum {string}
+             */
+            structural_element: "footing" | "column" | "beam" | "plinth_beam" | "slab" | "staircase" | "retaining_wall" | "other";
+            /** Floor */
+            floor: string;
+            /** Instance Count */
+            instance_count: number;
+            /** Bar Mark Count */
+            bar_mark_count: number;
+            /** Total Quantity */
+            total_quantity: number;
+            /** Total Length M */
+            total_length_m: number;
+            /** Total Weight Kg */
+            total_weight_kg: number;
+            /** Diameter Breakdown Kg */
+            diameter_breakdown_kg?: {
+                [key: string]: number;
+            };
+            /** Bar Marks */
+            bar_marks?: string[];
         };
         /** ElementUpdatePatch */
         ElementUpdatePatch: {
@@ -4195,6 +4624,27 @@ export interface components {
             contingency_percent?: number | null;
             /** Escalation Percent */
             escalation_percent?: number | null;
+        };
+        /** FloorSummaryRow */
+        FloorSummaryRow: {
+            /** Floor */
+            floor: string;
+            /** Element Count */
+            element_count: number;
+            /** Bar Mark Count */
+            bar_mark_count: number;
+            /** Total Quantity */
+            total_quantity: number;
+            /** Total Length M */
+            total_length_m: number;
+            /** Total Weight Kg */
+            total_weight_kg: number;
+            /** Total Weight Mt */
+            total_weight_mt: number;
+            /** Diameter Breakdown Kg */
+            diameter_breakdown_kg?: {
+                [key: string]: number;
+            };
         };
         /** GeneralNoteValue */
         GeneralNoteValue: {
@@ -4450,6 +4900,21 @@ export interface components {
              * @default Manually added reinforcement entry.
              */
             note: string;
+        };
+        /** ProcurementSummaryRow */
+        ProcurementSummaryRow: {
+            /** Diameter Mm */
+            diameter_mm: number;
+            /** Installed Total Length M */
+            installed_total_length_m: number;
+            /** Installed Total Weight Kg */
+            installed_total_weight_kg: number;
+            /** Installed Total Weight Mt */
+            installed_total_weight_mt: number;
+            /** Stock Length M */
+            stock_length_m: number;
+            /** Theoretical Stock Bars Note */
+            theoretical_stock_bars_note: string;
         };
         /** ProfileBody */
         ProfileBody: {
@@ -4801,6 +5266,19 @@ export interface components {
              * @default
              */
             email: string;
+        };
+        /** SkippedCandidate */
+        SkippedCandidate: {
+            /** Candidate Id */
+            candidate_id: string;
+            /** Bar Mark */
+            bar_mark?: string | null;
+            /** Element Identification */
+            element_identification?: string | null;
+            /** Reason */
+            reason: string;
+            /** Missing Fields */
+            missing_fields?: string[];
         };
         /** SourceReference */
         SourceReference: {
@@ -11126,6 +11604,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BBSProjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calculate_bbs_project_bbs_projects__project_id__calculate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BBSCalculateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BBSScheduleReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bbs_schedule_bbs_projects__project_id__schedule_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BBSScheduleReport"];
                 };
             };
             /** @description Validation Error */

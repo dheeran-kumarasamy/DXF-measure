@@ -85,6 +85,20 @@ AssociationMethod = Literal[
     "spatial_proximity",
     "manual",
 ]
+CalculatedBarShape = Literal[
+    "straight",
+    "l_bar",
+    "u_bar",
+    "rectangular_stirrup",
+    "circular_stirrup",
+    "cranked",
+    "custom",
+]
+StirrupDimBasis = Literal[
+    "stirrup_outer",
+    "stirrup_centerline",
+    "element_outer",
+]
 
 
 class AuditEntry(BaseModel):
@@ -545,13 +559,210 @@ class ClassificationReport(BaseModel):
         )
 
 
+class DetailingRuleSet(BaseModel):
+    """Explicit engineering detailing rules; never silently invents missing values."""
+
+    rule_set_name: str = "custom"
+    code_standard: str = "IS 2502:1961 / IS 456:2000"
+    code_edition: str = "IS 2502:1961 (Reaffirmed 1999); IS 456:2000 (4th Rev, Reaffirmed 2021)"
+    approved_by_user: bool = False
+    weight_divisor: float = Field(default=162.0, gt=0)
+    apply_bend_deductions: bool = True
+    bend_deduction_d_mult: dict[str, float] = Field(
+        default_factory=lambda: {"45": 1.0, "90": 2.0, "135": 3.0, "180": 4.0}
+    )
+    stirrup_hook_angle_deg: float | None = None
+    stirrup_hook_length_d_mult: float | None = None
+    stirrup_dim_basis: StirrupDimBasis = "stirrup_outer"
+    cover_mm: float | None = Field(default=None, ge=0)
+    lap_diameter_mult: float | None = Field(default=None, gt=0)
+    ld_diameter_mult: float | None = Field(default=None, gt=0)
+    anchorage_diameter_mult: float | None = Field(default=None, gt=0)
+    include_development_length: bool = False
+    auto_lap_above_stock_length: bool = False
+    stock_bar_length_mm: float = Field(default=12000.0, gt=0)
+    display_length_dp: int = Field(default=3, ge=0, le=6)
+    display_weight_dp: int = Field(default=3, ge=0, le=6)
+
+
+class BendDetail(BaseModel):
+    angle_deg: float
+    count: int = 1
+    deduction_d_mult: float
+    deduction_mm: float
+
+
+class BarMarkRecord(BaseModel):
+    bar_mark: str
+    candidate_id: str
+    floor: str
+    structural_element: StructuralElementType
+    element_identification: str
+    element_id: str
+    element_instance_count: int = 1
+    reinforcement_description: str
+    diameter_mm: float
+    diameter_grade: str | None = None
+    bar_shape: CalculatedBarShape
+    shape_dimensions_mm: dict[str, float] = Field(default_factory=dict)
+    quantity_per_element: int
+    quantity: int
+    individual_cutting_length_mm: float
+    individual_cutting_length_m: float
+    total_length_m: float
+    unit_weight_kg_per_m: float
+    total_weight_kg: float
+    bend_geometry: list[BendDetail] = Field(default_factory=list)
+    hook_count: int = 0
+    hook_angle_deg: float | None = None
+    hook_length_mm: float = 0.0
+    hook_total_mm: float = 0.0
+    lap_count: int = 0
+    lap_length_mm: float = 0.0
+    lap_total_mm: float = 0.0
+    development_length_mm: float = 0.0
+    deductions_total_mm: float = 0.0
+    allowances_total_mm: float = 0.0
+    formula_breakdown: str
+    source_refs: list[SourceReference] = Field(default_factory=list)
+    verification_status: VerificationStatus
+    assumptions: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class SkippedCandidate(BaseModel):
+    candidate_id: str
+    bar_mark: str | None = None
+    element_identification: str | None = None
+    reason: str
+    missing_fields: list[str] = Field(default_factory=list)
+
+
+class DiameterSummaryRow(BaseModel):
+    diameter_mm: float
+    bar_mark_count: int
+    total_quantity: int
+    total_length_m: float
+    unit_weight_kg_per_m: float
+    total_weight_kg: float
+    total_weight_mt: float
+    weight_share_pct: float
+
+
+class FloorSummaryRow(BaseModel):
+    floor: str
+    element_count: int
+    bar_mark_count: int
+    total_quantity: int
+    total_length_m: float
+    total_weight_kg: float
+    total_weight_mt: float
+    diameter_breakdown_kg: dict[str, float] = Field(default_factory=dict)
+
+
+class ElementScheduleRow(BaseModel):
+    element_id: str
+    element_identification: str
+    structural_element: StructuralElementType
+    floor: str
+    instance_count: int
+    bar_mark_count: int
+    total_quantity: int
+    total_length_m: float
+    total_weight_kg: float
+    diameter_breakdown_kg: dict[str, float] = Field(default_factory=dict)
+    bar_marks: list[str] = Field(default_factory=list)
+
+
+class ProcurementSummaryRow(BaseModel):
+    diameter_mm: float
+    installed_total_length_m: float
+    installed_total_weight_kg: float
+    installed_total_weight_mt: float
+    stock_length_m: float
+    theoretical_stock_bars_note: str
+
+
+class BuildingBBSSummary(BaseModel):
+    element_count: int
+    bar_mark_count: int
+    total_quantity: int
+    total_length_m: float
+    total_weight_kg: float
+    total_weight_mt: float
+    skipped_candidate_count: int = 0
+    is_preliminary: bool = False
+    code_standard: str
+    code_edition: str
+
+
+class BBSScheduleSummary(BaseModel):
+    schema_version: str
+    phase: int = 5
+    calculated_at: str
+    is_preliminary: bool = False
+    code_standard: str
+    code_edition: str
+    bar_mark_count: int = 0
+    skipped_candidate_count: int = 0
+    total_length_m: float = 0.0
+    total_weight_kg: float = 0.0
+    total_weight_mt: float = 0.0
+    warnings: list[str] = Field(default_factory=list)
+
+
+class BBSScheduleReport(BaseModel):
+    schema_version: str
+    phase: int = 5
+    project_id: str
+    project_name: str
+    file_name: str
+    calculated_at: str
+    is_preliminary: bool = False
+    rules_applied: DetailingRuleSet
+    assumptions: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    complete_building_bbs: BuildingBBSSummary
+    floor_wise_bbs: list[FloorSummaryRow] = Field(default_factory=list)
+    element_wise_bbs: list[ElementScheduleRow] = Field(default_factory=list)
+    bar_mark_schedule: list[BarMarkRecord] = Field(default_factory=list)
+    diameter_wise_summary: list[DiameterSummaryRow] = Field(default_factory=list)
+    procurement_summary: list[ProcurementSummaryRow] = Field(default_factory=list)
+    skipped_candidates: list[SkippedCandidate] = Field(default_factory=list)
+
+    def to_summary(self) -> BBSScheduleSummary:
+        return BBSScheduleSummary(
+            schema_version=self.schema_version,
+            phase=self.phase,
+            calculated_at=self.calculated_at,
+            is_preliminary=self.is_preliminary,
+            code_standard=self.rules_applied.code_standard,
+            code_edition=self.rules_applied.code_edition,
+            bar_mark_count=self.complete_building_bbs.bar_mark_count,
+            skipped_candidate_count=self.complete_building_bbs.skipped_candidate_count,
+            total_length_m=self.complete_building_bbs.total_length_m,
+            total_weight_kg=self.complete_building_bbs.total_weight_kg,
+            total_weight_mt=self.complete_building_bbs.total_weight_mt,
+            warnings=self.warnings,
+        )
+
+
+class BBSCalculateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rules: DetailingRuleSet | None = None
+    use_is_code_preset: bool = False
+    allow_preliminary: bool = False
+    note: str | None = None
+
+
 class BBSProject(BaseModel):
     id: str
     name: str
     file_name: str
     file_sha256: str
     file_size_bytes: int
-    phase: int = 3
+    phase: int = 5
     status: Literal["inventory_ready", "review_required", "approved"] = "inventory_ready"
     created_at: str
     updated_at: str
@@ -563,6 +774,7 @@ class BBSProject(BaseModel):
     inventory_summary: DXFInventorySummary
     extraction_summary: ReinforcementExtractionSummary | None = None
     classification_summary: ClassificationSummary | None = None
+    schedule_summary: BBSScheduleSummary | None = None
     audit_history: list[AuditEntry] = Field(default_factory=list)
 
 

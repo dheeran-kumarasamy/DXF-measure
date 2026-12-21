@@ -27,10 +27,14 @@ Currently implemented:
   Phase 4 — Verification mutations (edit candidates/elements, manual entry,
             approve/reject, conflict & ambiguous-note resolution), strict
             approval gating, and interactive DXF review UI.
+  Phase 5 — Independent deterministic engineering calculation engine aligned
+            with IS 2502:1961 / IS 456:2000, full-precision cutting length &
+            d²/162 weight calculations, all 6 BBS report views (A–F), and
+            POST /bbs/projects/{id}/calculate + GET /bbs/projects/{id}/schedule.
 """
 from __future__ import annotations
 
-BBS_SCHEMA_VERSION = "bbs-2026-12.phase4"
-BBS_CURRENT_PHASE = 4
+BBS_SCHEMA_VERSION = "bbs-2026-12.phase5"
+BBS_CURRENT_PHASE = 5
 
 __all__ = ["BBS_SCHEMA_VERSION", "BBS_CURRENT_PHASE"]

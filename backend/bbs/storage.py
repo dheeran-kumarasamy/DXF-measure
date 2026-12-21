@@ -5,6 +5,7 @@ Each project lives under `<BBS_STORAGE_DIR>/<project_id>/` with:
   - `inventory.json`      (Phase 1 normalised DXF inventory)
   - `extraction.json`     (Phase 2 reinforcement extraction & reconciliation report)
   - `classification.json` (Phase 3 structural classification & association report)
+  - `schedule.json`       (Phase 5 deterministic BBS calculation schedule)
   - `project.json`        (metadata, overrides, status, audit history)
 
 All writes use temp-file + `os.replace` for atomic updates.
@@ -27,6 +28,7 @@ from bbs.errors import BBSError
 from bbs.extraction import extract_reinforcement
 from bbs.models import (
     AuditEntry,
+    BBSScheduleReport,
     BBSProject,
     BBSProjectListItem,
     BBSProjectUpdateRequest,
@@ -241,6 +243,59 @@ def load_classification(project_id: str) -> ClassificationReport | None:
             500,
             "bbs_classification_corrupt",
             f"Could not load classification report for BBS project '{project_id}': {exc}",
+        ) from exc
+
+
+def save_schedule(
+    project_id: str,
+    schedule: BBSScheduleReport,
+    *,
+    actor: str = "anonymous",
+    note: str | None = None,
+) -> BBSProject:
+    pdir = _project_dir(project_id)
+    project = load_project(project_id)
+    now = _utc_now_iso()
+    _atomic_write_json(pdir / "schedule.json", schedule.model_dump())
+    project.schedule_summary = schedule.to_summary()
+    project.phase = max(project.phase, 5)
+    project.updated_at = now
+    project.audit_history.append(
+        AuditEntry(
+            timestamp=now,
+            actor=actor,
+            action="bbs_calculated",
+            new_value={
+                "is_preliminary": schedule.is_preliminary,
+                "bar_mark_count": schedule.complete_building_bbs.bar_mark_count,
+                "total_weight_kg": round(schedule.complete_building_bbs.total_weight_kg, 4),
+                "code_standard": schedule.rules_applied.code_standard,
+            },
+            note=note or "Deterministic BBS calculation completed.",
+        )
+    )
+    _atomic_write_json(pdir / "project.json", project.model_dump())
+    return project
+
+
+def load_schedule(project_id: str) -> BBSScheduleReport:
+    pdir = _project_dir(project_id)
+    # Validate project exists first
+    load_project(project_id)
+    sch_path = pdir / "schedule.json"
+    if not sch_path.is_file():
+        raise BBSError(
+            404,
+            "bbs_schedule_not_calculated",
+            f"BBS schedule has not been calculated yet for project '{project_id}'. Call POST /bbs/projects/{project_id}/calculate first.",
+        )
+    try:
+        return BBSScheduleReport.model_validate_json(sch_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise BBSError(
+            500,
+            "bbs_schedule_corrupt",
+            f"Could not load schedule for BBS project '{project_id}': {exc}",
         ) from exc
 
 

@@ -89,10 +89,22 @@ Separate backend package under `backend/bbs/` keeping DXF extraction, verificati
   - `BbsDrawingViewer.jsx`: pan/zoom/SVG-export viewer over source DXF entities (origin-normalized) with status-coded structural element overlays and `#f97316` source-geometry highlighting.
   - `BbsVerificationPage.jsx`: DXF upload, unit confirmation, KPI strip, live approval blocker checklist, filterable element list, floor confirmation, inline candidate edit/approve/reject/restore, manual missing-bar entry, conflict/unassociated/ambiguous/general-notes/audit tabs, and source-ref/history drawer.
 
-## Known Limitations (Phase 4)
+## Phase 5 — Completed Functionality
 
-- Deterministic IS 2502 / IS 456 cutting length & weight calculations and `/calculate` / `/schedule` routes are scheduled for Phase 5.
-- Excel/PDF BBS export routes (Phase 6) and procurement optimisation (Phase 7) are not implemented yet.
+- **Deterministic IS 2502 / IS 456 Calculation Engine** (`bbs/engineering.py`):
+  - Zero AI involvement; full IEEE-754 float precision internally (`round_for_display()` reserved for presentation).
+  - Supports `straight`, `l_bar`, `u_bar`, `rectangular_stirrup` (`stirrup_outer` / `stirrup_centerline` / `element_outer`), `circular_stirrup`, `cranked` (segmented or exact parametric trigonometric `1/sin θ - 1/tan θ`), and `custom` segmented shapes.
+  - Exact weight formula: `(diameter_mm ** 2 / 162.0) * total_length_m`.
+  - Records code edition (`IS 2502:1961 (Reaffirmed 1999); IS 456:2000 (4th Rev, Reaffirmed 2021)`), bend geometry, hooks, laps, Ld, deductions, allowances, formula breakdowns, source references, and assumptions per bar mark.
+  - Refuses unapproved rules (`422 bbs_rules_not_approved`), missing rule selection (`422 bbs_rules_required`), unapproved projects without `allow_preliminary=true` (`422 bbs_project_not_approved`), and skips stirrups lacking explicit `cover_mm` (when `element_outer`) or hook specs instead of guessing.
+  - Generates all 6 report views (A–F): `complete_building_bbs`, `floor_wise_bbs`, `element_wise_bbs`, `bar_mark_schedule`, `diameter_wise_summary`, and `procurement_summary`.
+- **API & Persistence** (`bbs/storage.py`, `bbs/router.py`):
+  - Added `POST /bbs/projects/{project_id}/calculate` and `GET /bbs/projects/{project_id}/schedule`.
+  - Persists `schedule.json` and updates `project.schedule_summary` + audit history.
+
+## Known Limitations (Phase 5)
+
+- Excel/PDF BBS export routes (Phase 6) and stock-length cutting-pattern optimisation (Phase 7) are not implemented yet.
 - Optional AI-assisted fallback for `ambiguous_annotations` is not wired (quarantine queue only; deterministic parsing runs exclusively).
 - Non-trivial 3D OCS normals (tilted planes other than `(0, 0, ±1)`) and `SPLINE` arc-length integration are captured as inventory records without full 3D curve tessellation.
 - Expanded block entities are capped at `50,000` (depth `16`) with an explicit warning if hit.

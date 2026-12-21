@@ -24,13 +24,16 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
 from bbs.dxf_inventory import build_dxf_inventory
 from bbs.element_classifier import classify_and_associate
+from bbs.engineering import calculate_bbs, is_2502_456_preset
 from bbs.errors import BBSError
 from bbs.extraction import extract_reinforcement
 from bbs.models import (
     BBSAnalyzeResponse,
+    BBSCalculateRequest,
     BBSProjectListResponse,
     BBSProjectResponse,
     BBSProjectUpdateRequest,
+    BBSScheduleReport,
     EntityRecord,
 )
 from bbs.storage import (
@@ -40,6 +43,8 @@ from bbs.storage import (
     load_extraction,
     load_inventory,
     load_project,
+    load_schedule,
+    save_schedule,
     update_project,
 )
 from bbs.verification import compute_approval_readiness
@@ -275,5 +280,61 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
             entities_total=len(inventory.entities),
             entities_filtered=len(inventory.entities),
         )
+
+    @router.post("/projects/{project_id}/calculate", response_model=BBSScheduleReport)
+    def calculate_bbs_project(
+        project_id: str,
+        req: BBSCalculateRequest = BBSCalculateRequest(),
+        user: dict[str, Any] | None = Depends(user_dep),
+    ) -> BBSScheduleReport:
+        project = load_project(project_id)
+        inventory = load_inventory(project_id)
+        extraction = load_extraction(project_id)
+        classification = load_classification(project_id)
+        if extraction is None or classification is None:
+            raise BBSError(
+                400,
+                "bbs_project_incomplete",
+                "Extraction and classification reports are required before calculation.",
+            )
+
+        is_prelim = False
+        if project.status != "approved":
+            if not req.allow_preliminary:
+                readiness = compute_approval_readiness(inventory, extraction, classification)
+                raise BBSError(
+                    422,
+                    "bbs_project_not_approved",
+                    "BBS project must be approved before final calculation (or pass allow_preliminary=true for preliminary quantities).",
+                    {"blockers": [b.model_dump() for b in readiness.blockers]},
+                )
+            is_prelim = True
+
+        if req.rules is not None:
+            rules = req.rules
+        elif req.use_is_code_preset:
+            rules = is_2502_456_preset()
+        else:
+            raise BBSError(
+                422,
+                "bbs_rules_required",
+                "Explicit detailing rules are required (provide 'rules' with approved_by_user=true or set use_is_code_preset=true).",
+            )
+
+        schedule = calculate_bbs(
+            project_id=project.id,
+            project_name=project.name,
+            file_name=project.file_name,
+            extraction=extraction,
+            classification=classification,
+            rules=rules,
+            is_preliminary=is_prelim,
+        )
+        save_schedule(project_id, schedule, actor=_actor_from_user(user), note=req.note)
+        return schedule
+
+    @router.get("/projects/{project_id}/schedule", response_model=BBSScheduleReport, dependencies=deps)
+    def get_bbs_schedule(project_id: str) -> BBSScheduleReport:
+        return load_schedule(project_id)
 
     return router
