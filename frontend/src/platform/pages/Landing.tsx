@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { PublicLayout } from "../components/ui/PublicLayout";
 import { StatusPill } from "../components/ui/StatusPill";
+import { BUILDOHUB_URL } from "../components/ui/BuildOHubOrderLink";
 import FingerInAirEstimator from "../components/FingerInAirEstimator";
 import {
   fetchCategories,
@@ -291,6 +292,15 @@ export default function Landing() {
               <Calculator size={15} />
               <span>Plinth Quick Estimator</span>
             </button>
+            <a
+              href={BUILDOHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="posh-category-tile"
+              style={{ textDecoration: "none" }}
+            >
+              <span>Order Products · BuildOHub.in →</span>
+            </a>
           </div>
         </div>
       </section>

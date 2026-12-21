@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Calculator, Menu, TrendingUp, X } from "lucide-react";
+import { Calculator, ExternalLink, Menu, ShoppingCart, TrendingUp, X } from "lucide-react";
 import BrandLogo from "../../../components/BrandLogo.jsx";
 import { useAuth } from "../../auth/AuthContext";
 import { getRoleHomePath } from "../../rolePaths.js";
 import FingerInAirEstimator from "../FingerInAirEstimator";
+import { BUILDOHUB_URL, BuildOHubOrderLink } from "./BuildOHubOrderLink";
 
 interface PublicLayoutProps {
   children: React.ReactNode;
@@ -49,7 +50,7 @@ export function PublicLayout({
             <BrandLogo to="/" sizeClass="text-xl sm:text-2xl" />
             <Link
               to="/market-prices"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#1e293b]/10 bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#1e293b] shadow-sm transition-colors hover:border-[#f97316]/40 hover:text-[#f97316]"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-[#1e293b]/10 bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#1e293b] shadow-sm transition-colors hover:border-[#f97316]/40 hover:text-[#f97316]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#16a34a]" />
               <span className="truncate max-w-[230px]">{tickerText}</span>
@@ -57,6 +58,7 @@ export function PublicLayout({
           </div>
 
           <nav className="hidden md:flex items-center gap-2.5" aria-label="Public navigation">
+            <BuildOHubOrderLink compactOnMobile={false} />
             <button
               type="button"
               onClick={openQuickEstimate}
@@ -81,16 +83,19 @@ export function PublicLayout({
             </button>
           </nav>
 
-          <button
-            type="button"
-            className="md:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] shadow-sm"
-            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={mobileOpen}
-            aria-controls="public-mobile-sheet"
-            onClick={() => setMobileOpen((prev) => !prev)}
-          >
-            {mobileOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
+          <div className="flex md:hidden items-center gap-2">
+            <BuildOHubOrderLink compactOnMobile />
+            <button
+              type="button"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] shadow-sm"
+              aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileOpen}
+              aria-controls="public-mobile-sheet"
+              onClick={() => setMobileOpen((prev) => !prev)}
+            >
+              {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
         </div>
 
         {mobileOpen && (
@@ -99,6 +104,19 @@ export function PublicLayout({
             className="md:hidden border-t border-[#1e293b]/10 bg-white/95 px-4 py-4 shadow-lg backdrop-blur-md"
           >
             <div className="mx-auto flex max-w-7xl flex-col gap-2">
+              <a
+                href={BUILDOHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[44px] items-center justify-between gap-2.5 rounded-xl bg-[#1e293b] px-3 text-sm font-semibold text-white hover:bg-[#A8AE8A]"
+                style={{ textDecoration: "none" }}
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <ShoppingCart size={16} className="text-[#f97316]" />
+                  Order Products via BuildOHub.in
+                </span>
+                <ExternalLink size={14} className="opacity-75" />
+              </a>
               <Link
                 to="/market-prices"
                 className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-sm font-semibold text-[#1e293b] hover:bg-[#f1f5f9]"
@@ -173,6 +191,14 @@ export function PublicLayout({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-[#64748b]">
+              <a
+                href={BUILDOHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#1e293b]"
+              >
+                Order on BuildOHub.in
+              </a>
               <Link to="/market-prices" className="hover:text-[#1e293b]">
                 Material Prices
               </Link>

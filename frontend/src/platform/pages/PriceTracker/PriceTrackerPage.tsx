@@ -1,5 +1,43 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import StatesDistrictDirectory from "./StatesDistrictDirectory";
+
+function matchesSearchTerm(value: unknown, query: string): boolean {
+  return typeof value === "string" && value.toLowerCase().includes(query);
+}
+
+function filterDistrictsByQuery<
+  T extends {
+    name: string;
+    state?: string;
+    region: string;
+    regionLabel?: string;
+    headquarters?: string;
+    pinPrefix?: string;
+    zoneType?: string;
+    summary?: string;
+  },
+>(districtList: T[], rawQuery: string): T[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return districtList;
+  return districtList.filter((d) =>
+    [d.name, d.state, d.region, d.regionLabel, d.headquarters, d.pinPrefix, d.zoneType, d.summary].some((field) =>
+      matchesSearchTerm(field, q),
+    ),
+  );
+}
+
+function filterPricesByQuery<T extends { materialName: string; brandName: string | null; source: string }>(
+  priceList: T[],
+  rawQuery: string,
+): T[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return priceList;
+  const matched = priceList.filter((p) =>
+    [p.materialName, p.brandName, p.source].some((field) => matchesSearchTerm(field, q)),
+  );
+  return matched.length > 0 ? matched : priceList;
+}
 import AlertDialog from "./AlertDialog";
 import AddToHomeScreenBanner from "./AddToHomeScreenBanner";
 import CategoryTabs from "./CategoryTabs";
@@ -120,6 +158,25 @@ export default function PriceTrackerPage() {
     return Array.from(unique.values());
   }, [prices]);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || "");
+
+  useEffect(() => {
+    const paramQ = searchParams.get("q") || "";
+    setSearchQuery((prev) => (prev === paramQ ? prev : paramQ));
+  }, [searchParams]);
+
+  const handleSearchQueryChange = (nextValue: string) => {
+    setSearchQuery(nextValue);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextValue.trim()) {
+      nextParams.set("q", nextValue);
+    } else {
+      nextParams.delete("q");
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
   useEffect(() => {
     (async () => {
       try {
@@ -137,6 +194,18 @@ export default function PriceTrackerPage() {
 
         if (categoryData[0]?.id) {
           setActiveCategoryId(categoryData[0].id);
+        }
+
+        if (districtData.length > 0) {
+          const initialQ = new URLSearchParams(window.location.search).get("q")?.trim().toLowerCase() || "";
+          const matchedDistrict = initialQ ? filterDistrictsByQuery(districtData, initialQ)[0] : null;
+          const preferred =
+            matchedDistrict ||
+            districtData.find((d) => d.name.toLowerCase() === "chennai") ||
+            districtData[0];
+          if (preferred) {
+            setSelectedDistrictId((prev) => prev || preferred.id);
+          }
         }
       } catch (error) {
         console.error(error);
@@ -585,80 +654,128 @@ export default function PriceTrackerPage() {
         }}
       />
 
-      <div className="pt-controls">
-        <div className="pt-selector-grid">
-          <label>
-            State
-            <select
-              value={selectedState}
-              onChange={(e) => setSelectedState(e.target.value)}
-            >
-              <option value="all">All States</option>
-              {availableStates.map((state) => (
-                <option key={state} value={state}>
-                  {state}
-                </option>
-              ))}
-            </select>
-          </label>
+      {(() => {
+        const normalizedQ = searchQuery.trim().toLowerCase();
+        const queryMatchedDistricts = filterDistrictsByQuery(filteredDistricts, searchQuery);
+        const materialMatched =
+          Boolean(normalizedQ) &&
+          ((activeCategory?.materials || []).some((m) => matchesSearchTerm(m.name, normalizedQ)) ||
+            prices.some((p) => matchesSearchTerm(p.materialName, normalizedQ) || matchesSearchTerm(p.brandName, normalizedQ)));
+        const displayedDistricts =
+          !normalizedQ || queryMatchedDistricts.length > 0 || !materialMatched
+            ? queryMatchedDistricts
+            : filteredDistricts;
+        const mapDistricts = displayedDistricts.length > 0 ? displayedDistricts : filteredDistricts;
+        const displayedPrices = filterPricesByQuery(prices, searchQuery);
 
-          <label>
-            District
-            <select
-              value={selectedDistrictId || "map"}
-              onChange={(e) => onDistrictDropdownChange(e.target.value)}
-              disabled={compareMode}
-            >
-              <option value="map">Select on map</option>
-              {filteredDistricts.map((district) => (
-                <option key={district.id} value={district.id}>
-                  {district.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        return (
+          <>
+            <div className="pt-controls">
+              <div className="pt-selector-grid">
+                <label>
+                  State
+                  <select
+                    value={selectedState}
+                    onChange={(e) => setSelectedState(e.target.value)}
+                  >
+                    <option value="all">All States</option>
+                    {availableStates.map((state) => (
+                      <option key={state} value={state}>
+                        {state}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-          <label className="pt-compare-toggle">
-            <input
-              type="checkbox"
-              checked={compareMode}
-              onChange={(e) => {
-                setCompareMode(e.target.checked);
-                setCompareDistrictIds([]);
+                <label>
+                  District
+                  <select
+                    value={selectedDistrictId || "map"}
+                    onChange={(e) => onDistrictDropdownChange(e.target.value)}
+                    disabled={compareMode}
+                  >
+                    <option value="map">Select on map</option>
+                    {mapDistricts.map((district) => (
+                      <option key={district.id} value={district.id}>
+                        {district.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Search State / District / Material
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => handleSearchQueryChange(e.target.value)}
+                    placeholder="e.g. Chennai, PIN 600, Cement..."
+                    className="min-h-[38px] w-full rounded-lg border border-[#1e293b]/15 bg-white px-3 py-1.5 text-sm font-medium text-[#1e293b] outline-none focus:border-[#f97316]"
+                  />
+                </label>
+
+                <label className="pt-compare-toggle">
+                  <input
+                    type="checkbox"
+                    checked={compareMode}
+                    onChange={(e) => {
+                      setCompareMode(e.target.checked);
+                      setCompareDistrictIds([]);
+                    }}
+                  />
+                  Compare Mode
+                </label>
+              </div>
+            </div>
+
+            <div className="pt-main-grid">
+              <TamilNaduMap
+                districts={mapDistricts}
+                selectedDistrictId={selectedDistrictId}
+                compareMode={compareMode}
+                compareDistrictIds={compareDistrictIds}
+                bookmarkedDistrictIds={bookmarkedDistrictIds}
+                onDistrictClick={onDistrictClick}
+              />
+
+              <DistrictPricePanel
+                district={selectedDistrict}
+                prices={displayedPrices}
+                isBookmarked={!!(selectedDistrict && bookmarkedDistrictIds.has(selectedDistrict.id))}
+                onBookmarkToggle={toggleBookmark}
+                onHistoryClick={openHistory}
+                historyMaterialId={historyMaterialId}
+                historyData={historyData}
+                materialsForAlerts={activeCategory?.materials || []}
+                onOpenAlertDialog={() => setAlertDialogOpen(true)}
+                canRequestDealerPrice={!isDealer && !!user}
+                requestingMaterialId={requestingMaterialId}
+                onRequestDealerPrice={requestDealerPrice}
+              />
+            </div>
+
+            {compareMode ? <CompareTable data={compareData} /> : null}
+
+            <StatesDistrictDirectory
+              districts={displayedDistricts}
+              availableStates={availableStates}
+              selectedState={selectedState}
+              onSelectState={setSelectedState}
+              onClearSearch={() => {
+                setSelectedState("all");
+                handleSearchQueryChange("");
               }}
+              selectedDistrictId={selectedDistrictId}
+              compareMode={compareMode}
+              compareDistrictIds={compareDistrictIds}
+              bookmarkedDistrictIds={bookmarkedDistrictIds}
+              searchQuery={searchQuery}
+              totalDistrictCount={filteredDistricts.length}
+              onDistrictClick={onDistrictClick}
             />
-            Compare Mode
-          </label>
-        </div>
-      </div>
-
-      <div className="pt-main-grid">
-        <TamilNaduMap
-          districts={filteredDistricts}
-          selectedDistrictId={selectedDistrictId}
-          compareMode={compareMode}
-          compareDistrictIds={compareDistrictIds}
-          bookmarkedDistrictIds={bookmarkedDistrictIds}
-          onDistrictClick={onDistrictClick}
-        />
-
-        <DistrictPricePanel
-          district={selectedDistrict}
-          prices={prices}
-          isBookmarked={!!(selectedDistrict && bookmarkedDistrictIds.has(selectedDistrict.id))}
-          onBookmarkToggle={toggleBookmark}
-          onHistoryClick={openHistory}
-          historyMaterialId={historyMaterialId}
-          historyData={historyData}
-          materialsForAlerts={activeCategory?.materials || []}
-          onOpenAlertDialog={() => setAlertDialogOpen(true)}
-          canRequestDealerPrice={!isDealer && !!user}
-          requestingMaterialId={requestingMaterialId}
-          onRequestDealerPrice={requestDealerPrice}
-        />
-      </div>
-
-      {compareMode ? <CompareTable data={compareData} /> : null}
+          </>
+        );
+      })()}
 
       <PriceAlertsList alerts={alerts} onDelete={onDeleteAlert} />
 

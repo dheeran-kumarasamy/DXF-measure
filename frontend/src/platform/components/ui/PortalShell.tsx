@@ -26,6 +26,7 @@ import {
 import BrandLogo from "../../../components/BrandLogo.jsx";
 import { useAuth } from "../../auth/AuthContext";
 import { HeaderSearchForm } from "./HeaderSearchForm";
+import { BuildOHubOrderLink } from "./BuildOHubOrderLink";
 
 export interface PortalNavItem {
   label: string;
@@ -433,11 +434,10 @@ export function PortalShell({
                 />
               </div>
 
-              {headerActions ? (
-                <div className="order-2 flex flex-wrap items-center gap-2 lg:order-2">
-                  {headerActions}
-                </div>
-              ) : null}
+              <div className="order-2 flex flex-wrap items-center gap-2 lg:order-2">
+                <BuildOHubOrderLink compactOnMobile />
+                {headerActions}
+              </div>
             </div>
 
             {mobileOpen && meta.drawerSide === "top" ? (

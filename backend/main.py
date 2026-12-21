@@ -124,6 +124,7 @@ async def _main_lifespan(_app: FastAPI):
             test_db_connection,
         )
         from planohub.modules.boq.service import ensure_boq_validation_schema
+        from planohub.modules.prices.service import ensure_price_tracker_catalog
         from planohub.scripts.migrate import run_migrations
     except ImportError as exc:
         _app.state.db_ready = False
@@ -148,6 +149,11 @@ async def _main_lifespan(_app: FastAPI):
         await test_db_connection()
         await log_critical_schema_health()
         await ensure_boq_validation_schema()
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            try:
+                await ensure_price_tracker_catalog()
+            except Exception as seed_exc:
+                print(f"[PriceTracker] Auto-seed notice: {seed_exc}")
     except Exception as exc:
         db_ready = False
         _DB_ERROR = str(exc)

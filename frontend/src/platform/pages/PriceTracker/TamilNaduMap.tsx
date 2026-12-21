@@ -62,10 +62,10 @@ function getMarkerStyle(
   isCompared: boolean,
   isBookmarked: boolean,
 ): { radius: number; fillColor: string; color: string; weight: number; fillOpacity: number } {
-  if (isSelected) return { radius: 12, fillColor: "#0f766e", color: "#064e3b", weight: 3, fillOpacity: 0.85 };
-  if (isCompared) return { radius: 11, fillColor: "#2563eb", color: "#1e3a8a", weight: 3, fillOpacity: 0.8 };
-  if (isBookmarked) return { radius: 9, fillColor: "#eab308", color: "#a16207", weight: 2, fillOpacity: 0.75 };
-  return { radius: 8, fillColor: "#334155", color: "#1e293b", weight: 1.5, fillOpacity: 0.7 };
+  if (isSelected) return { radius: 12, fillColor: "#f97316", color: "#9a3412", weight: 3, fillOpacity: 0.9 };
+  if (isCompared) return { radius: 11, fillColor: "#1e293b", color: "#0f172a", weight: 3, fillOpacity: 0.85 };
+  if (isBookmarked) return { radius: 9, fillColor: "#A8AE8A", color: "#4d5336", weight: 2, fillOpacity: 0.85 };
+  return { radius: 8, fillColor: "#334155", color: "#1e293b", weight: 1.5, fillOpacity: 0.75 };
 }
 
 export default function TamilNaduMap({
@@ -86,10 +86,11 @@ export default function TamilNaduMap({
         zoomControl={true}
         attributionControl={false}
       >
-        {/* CartoDB Voyager — clean, professional, label-friendly tile layer */}
+        {/* Standard OpenStreetMap raster tiles (keyless, crisp district & road labels) */}
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
 
         <CenterOnDeviceLocation />
@@ -128,6 +129,9 @@ export default function TamilNaduMap({
                   className="pt-district-tooltip"
                 >
                   <span className="pt-tooltip-name">{district.name}</span>
+                  <span style={{ display: "block", fontSize: 11, color: "#64748b" }}>
+                    {district.state || "Tamil Nadu"} · {district.zoneType || district.regionLabel || district.region}
+                  </span>
                   {isSelected && <span className="pt-tooltip-badge selected">Selected</span>}
                   {isCompared && !isSelected && <span className="pt-tooltip-badge compared">Comparing</span>}
                   {isBookmarked && <span className="pt-tooltip-badge bookmarked">★ Saved</span>}

@@ -297,3 +297,19 @@ async def test_prices_tracker_hierarchy_bookmarks_alerts_and_dealers(
         "SELECT is_active FROM dealer_prices WHERE id = %s", (dp_id,)
     )
     assert row["is_active"] is False
+
+
+def test_district_metadata_catalog_covers_all_districts():
+    from planohub.modules.prices.service import DISTRICT_DETAILS, REGION_LABELS
+    from planohub.scripts.seed import DISTRICTS
+
+    assert len(DISTRICTS) == 31
+    assert {"north", "south", "west", "central"}.issubset(REGION_LABELS.keys())
+    for dist in DISTRICTS:
+        meta = DISTRICT_DETAILS.get(dist["name"])
+        assert meta is not None, f"Missing DISTRICT_DETAILS for {dist['name']}"
+        assert meta["headquarters"]
+        assert meta["pinPrefix"]
+        assert meta["zoneType"]
+        assert meta["summary"]
+

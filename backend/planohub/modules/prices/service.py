@@ -5,6 +5,7 @@ import re
 from datetime import date, datetime
 from typing import Any
 
+import psycopg
 from planohub.core.db import execute, query_all, query_one
 from planohub.core.exceptions import PlatformError
 from planohub.core.json_utils import serialize_row, serialize_rows
@@ -39,11 +40,92 @@ def _iso_str(val: Any) -> str:
     return ""
 
 
-async def get_all_districts() -> list[dict[str, Any]]:
-    rows = await query_all(
-        "SELECT id, name, region, lat, lng FROM districts ORDER BY name ASC"
+REGION_LABELS: dict[str, str] = {
+    "north": "North Tamil Nadu",
+    "west": "West Tamil Nadu · Kongu Industrial Belt",
+    "central": "Central Tamil Nadu · Cauvery Delta",
+    "south": "South Tamil Nadu · Coastal & Heritage Corridor",
+}
+
+DISTRICT_DETAILS: dict[str, dict[str, str]] = {
+    "Chennai": {"headquarters": "Chennai", "pinPrefix": "600", "zoneType": "Metro / Coastal Port Hub", "summary": "High-rise commercial & residential hub; bulk OPC/PPC cement, TMT steel & coastal anti-corrosion demand."},
+    "Coimbatore": {"headquarters": "Coimbatore", "pinPrefix": "641", "zoneType": "Western Industrial Corridor", "summary": "Major manufacturing & crusher belt; strong M-Sand, blue metal aggregate & steel fabrication supply."},
+    "Madurai": {"headquarters": "Madurai", "pinPrefix": "625", "zoneType": "Southern Urban Hub", "summary": "Key southern distribution point for red clay bricks, fly ash blocks, OPC cement & TMT bars."},
+    "Tiruchirappalli": {"headquarters": "Tiruchirappalli", "pinPrefix": "620", "zoneType": "Central Transit Hub", "summary": "Central Tamil Nadu cement corridor (Ariyalur-Dalmiapuram belt) with competitive PPC/OPC rates."},
+    "Salem": {"headquarters": "Salem", "pinPrefix": "636", "zoneType": "Steel & Mineral Belt", "summary": "Proximity to Salem steel plants and granite quarries keeps TMT and crushed aggregate supply steady."},
+    "Tirunelveli": {"headquarters": "Tirunelveli", "pinPrefix": "627", "zoneType": "Southern Mineral Zone", "summary": "Deep-south cement, limestone, and red brick production zone serving residential & infrastructure builds."},
+    "Erode": {"headquarters": "Erode", "pinPrefix": "638", "zoneType": "Kongu Agri-Industrial", "summary": "Active textile & commercial warehouse builds driving AAC block, steel, and M-Sand volume."},
+    "Vellore": {"headquarters": "Vellore", "pinPrefix": "632", "zoneType": "North-West Transit Belt", "summary": "Institutional, hospital, and highway corridor with strong brick kiln & crushed stone availability."},
+    "Thoothukudi": {"headquarters": "Thoothukudi", "pinPrefix": "628", "zoneType": "Deep-Sea Port & Coastal", "summary": "Maritime port city; imported coal/slag supply supports coastal PSC cement & timber depots."},
+    "Dindigul": {"headquarters": "Dindigul", "pinPrefix": "624", "zoneType": "Southern Foothills", "summary": "Hill-fringe & plains mix supplying quarry aggregates, granite, and chamber bricks."},
+    "Thanjavur": {"headquarters": "Thanjavur", "pinPrefix": "613", "zoneType": "Cauvery Delta", "summary": "Delta alluvial foundation conditions prioritize raft/pile steel, river/M-sand, and fly ash blocks."},
+    "Virudhunagar": {"headquarters": "Virudhunagar", "pinPrefix": "626", "zoneType": "Southern Cement & Quarry Belt", "summary": "Home to major cement works and stone crushers providing factory-gate cement & aggregate pricing."},
+    "Tiruppur": {"headquarters": "Tiruppur", "pinPrefix": "641", "zoneType": "Industrial Factory Hub", "summary": "Pre-engineered industrial sheds & housing drive wide-flange steel, solid blocks, and RMC demand."},
+    "Kancheepuram": {"headquarters": "Kancheepuram", "pinPrefix": "631", "zoneType": "Chennai Fringe Growth Belt", "summary": "Fast-urbanizing industrial & housing belt near Sriperumbudur/Oragadam automotive corridors."},
+    "Cuddalore": {"headquarters": "Cuddalore", "pinPrefix": "607", "zoneType": "East Coast Industrial", "summary": "Coastal saline-zone projects emphasize PSC cement, corrosion-resistant TMT & fly-ash masonry."},
+    "Kanyakumari": {"headquarters": "Nagercoil", "pinPrefix": "629", "zoneType": "Southernmost Coastal & Hills", "summary": "High rainfall coastal/hill builds favor sloped clay-tile roofing, granite rubble & timber."},
+    "Karur": {"headquarters": "Karur", "pinPrefix": "639", "zoneType": "Central Crusher Belt", "summary": "Major crushed M-Sand, P-Sand, and quarry metal supplier across central & western districts."},
+    "Nagapattinam": {"headquarters": "Nagapattinam", "pinPrefix": "611", "zoneType": "Coastal Delta", "summary": "Cyclone-resilient coastal concrete specs with high-grade PPC/PSC cement & coated rebar."},
+    "Namakkal": {"headquarters": "Namakkal", "pinPrefix": "637", "zoneType": "Logistics & Poultry Shed Belt", "summary": "Transport hub lowering inter-district freight rates for steel, timber, and structural concrete."},
+    "Perambalur": {"headquarters": "Perambalur", "pinPrefix": "621", "zoneType": "Central Cement Corridor", "summary": "Surrounded by limestone-cement clusters supporting economical cement procurement."},
+    "Pudukkottai": {"headquarters": "Pudukkottai", "pinPrefix": "622", "zoneType": "Granite & Quarry Region", "summary": "Rich stone quarry cluster delivering competitive blue metal and masonry stone supply."},
+    "Ramanathapuram": {"headquarters": "Ramanathapuram", "pinPrefix": "623", "zoneType": "Coastal Peninsula", "summary": "Coastal haulage adds freight margin; PSC cement and hollow concrete blocks are widely used."},
+    "Sivaganga": {"headquarters": "Sivaganga", "pinPrefix": "630", "zoneType": "Southern Heritage Belt", "summary": "Traditional Chettinad lime/brick craftsmanship alongside modern RCC & AAC block construction."},
+    "Theni": {"headquarters": "Theni", "pinPrefix": "625", "zoneType": "Western Ghats Foothills", "summary": "Valley terrain balancing hillside rubble stone masonry and residential RCC structures."},
+    "The Nilgiris": {"headquarters": "Udhagamandalam (Ooty)", "pinPrefix": "643", "zoneType": "Hill Station / Western Ghats", "summary": "Steep-gradient haulage premiums apply; sloped roofs, stone retaining walls & timber joinery."},
+    "Tiruvarur": {"headquarters": "Tiruvarur", "pinPrefix": "610", "zoneType": "Cauvery Delta Plains", "summary": "Clay-soil delta region relying on deep footings, M-Sand, and local fly ash brick supply."},
+    "Villupuram": {"headquarters": "Villupuram", "pinPrefix": "605", "zoneType": "Northern Highway Corridor", "summary": "NH-45 logistics link supporting steady red brick, M-Sand, and cement deliveries."},
+    "Ariyalur": {"headquarters": "Ariyalur", "pinPrefix": "621", "zoneType": "Tamil Nadu Cement Bowl", "summary": "Primary limestone & cement manufacturing hub with lowest source-gate cement rates."},
+    "Krishnagiri": {"headquarters": "Krishnagiri", "pinPrefix": "635", "zoneType": "Hosur Border Quarry & Auto Hub", "summary": "Granite, P-Sand, and industrial warehousing hub adjacent to Bengaluru metropolitan corridor."},
+    "Dharmapuri": {"headquarters": "Dharmapuri", "pinPrefix": "636", "zoneType": "North-West Granite Zone", "summary": "Quarried granite stone, solid concrete blocks, and residential RCC frame supply."},
+    "Tiruvannamalai": {"headquarters": "Tiruvannamalai", "pinPrefix": "606", "zoneType": "North-Central Belt", "summary": "Growing residential & temple-town construction driving red clay brick and OPC/PPC demand."},
+}
+
+
+async def ensure_price_tracker_catalog() -> None:
+    """Ensure districts state column exists and auto-seed Price Tracker catalog when empty."""
+    await execute(
+        "ALTER TABLE districts ADD COLUMN IF NOT EXISTS state VARCHAR(120) NOT NULL DEFAULT 'Tamil Nadu'"
     )
-    return serialize_rows(rows)
+    dist_cnt_row = await query_one("SELECT COUNT(*)::int AS cnt FROM districts")
+    cat_cnt_row = await query_one("SELECT COUNT(*)::int AS cnt FROM material_categories")
+    dist_cnt = int((dist_cnt_row or {}).get("cnt") or 0)
+    cat_cnt = int((cat_cnt_row or {}).get("cnt") or 0)
+    if dist_cnt == 0 or cat_cnt < 6:
+        from planohub.scripts.seed import seed_price_tracker
+
+        summary = await seed_price_tracker(days=30)
+        print(f"[PriceTracker] Auto-seeded catalog & prices: {summary}")
+
+
+async def get_all_districts() -> list[dict[str, Any]]:
+    try:
+        rows = await query_all(
+            "SELECT id, name, region, lat, lng, COALESCE(state, 'Tamil Nadu') AS state FROM districts ORDER BY name ASC"
+        )
+    except psycopg.errors.UndefinedColumn:
+        rows = await query_all(
+            "SELECT id, name, region, lat, lng FROM districts ORDER BY name ASC"
+        )
+
+    enriched: list[dict[str, Any]] = []
+    for row in serialize_rows(rows):
+        name = str(row.get("name") or "")
+        region = str(row.get("region") or "central")
+        meta = DISTRICT_DETAILS.get(name, {})
+        enriched.append(
+            {
+                **row,
+                "state": row.get("state") or "Tamil Nadu",
+                "regionLabel": REGION_LABELS.get(region, "Tamil Nadu"),
+                "headquarters": meta.get("headquarters") or name,
+                "pinPrefix": meta.get("pinPrefix") or "600",
+                "zoneType": meta.get("zoneType") or "Regional Hub",
+                "summary": meta.get("summary")
+                or f"Tracked district market rates and supplier pricing in {name}, Tamil Nadu.",
+            }
+        )
+    return enriched
 
 
 async def get_all_categories_with_materials() -> list[dict[str, Any]]:

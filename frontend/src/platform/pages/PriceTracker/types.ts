@@ -3,6 +3,11 @@ export interface District {
   name: string;
   state?: string;
   region: "north" | "south" | "west" | "central";
+  regionLabel?: string;
+  headquarters?: string;
+  pinPrefix?: string;
+  zoneType?: string;
+  summary?: string;
   lat: number;
   lng: number;
 }

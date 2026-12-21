@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Loader2 } from 'lucide-react'
+import { AlertCircle, ExternalLink, Loader2, ShoppingCart } from 'lucide-react'
 import { api } from '../apiClient.js'
 import { loadGsiScript } from '../platform/auth/gsiClient.js'
 import BrandLogo from './BrandLogo.jsx'
@@ -73,8 +73,19 @@ export default function GoogleLoginGate({ clientId, onAuthenticated, initialErro
     <div className="flex min-h-screen items-center justify-center blueprint-grid px-6 py-10">
       <div className="panel w-full max-w-md overflow-hidden">
         <div className="border-b border-[#1e293b]/10 bg-white px-6 py-6 text-center">
-          <div className="flex justify-center">
+          <div className="flex items-center justify-between gap-2 pb-3">
             <BrandLogo to="/" sizeClass="text-2xl" />
+            <a
+              href="https://buildohub.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="posh-btn-charcoal !min-h-[34px] !px-3 text-xs"
+              style={{ textDecoration: 'none' }}
+            >
+              <ShoppingCart size={13} className="text-[#f97316]" />
+              <span>Order on BuildOHub.in</span>
+              <ExternalLink size={11} className="opacity-75" />
+            </a>
           </div>
           <h1 className="mt-3 text-lg font-bold leading-tight text-[#1e293b]">DXF Wall Measurement</h1>
           <p className="mt-1 text-xs font-medium text-[#64748b]">
