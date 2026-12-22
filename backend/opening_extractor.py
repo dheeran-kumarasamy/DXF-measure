@@ -1176,11 +1176,14 @@ def _dedup_opposite_bay_window_clusters(clusters, unit_to_mm):
 def _count_physical_door_inserts(dxf, u: float) -> int:
     """Count distinct physical door/gate INSERTs matching extract_openings filters + double-leaf pairs."""
     block_arcs = getattr(dxf, "block_arcs", {}) or {}
-    skip_layers = {"fur", "furniture", "fit", "text", "title", "joinery_legend", "site", "ms_column"}
+    skip_layer_substrings = (
+        "fur", "fit", "landscape", "elev", "tree", "text",
+        "title", "joinery_legend", "site", "column", "wall",
+    )
     kept = []
     for ins in (getattr(dxf, "inserts", []) or []):
         ilyr = (getattr(ins, "layer", "") or "").strip().lower()
-        if ilyr in skip_layers or "wall" in ilyr:
+        if any(tok in ilyr for tok in skip_layer_substrings):
             continue
         if ilyr == "d" or "door" in ilyr or block_arcs.get(getattr(ins, "block_name", None)):
             kept.append(ins)

@@ -899,9 +899,11 @@ def _shared_face_dedup(primitives, unit_to_mm, parallel_tol_deg=PARALLEL_TOL_DEG
                     and perp_sep_mm <= abs(thk_q_mm - thk_p_mm) * 0.5 + 35.0
                 )
                 if thk_diff_ok and perp_sep_mm <= min(max(20.0, 0.25 * thk_p_mm), 80.0):
+                    q.line_ids = sorted(set(q.line_ids) | p_ids)
                     duplicate = True
                     break
                 if strips_overlap_same_side and ov >= 0.5 * min(p.length_native, q.length_native):
+                    q.line_ids = sorted(set(q.line_ids) | p_ids)
                     duplicate = True
                     break
             elif dedup_same_side:
@@ -912,6 +914,7 @@ def _shared_face_dedup(primitives, unit_to_mm, parallel_tol_deg=PARALLEL_TOL_DEG
                     and perp_sep_mm <= 25.0
                     and ov >= 0.8 * min(p.length_native, q.length_native)
                 ):
+                    q.line_ids = sorted(set(q.line_ids) | p_ids)
                     duplicate = True
                     break
         if not duplicate:
@@ -1110,7 +1113,12 @@ def extract_wall_primitives(
             t = _perp_dist(a, b)
             if not (tmin <= t <= tmax): continue
             ov = _overlap(a, b)
-            if ov < 0.5 * t or ov >= overlap_factor * t: continue
+            # Only defer to Path B-1 when BOTH faces already qualified for Path B-1
+            # (>= min_face). Otherwise piers in [200 mm, min_face) with ov >= 1.2*t
+            # (e.g. 1'0"–1'6" 9" brick piers) fall into a dead zone and vanish.
+            both_full_face = (a.length >= min_face and b.length >= min_face)
+            if ov < 0.5 * t or (both_full_face and ov >= overlap_factor * t):
+                continue
             pier_pairs.append((min(a.length, b.length), a, b, t, ov))
     for clear, a, b, t, ov in sorted(pier_pairs, key=lambda p: -p[0]):
         if a.id in used_face_ids or b.id in used_face_ids: continue
