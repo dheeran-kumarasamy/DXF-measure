@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Download, ShieldCheck } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import LegendCard from './LegendCard.jsx'
 import WallTable from './WallTable.jsx'
 import ColumnsTable from './ColumnsTable.jsx'
@@ -26,6 +26,12 @@ export default function ResultsPanel({
   const fileName = result.file || r.file
   const scheduleSource = r.schedule?.source
   const [selectedEntityId, setSelectedEntityId] = useState(null)
+  const [showDrawing, setShowDrawing] = useState(false)
+
+  function handleSelectEntity(id) {
+    setSelectedEntityId(id)
+    if (id) setShowDrawing(true)
+  }
 
   function downloadJson() {
     const blob = new Blob([JSON.stringify(result, null, 2)], {
@@ -80,26 +86,48 @@ export default function ResultsPanel({
         units={units}
       />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-5 lg:order-1">
+      {!showDrawing && (
+        <div className="flex items-center justify-between rounded-xl border border-border bg-white px-5 py-3 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setShowDrawing(true)}
+            className="flex items-center gap-2 text-left text-sm font-semibold text-ink transition-colors hover:text-blueprint"
+            aria-expanded={false}
+          >
+            <ChevronRight size={16} className="text-ink/50" />
+            <span>SVG Floor Plan Drawing</span>
+            <span className="text-xs font-normal text-ink/45">· Minimised</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowDrawing(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-ink/70 transition-colors hover:border-blueprint hover:text-blueprint"
+          >
+            <Eye size={14} /> Show Drawing
+          </button>
+        </div>
+      )}
+
+      <div className={showDrawing ? 'grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px]' : ''}>
+        <div className={showDrawing ? 'space-y-5 lg:order-1' : 'space-y-5'}>
           <LegendCard legend={r.legend || []} legendStatus={r.legend_status} />
           <WallTable
             walls={r.walls || []}
             units={units}
             selectedRunId={selectedEntityId?.startsWith('R') ? selectedEntityId : null}
-            onSelectRun={setSelectedEntityId}
+            onSelectRun={handleSelectEntity}
           />
           <ColumnsTable
             columns={r.columns || []}
             units={units}
             selectedColumnId={selectedEntityId?.startsWith('C') ? selectedEntityId : null}
-            onSelectColumn={setSelectedEntityId}
+            onSelectColumn={handleSelectEntity}
           />
           <OpeningsTable
             openings={r.openings || []}
             units={units}
             selectedOpeningId={selectedEntityId?.startsWith('O') ? selectedEntityId : null}
-            onSelectOpening={setSelectedEntityId}
+            onSelectOpening={handleSelectEntity}
           />
           <VolumeCard
             volume={r.volume || {}}
@@ -115,14 +143,34 @@ export default function ResultsPanel({
             onBoqGenerated={onBoqGenerated}
           />
         </div>
-        <div className="lg:sticky lg:top-4 lg:order-2">
-          <PlanView
-            plan={r.plan}
-            fileName={fileName}
-            selectedEntityId={selectedEntityId}
-            onClearSelection={() => setSelectedEntityId(null)}
-          />
-        </div>
+        {showDrawing && (
+          <div className="space-y-2 lg:sticky lg:top-4 lg:order-2">
+            <div className="flex items-center justify-between rounded-xl border border-border bg-white px-4 py-2.5 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setShowDrawing(false)}
+                className="flex items-center gap-1.5 text-sm font-semibold text-ink transition-colors hover:text-blueprint"
+                aria-expanded={true}
+              >
+                <ChevronDown size={16} className="text-ink/50" />
+                <span>SVG Floor Plan Drawing</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDrawing(false)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-ink/70 transition-colors hover:border-blueprint hover:text-blueprint"
+              >
+                <EyeOff size={13} /> Hide Drawing
+              </button>
+            </div>
+            <PlanView
+              plan={r.plan}
+              fileName={fileName}
+              selectedEntityId={selectedEntityId}
+              onClearSelection={() => setSelectedEntityId(null)}
+            />
+          </div>
+        )}
       </div>
     </section>
   )

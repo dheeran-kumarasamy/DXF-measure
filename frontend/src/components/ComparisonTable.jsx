@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { api } from '../apiClient.js'
 
 // ── constants ────────────────────────────────────────────────────────────────
@@ -168,8 +169,10 @@ export default function ComparisonTable({ analysisResult }) {
   const [result, setResult]     = useState(null)
   const [filter, setFilter]     = useState('all')
   const [showDiagram, setShowDiagram] = useState(true)
+  const [expanded, setExpanded] = useState(false)
 
   async function runComparison() {
+    setExpanded(true)
     setLoading(true)
     setError(null)
     setResult(null)
@@ -191,125 +194,153 @@ export default function ComparisonTable({ analysisResult }) {
   const filtered = filter === 'all' ? rows : rows.filter(r => r.status === filter)
 
   return (
-    <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+    <div className={`rounded-xl border border-border bg-white shadow-sm ${expanded ? 'p-5' : 'px-5 py-3.5'}`}>
       {/* header */}
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-base font-semibold text-ink">Geometry vs Schedule Comparison</h2>
-          <p className="text-xs text-ink/50 mt-0.5">AI-powered item-by-item comparison of geometry measurements and drawing schedule</p>
-        </div>
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${expanded ? 'mb-4' : ''}`}>
         <button
-          onClick={runComparison}
-          disabled={loading || !analysisResult}
-          className="px-4 py-2 rounded-lg bg-blueprint text-white text-sm font-medium
-                     hover:bg-blueprint/90 disabled:opacity-40 disabled:cursor-not-allowed
-                     transition-colors whitespace-nowrap"
+          type="button"
+          onClick={() => setExpanded(v => !v)}
+          aria-expanded={expanded}
+          className="flex min-w-0 items-center gap-2 text-left transition-colors hover:text-blueprint"
         >
-          {loading ? (
-            <span className="flex items-center gap-2">
-              <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-              </svg>
-              Comparing…
-            </span>
-          ) : 'Run Comparison'}
+          {expanded
+            ? <ChevronDown size={16} className="shrink-0 text-ink/50" />
+            : <ChevronRight size={16} className="shrink-0 text-ink/50" />}
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-ink">
+              Geometry vs Schedule Comparison
+              {!expanded && <span className="ml-2 text-xs font-normal text-ink/45">· Minimised</span>}
+            </h2>
+            {expanded && (
+              <p className="text-xs text-ink/50 mt-0.5">AI-powered item-by-item comparison of geometry measurements and drawing schedule</p>
+            )}
+          </div>
         </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setExpanded(v => !v)}
+            className="rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-ink/70 transition-colors hover:border-blueprint hover:text-blueprint"
+          >
+            {expanded ? 'Hide' : 'Show'}
+          </button>
+          <button
+            onClick={runComparison}
+            disabled={loading || !analysisResult}
+            className="px-4 py-2 rounded-lg bg-blueprint text-white text-sm font-medium
+                       hover:bg-blueprint/90 disabled:opacity-40 disabled:cursor-not-allowed
+                       transition-colors whitespace-nowrap"
+          >
+            {loading ? (
+              <span className="flex items-center gap-2">
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+                </svg>
+                Comparing…
+              </span>
+            ) : 'Run Comparison'}
+          </button>
+        </div>
       </div>
 
-      {/* error */}
-      {error && (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
-      {/* empty state */}
-      {!result && !loading && (
-        <div className="py-14 text-center text-sm text-ink/40">
-          Click <b className="text-ink/60">Run Comparison</b> to compare geometry vs schedule via AI.
-        </div>
-      )}
-
-      {/* results */}
-      {result && (
+      {expanded && (
         <>
-          <SummaryBar summary={result.summary} />
-          <FilterBar active={filter} onChange={setFilter} />
+          {/* error */}
+          {error && (
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
 
-          {/* table */}
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-gray-50 text-xs text-ink/60 text-left">
-                  <th className="px-3 py-2.5 font-semibold">ID</th>
-                  <th className="px-3 py-2.5 font-semibold">Category</th>
-                  <th className="px-3 py-2.5 font-semibold">Description</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Geometry</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Schedule</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Diff&nbsp;%</th>
-                  <th className="px-3 py-2.5 font-semibold">Status</th>
-                  <th className="px-3 py-2.5 font-semibold">Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-3 py-8 text-center text-ink/40 text-sm">
-                      No rows match this filter.
-                    </td>
-                  </tr>
-                )}
-                {filtered.map((row, i) => {
-                  const meta = STATUS_META[row.status] ?? {}
-                  return (
-                    <tr key={row.id ?? i} className={`border-t border-border/60 ${meta.bg ?? ''}`}>
-                      <td className="px-3 py-2 font-mono font-bold text-xs text-ink/80">{row.id}</td>
-                      <td className="px-3 py-2 text-xs capitalize">
-                        {CATEGORY_ICON[row.category] ?? ''} {row.category}
-                      </td>
-                      <td className="px-3 py-2 text-xs">{row.description}</td>
-                      <td className="px-3 py-2 font-mono text-xs text-right">
-                        {row.geometry_value != null
-                          ? <span>{row.geometry_value} <span className="text-ink/40">{row.unit}</span></span>
-                          : <span className="text-red-400 font-bold">—</span>}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-xs text-right">
-                        {row.schedule_value != null
-                          ? <span>{row.schedule_value} <span className="text-ink/40">{row.unit}</span></span>
-                          : <span className="text-sky-400 font-bold">—</span>}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-xs text-right">
-                        {row.discrepancy_pct != null
-                          ? <span className={row.discrepancy_pct > 5 ? 'text-amber-600 font-semibold' : ''}>
-                              {row.discrepancy_pct.toFixed(1)}%
-                            </span>
-                          : <span className="text-ink/30">—</span>}
-                      </td>
-                      <td className="px-3 py-2">
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${meta.pill ?? 'bg-gray-100 text-gray-700'}`}>
-                          {meta.label ?? row.status}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-xs text-ink/50">{row.note ?? ''}</td>
+          {/* empty state */}
+          {!result && !loading && (
+            <div className="py-14 text-center text-sm text-ink/40">
+              Click <b className="text-ink/60">Run Comparison</b> to compare geometry vs schedule via AI.
+            </div>
+          )}
+
+          {/* results */}
+          {result && (
+            <>
+              <SummaryBar summary={result.summary} />
+              <FilterBar active={filter} onChange={setFilter} />
+
+              {/* table */}
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-gray-50 text-xs text-ink/60 text-left">
+                      <th className="px-3 py-2.5 font-semibold">ID</th>
+                      <th className="px-3 py-2.5 font-semibold">Category</th>
+                      <th className="px-3 py-2.5 font-semibold">Description</th>
+                      <th className="px-3 py-2.5 font-semibold text-right">Geometry</th>
+                      <th className="px-3 py-2.5 font-semibold text-right">Schedule</th>
+                      <th className="px-3 py-2.5 font-semibold text-right">Diff&nbsp;%</th>
+                      <th className="px-3 py-2.5 font-semibold">Status</th>
+                      <th className="px-3 py-2.5 font-semibold">Note</th>
                     </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    {filtered.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="px-3 py-8 text-center text-ink/40 text-sm">
+                          No rows match this filter.
+                        </td>
+                      </tr>
+                    )}
+                    {filtered.map((row, i) => {
+                      const meta = STATUS_META[row.status] ?? {}
+                      return (
+                        <tr key={row.id ?? i} className={`border-t border-border/60 ${meta.bg ?? ''}`}>
+                          <td className="px-3 py-2 font-mono font-bold text-xs text-ink/80">{row.id}</td>
+                          <td className="px-3 py-2 text-xs capitalize">
+                            {CATEGORY_ICON[row.category] ?? ''} {row.category}
+                          </td>
+                          <td className="px-3 py-2 text-xs">{row.description}</td>
+                          <td className="px-3 py-2 font-mono text-xs text-right">
+                            {row.geometry_value != null
+                              ? <span>{row.geometry_value} <span className="text-ink/40">{row.unit}</span></span>
+                              : <span className="text-red-400 font-bold">—</span>}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-xs text-right">
+                            {row.schedule_value != null
+                              ? <span>{row.schedule_value} <span className="text-ink/40">{row.unit}</span></span>
+                              : <span className="text-sky-400 font-bold">—</span>}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-xs text-right">
+                            {row.discrepancy_pct != null
+                              ? <span className={row.discrepancy_pct > 5 ? 'text-amber-600 font-semibold' : ''}>
+                                  {row.discrepancy_pct.toFixed(1)}%
+                                </span>
+                              : <span className="text-ink/30">—</span>}
+                          </td>
+                          <td className="px-3 py-2">
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${meta.pill ?? 'bg-gray-100 text-gray-700'}`}>
+                              {meta.label ?? row.status}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-xs text-ink/50">{row.note ?? ''}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-          <div className="mt-2 flex items-center justify-between text-[11px] text-ink/40">
-            <span>Showing {filtered.length} of {rows.length} rows</span>
-            <button
-              onClick={() => setShowDiagram(v => !v)}
-              className="text-blueprint hover:underline"
-            >
-              {showDiagram ? 'Hide diagram' : 'Show diagram'}
-            </button>
-          </div>
+              <div className="mt-2 flex items-center justify-between text-[11px] text-ink/40">
+                <span>Showing {filtered.length} of {rows.length} rows</span>
+                <button
+                  onClick={() => setShowDiagram(v => !v)}
+                  className="text-blueprint hover:underline"
+                >
+                  {showDiagram ? 'Hide diagram' : 'Show diagram'}
+                </button>
+              </div>
 
-          {showDiagram && <ComparisonDiagram rows={rows} />}
+              {showDiagram && <ComparisonDiagram rows={rows} />}
+            </>
+          )}
         </>
       )}
     </div>
