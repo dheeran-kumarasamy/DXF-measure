@@ -7,7 +7,6 @@ import './styles/table-freeze.css'
 import './styles/platformTheme.css'
 
 import { RequireAuth, RequireBuilderProfile, useAuth } from './auth/AuthContext.jsx'
-import GlobalLoadingOverlay from './components/GlobalLoadingOverlay'
 import FingerInAirEstimator from './components/FingerInAirEstimator'
 import { PublicLayout } from './components/ui/PublicLayout'
 import { PortalShell } from './components/ui/PortalShell'
@@ -175,7 +174,6 @@ export default function PlatformAppRoutes({
 }) {
   return (
     <div className="platform-shell">
-      <GlobalLoadingOverlay />
       <Routes>
         <Route path="/landing" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
