@@ -19,6 +19,9 @@ export default function ResultsPanel({
   onRequirementsSaved,
   initialProjectId = '',
   onBoqGenerated,
+  activeFloorLabel = '',
+  floorList = [],
+  floorTakeoffs = null,
 }) {
   // One authoritative geometry report (flat schema). Defensive fallback for the
   // older nested {geometry} shape.
@@ -53,11 +56,19 @@ export default function ResultsPanel({
     <section className="mt-8 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="num text-sm text-ink/70">{fileName}</h2>
+          <h2 className="num text-sm text-ink/70">
+            {activeFloorLabel ? <strong className="mr-2 text-ink">{activeFloorLabel} ·</strong> : null}
+            {fileName}
+          </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink/40">
             <span className="inline-flex items-center gap-1 rounded-full bg-blueprint/10 px-2 py-0.5 font-medium text-blueprint">
               <ShieldCheck size={12} /> Geometry-driven (authoritative)
             </span>
+            {r.combined_count > 1 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">
+                Combined from {r.combined_count} DXF plans
+              </span>
+            )}
             <span>source units: {r.source_units}</span>
             {scheduleSource && <span>· schedule: {scheduleSource}</span>}
           </div>
@@ -141,6 +152,9 @@ export default function ResultsPanel({
             onRequirementsSaved={onRequirementsSaved}
             initialProjectId={initialProjectId}
             onBoqGenerated={onBoqGenerated}
+            activeFloorLabel={activeFloorLabel}
+            floorList={floorList}
+            floorTakeoffs={floorTakeoffs}
           />
         </div>
         {showDrawing && (

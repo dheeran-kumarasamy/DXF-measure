@@ -10,6 +10,7 @@ import {
   savePlanRequirementsRecord,
 } from './dxfToBoqMapper.js'
 import { buildAbstractEstimateBoqItems } from './abstractEstimateTemplate.js'
+import { buildMultiFloorBoq } from './floorTakeoff.js'
 
 const STAGE_OPTIONS = [
   'Ground Floor',
@@ -25,6 +26,9 @@ export default function PushToBoqPanel({
   onRequirementsSaved,
   initialProjectId = '',
   onBoqGenerated,
+  activeFloorLabel = '',
+  floorList = [],
+  floorTakeoffs = null,
 }) {
   const {
     platformUser,
@@ -64,7 +68,29 @@ export default function PushToBoqPanel({
   const [pushError, setPushError] = useState('')
   const [pushResult, setPushResult] = useState(null)
 
+  const hasMultiFloorContext = Boolean(
+    floorTakeoffs &&
+      Array.isArray(floorList) &&
+      floorList.length > 0 &&
+      floorList.some((f) => Boolean(floorTakeoffs[f.key]?.combined)),
+  )
+
+  useEffect(() => {
+    if (activeFloorLabel && STAGE_OPTIONS.includes(activeFloorLabel)) {
+      setStageName(activeFloorLabel)
+    } else if (activeFloorLabel) {
+      setStageName(activeFloorLabel)
+    }
+  }, [activeFloorLabel])
+
   const mapped = useMemo(() => {
+    if (hasMultiFloorContext) {
+      return buildMultiFloorBoq(floorTakeoffs, floorList, {
+        targetSystem,
+        includeColumns,
+        includeOpenings,
+      })
+    }
     if (targetSystem === 'abstract_estimate') {
       return buildAbstractEstimateBoqItems(result, {
         stageName,
@@ -78,7 +104,7 @@ export default function PushToBoqPanel({
       includeColumns,
       includeOpenings,
     })
-  }, [result, targetSystem, stageName, includeColumns, includeOpenings])
+  }, [hasMultiFloorContext, floorTakeoffs, floorList, result, targetSystem, stageName, includeColumns, includeOpenings])
 
   useEffect(() => {
     const defaultTitle = String(mapped.file || 'DXF Plan').replace(/\.dxf$/i, '')
@@ -294,6 +320,31 @@ export default function PushToBoqPanel({
         </div>
       </div>
 
+      {hasMultiFloorContext && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-paper/60 px-3 py-2 text-xs">
+          <span className="font-semibold text-ink/70">Included Floors in BOQ:</span>
+          {floorList.map((fl) => {
+            const entry = floorTakeoffs?.[fl.key]
+            const cnt = entry?.files?.length || 0
+            return cnt > 0 ? (
+              <span
+                key={fl.key}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-medium text-emerald-800"
+              >
+                {fl.label} ({cnt} DXF{cnt > 1 ? 's combined' : ''})
+              </span>
+            ) : (
+              <span
+                key={fl.key}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-500"
+              >
+                {fl.label} (not uploaded)
+              </span>
+            )
+          })}
+        </div>
+      )}
+
       <div className="mt-4 grid gap-3 sm:grid-cols-4">
         <label className="text-xs font-medium text-ink/70 sm:col-span-2">
           Project / Requirement Label
@@ -305,18 +356,24 @@ export default function PushToBoqPanel({
           />
         </label>
         <label className="text-xs font-medium text-ink/70">
-          BOQ Stage
-          <select
-            value={stageName}
-            onChange={(e) => setStageName(e.target.value)}
-            className="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink focus:border-blueprint focus:outline-none"
-          >
-            {STAGE_OPTIONS.map((stage) => (
-              <option key={stage} value={stage}>
-                {stage}
-              </option>
-            ))}
-          </select>
+          {hasMultiFloorContext ? 'BOQ Floors Scope' : 'BOQ Stage'}
+          {hasMultiFloorContext ? (
+            <div className="mt-1 rounded-md border border-border bg-paper px-2.5 py-1.5 text-xs font-medium text-ink/70">
+              {mapped.floorsIncluded?.length || 0} / {floorList.length} floors uploaded
+            </div>
+          ) : (
+            <select
+              value={stageName}
+              onChange={(e) => setStageName(e.target.value)}
+              className="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink focus:border-blueprint focus:outline-none"
+            >
+              {[...new Set([...STAGE_OPTIONS, ...(activeFloorLabel ? [activeFloorLabel] : [])])].map((stage) => (
+                <option key={stage} value={stage}>
+                  {stage}
+                </option>
+              ))}
+            </select>
+          )}
         </label>
         <div className="flex flex-col justify-end gap-1.5 text-xs text-ink/75">
           <label className="inline-flex items-center gap-2">
@@ -359,6 +416,7 @@ export default function PushToBoqPanel({
               <thead className="sticky top-0 bg-paper">
                 <tr className="border-b border-border bg-paper/95 uppercase tracking-wide text-ink/50">
                   {targetSystem === 'abstract_estimate' && <th className="px-3 py-2">Sl.No</th>}
+                  {hasMultiFloorContext && <th className="px-3 py-2">Floor</th>}
                   <th className="px-3 py-2">BOQ Item</th>
                   <th className="px-3 py-2">Heading</th>
                   <th className="px-3 py-2 text-right">Qty</th>
@@ -383,6 +441,9 @@ export default function PushToBoqPanel({
                   >
                     {targetSystem === 'abstract_estimate' && (
                       <td className="num px-3 py-2 font-mono text-[11px] text-ink/55">{row.slNo || idx + 1}</td>
+                    )}
+                    {hasMultiFloorContext && (
+                      <td className="whitespace-nowrap px-3 py-2 text-[11px] font-medium text-ink/70">{row.stageName}</td>
                     )}
                     <td className="px-3 py-2 font-medium text-ink">{row.item}</td>
                     <td className="px-3 py-2 text-ink/60">
@@ -620,7 +681,8 @@ export default function PushToBoqPanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
                     <CheckCircle2 size={14} />
-                    Generated Draft BOQ v{pushResult.boq.version_number} ({mapped.items.length} items — Pending Validation)
+                    Generated Draft BOQ v{pushResult.boq.version_number} ({mapped.items.length} items
+                    {hasMultiFloorContext ? ` across ${mapped.floorsIncluded?.length || 1} floor(s)` : ''} — Pending Validation)
                   </span>
                   <Link
                     to={`/architect/project/${pushResult.boq.project_id}/validate-boq?version=${pushResult.boq.version_number}`}

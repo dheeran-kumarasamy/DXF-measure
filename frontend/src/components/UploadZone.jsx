@@ -8,7 +8,15 @@ const HEIGHT_PRESETS = [
   { mm: 3658, label: "3658 mm (12′)" },
 ]
 
-export default function UploadZone({ onAnalyze, phase, error }) {
+export default function UploadZone({
+  onAnalyze,
+  phase,
+  error,
+  selectedFloorLabel = '',
+  hasExistingFloorPlan = false,
+  existingFileNames = [],
+  resetKey = '',
+}) {
   const [file, setFile] = useState(null)
   const [wallHeight, setWallHeight] = useState(3353)
   const [profile, setProfile] = useState('default')
@@ -25,10 +33,16 @@ export default function UploadZone({ onAnalyze, phase, error }) {
       .catch(() => setProfiles(['default']))
   }, [])
 
+  useEffect(() => {
+    setFile(null)
+    if (inputRef.current) inputRef.current.value = ''
+  }, [resetKey])
+
   function pick(f) {
     if (!f) return
     if (!f.name.toLowerCase().endsWith('.dxf')) return
     setFile(f)
+    if (inputRef.current) inputRef.current.value = ''
   }
 
   function onDrop(e) {
@@ -72,17 +86,38 @@ export default function UploadZone({ onAnalyze, phase, error }) {
         />
 
         {file ? (
-          <div className="flex items-center gap-3 text-ink">
-            <FileBox className="text-blueprint" size={22} />
-            <span className="num text-sm">{file.name}</span>
+          <div className="flex flex-col items-center gap-1.5 text-ink">
+            <div className="flex items-center gap-3">
+              <FileBox className="text-blueprint" size={22} />
+              <span className="num text-sm">{file.name}</span>
+            </div>
+            {selectedFloorLabel && (
+              <span className="text-xs text-ink/55">
+                Target floor: <strong>{selectedFloorLabel}</strong>
+                {hasExistingFloorPlan ? ' · you will be asked to Add or Replace' : ''}
+              </span>
+            )}
           </div>
         ) : (
           <>
             <UploadCloud className="mb-3 text-blueprint" size={34} />
             <p className="text-sm font-medium">
-              Drop a <span className="text-blueprint">.dxf</span> file here
+              {selectedFloorLabel ? (
+                <>
+                  Drop a <span className="text-blueprint">.dxf</span> file for{' '}
+                  <span className="text-blueprint">{selectedFloorLabel}</span>
+                </>
+              ) : (
+                <>
+                  Drop a <span className="text-blueprint">.dxf</span> file here
+                </>
+              )}
             </p>
-            <p className="mt-1 text-xs text-ink/50">or click to browse</p>
+            <p className="mt-1 text-xs text-ink/50">
+              {hasExistingFloorPlan && existingFileNames.length > 0
+                ? `Existing plan: ${existingFileNames.join(' + ')} — uploading a new DXF will ask Add or Replace`
+                : 'or click to browse'}
+            </p>
           </>
         )}
       </div>
@@ -163,7 +198,7 @@ export default function UploadZone({ onAnalyze, phase, error }) {
           disabled={!file || busy}
           className="rounded-md bg-blueprint px-5 py-2 text-sm font-semibold text-white transition-opacity disabled:opacity-40"
         >
-          Measure
+          {selectedFloorLabel ? `Measure ${selectedFloorLabel}` : 'Measure'}
         </button>
       </div>
     </section>

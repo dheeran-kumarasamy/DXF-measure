@@ -147,9 +147,10 @@ function extractDxfQuantities(analysisResult, options = {}) {
   }
 }
 
-function buildBasementTemplateRows(extracted, includeColumns) {
-  const stageA = 'Upto Basement'
-  const stageB = 'Above Basement'
+function buildBasementTemplateRows(extracted, includeColumns, options = {}) {
+  const label = options.displayFloorLabel || 'Basement'
+  const stageA = label === 'Basement' ? 'Upto Basement' : `${label} — Upto Basement`
+  const stageB = label === 'Basement' ? 'Above Basement' : `${label} — Above Basement`
   const {
     thickBrickVolFt3,
     thickBrickVolM3,
@@ -273,18 +274,22 @@ function buildBasementTemplateRows(extracted, includeColumns) {
   return rows
 }
 
-function buildStandardFloorTemplateRows(extracted, { stageName, targetSystem, includeColumns, includeOpenings }) {
+function buildStandardFloorTemplateRows(extracted, { stageName, targetSystem, includeColumns, includeOpenings, sectionCode: sectionCodeOverride, isTopFloor: isTopFloorOverride }) {
   const isMetric = targetSystem === 'metric_sor'
   const isGround = stageName === 'Ground Floor'
-  const isTopFloor = stageName === 'Third Floor' || stageName === 'Terrace'
+  const isTopFloor =
+    typeof isTopFloorOverride === 'boolean'
+      ? isTopFloorOverride
+      : stageName === 'Third Floor' || stageName === 'Terrace'
   const sectionCode =
-    stageName === 'Ground Floor'
+    sectionCodeOverride ||
+    (stageName === 'Ground Floor'
       ? 'C'
       : stageName === 'First Floor'
         ? 'D'
         : stageName === 'Second Floor'
           ? 'E'
-          : 'F'
+          : 'F')
 
   const {
     thickBrickAreaSft,
@@ -506,12 +511,16 @@ export function buildAbstractEstimateBoqItems(analysisResult, options = {}) {
 
   const floorRows =
     stageName === 'Basement'
-      ? buildBasementTemplateRows(extracted, includeColumns)
+      ? buildBasementTemplateRows(extracted, includeColumns, {
+          displayFloorLabel: options.displayFloorLabel,
+        })
       : buildStandardFloorTemplateRows(extracted, {
           stageName,
           targetSystem,
           includeColumns,
           includeOpenings,
+          sectionCode: options.sectionCode,
+          isTopFloor: options.isTopFloor,
         })
 
   const previewRows = includeMiscellaneous
