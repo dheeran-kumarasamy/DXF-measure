@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { pageStyles } from "../../layouts/pageStyles";
+import { ArrowLeft, Building2, CheckCircle2, Images, Settings2, Trash2, Upload, User } from "lucide-react";
 import { apiUrl } from "../../services/api";
-import { ConstructionIllustration } from "../../components/ConstructionIllustration";
 
 interface ProfileForm {
   companyName: string;
@@ -58,6 +57,16 @@ function formatIndianPhone(value: string): string {
   return `+91 ${localNumber}`;
 }
 
+function Required() {
+  return <span className="ml-0.5 text-red-600">*</span>;
+}
+
+function focusAndScroll(target: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 export default function BuilderProfileSetupPage() {
   const navigate = useNavigate();
   const didLoadRef = useRef(false);
@@ -71,66 +80,6 @@ export default function BuilderProfileSetupPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
-
-  const shellStyle = {
-    ...pageStyles.card,
-    padding: 0,
-    borderRadius: 14,
-    overflow: "hidden" as const,
-  };
-  const heroStyle = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "1rem",
-    padding: "1.1rem 1.35rem",
-    background: "linear-gradient(120deg, rgba(229, 246, 245, 0.95), rgba(248, 252, 255, 0.9))",
-    borderBottom: "1px solid #d9e2ec",
-  };
-  const infoBandStyle = {
-    padding: "0.8rem 1.35rem",
-    borderBottom: "1px solid #d9e2ec",
-    background: "#f8fafc",
-    display: "grid",
-    gap: 6,
-  };
-  const formShellStyle = {
-    margin: "1rem 1.35rem 1.25rem",
-    border: "1px solid #d9e2ec",
-    borderRadius: 12,
-    background: "#ffffff",
-    padding: "0.9rem",
-  };
-  const sectionCardStyle = {
-    border: "1px solid #d9e2ec",
-    borderRadius: 12,
-    background: "#f8fafc",
-    padding: "0.9rem",
-    display: "grid",
-    gap: 10,
-  };
-  const sectionTitleStyle = {
-    margin: 0,
-    color: "#102a43",
-    fontSize: 15,
-    fontWeight: 700,
-    letterSpacing: "0.01em",
-  };
-  const sectionHintStyle = {
-    margin: 0,
-    color: "#486581",
-    fontSize: 12,
-    lineHeight: 1.45,
-  };
-  const fieldGridStyle = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-    gap: 10,
-  };
-  const fieldWrapStyle = {
-    display: "grid",
-    gap: 6,
-  };
 
   useEffect(() => {
     if (didLoadRef.current) return;
@@ -335,192 +284,252 @@ export default function BuilderProfileSetupPage() {
     }
   }
 
+  const profileComplete =
+    typeof window !== "undefined" && localStorage.getItem("builder_profile_complete") === "1";
+
   if (initialLoading) {
     return (
-      <div className="builder-theme builder-page" style={pageStyles.page}>
-        <div className="builder-surface" style={shellStyle}>
-          <div style={heroStyle}>
-            <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#102a43", letterSpacing: "-0.3px" }}>
-              Builder Profile
-            </h2>
-            <div style={{ width: "260px", maxWidth: "100%", opacity: 0.3, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
-              <ConstructionIllustration type="tools" />
-            </div>
+      <div className="builder-theme space-y-4">
+        <div className="panel p-5 sm:p-6">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · Builder Workspace
           </div>
-          <div style={{ padding: "1rem 1.35rem" }}>
-            <p style={pageStyles.subtitle}>Loading profile...</p>
-          </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Company Profile
+          </h1>
+          <p className="mt-2 text-sm font-medium text-[#64748b]">Loading your profile...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="builder-theme builder-page" style={pageStyles.page}>
-      <div className="builder-surface" style={shellStyle}>
-        <div style={heroStyle}>
-          <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#102a43", letterSpacing: "-0.3px" }}>
-            Builder Profile
-          </h2>
-          <div style={{ width: "320px", maxWidth: "100%", opacity: 0.3, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
-            <ConstructionIllustration type="building" />
+    <div className="builder-theme space-y-4">
+      {/* Workspace Hero */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · Builder Workspace
           </div>
-        </div>
-
-        <div style={infoBandStyle}>
-          <p style={{ margin: 0, color: "#334e68", fontSize: 12, fontWeight: 800, letterSpacing: "0.08em" }}>PROFILE SETUP</p>
-          <p style={{ margin: 0, color: "#486581", fontSize: 14 }}>
-            Complete your profile so architects can discover and evaluate your work. Required fields must be filled to access the dashboard.
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Company Profile
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+            Complete your firm details so architects can discover and evaluate your work. Required fields must be filled to access the pipeline dashboard.
           </p>
         </div>
+        {profileComplete ? (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              onClick={() => navigate("/builder")}
+            >
+              <ArrowLeft size={15} />
+              Back to Dashboard
+            </button>
+          </div>
+        ) : null}
+      </div>
 
-        <form className="lively-form" style={formShellStyle} onSubmit={handleSave}>
-          <div
-            style={{
-              marginBottom: 10,
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 8,
-            }}
+      {/* Section Jump Pills */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { label: "1. Identity", href: "#profile-identity" },
+          { label: "2. Operations", href: "#profile-operations" },
+          { label: "3. Portfolio", href: "#profile-portfolio" },
+          { label: "4. Preferences", href: "#profile-preferences" },
+        ].map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            className="inline-flex items-center rounded-full border border-[#1e293b]/10 bg-white px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-[#1e293b] shadow-soft transition-colors hover:border-[#A8AE8A] hover:text-[#788054]"
+            style={{ textDecoration: "none" }}
           >
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#0f766e", background: "#ccfbf1", border: "1px solid #99f6e4", borderRadius: 999, padding: "4px 9px" }}>Identity</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#0369a1", background: "#e0f2fe", border: "1px solid #bae6fd", borderRadius: 999, padding: "4px 9px" }}>Operations</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#7c3aed", background: "#f3e8ff", border: "1px solid #e9d5ff", borderRadius: 999, padding: "4px 9px" }}>Portfolio</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#334155", background: "#f1f5f9", border: "1px solid #d9e2ec", borderRadius: 999, padding: "4px 9px" }}>Preferences</span>
+            {item.label}
+          </a>
+        ))}
+      </div>
+
+      <form onSubmit={handleSave} className="space-y-4">
+        {/* Section 1: Identity */}
+        <section id="profile-identity" className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3 border-b border-[#1e293b]/10 pb-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+              <User size={18} />
+            </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                1. Builder Identity
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                Core details architects review first when shortlisting builders.
+              </p>
+            </div>
           </div>
 
-          <section style={sectionCardStyle}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <SectionIcon kind="identity" />
-              <h3 style={sectionTitleStyle}>1. Builder Identity</h3>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="builder-company-name" className="block text-[13px] font-semibold text-[#1e293b]">
+                Company / Firm Name <Required />
+              </label>
+              <input
+                id="builder-company-name"
+                ref={companyNameRef}
+                className="posh-input"
+                type="text"
+                placeholder="e.g. Sharma Constructions"
+                value={form.companyName}
+                onChange={(e) => set("companyName", e.target.value)}
+                required
+              />
             </div>
-            <p style={sectionHintStyle}>Add the core details architects use first when shortlisting builders.</p>
-            <div style={fieldGridStyle}>
-              <div style={fieldWrapStyle}>
-                <label style={labelStyle}>
-                  Company / Firm Name <Required />
-                </label>
-                <input
-                  ref={companyNameRef}
-                  style={pageStyles.input}
-                  type="text"
-                  placeholder="e.g. Sharma Constructions"
-                  value={form.companyName}
-                  onChange={(e) => set("companyName", e.target.value)}
-                  required
-                />
-              </div>
 
-              <div style={fieldWrapStyle}>
-                <label style={labelStyle}>
-                  Contact Phone <Required />
-                </label>
-                <input
-                  ref={contactPhoneRef}
-                  style={pageStyles.input}
-                  type="tel"
-                  placeholder="e.g. +91 8765434556"
-                  value={form.contactPhone}
-                  onChange={(e) => set("contactPhone", formatIndianPhone(e.target.value))}
-                  onBlur={(e) => set("contactPhone", formatIndianPhone(e.target.value))}
-                  onKeyDown={(e) => {
-                    if (e.ctrlKey || e.metaKey || e.altKey) return;
-                    if (e.key.length !== 1) return;
-                    if (!/[0-9+\-\s]/.test(e.key)) {
-                      e.preventDefault();
-                    }
-                  }}
-                  inputMode="numeric"
-                  required
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label htmlFor="builder-contact-phone" className="block text-[13px] font-semibold text-[#1e293b]">
+                Contact Phone <Required />
+              </label>
+              <input
+                id="builder-contact-phone"
+                ref={contactPhoneRef}
+                className="posh-input tabular-mono"
+                type="tel"
+                placeholder="e.g. +91 8765434556"
+                value={form.contactPhone}
+                onChange={(e) => set("contactPhone", formatIndianPhone(e.target.value))}
+                onBlur={(e) => set("contactPhone", formatIndianPhone(e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.ctrlKey || e.metaKey || e.altKey) return;
+                  if (e.key.length !== 1) return;
+                  if (!/[0-9+\-\s]/.test(e.key)) {
+                    e.preventDefault();
+                  }
+                }}
+                inputMode="numeric"
+                required
+              />
             </div>
-          </section>
+          </div>
+        </section>
 
-          <section style={{ ...sectionCardStyle, marginTop: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <SectionIcon kind="operations" />
-              <h3 style={sectionTitleStyle}>2. Work Scope & Capacity</h3>
+        {/* Section 2: Operations */}
+        <section id="profile-operations" className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3 border-b border-[#1e293b]/10 pb-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+              <Building2 size={18} />
+            </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                2. Work Scope &amp; Capacity
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                Clarify where you operate and the project types and scale you deliver.
+              </p>
             </div>
-            <p style={sectionHintStyle}>Clarify where you operate and the type/size of projects you can handle.</p>
-            <div style={fieldGridStyle}>
-              <div style={fieldWrapStyle}>
-                <label style={labelStyle}>
-                  Service Locations <Required />
-                </label>
-                <input
-                  ref={serviceLocationsRef}
-                  style={pageStyles.input}
-                  type="text"
-                  placeholder="e.g. Mumbai, Pune, Thane"
-                  value={form.serviceLocations}
-                  onChange={(e) => set("serviceLocations", e.target.value)}
-                  required
-                />
-              </div>
+          </div>
 
-              <div style={fieldWrapStyle}>
-                <label style={labelStyle}>
-                  Specialties <Required />
-                </label>
-                <input
-                  ref={specialtiesRef}
-                  style={pageStyles.input}
-                  type="text"
-                  placeholder="e.g. Residential, Interiors, Commercial"
-                  value={form.specialties}
-                  onChange={(e) => set("specialties", e.target.value)}
-                  required
-                />
-              </div>
-
-              <div style={fieldWrapStyle}>
-                <label style={labelStyle}>Team Size (optional)</label>
-                <input
-                  style={pageStyles.input}
-                  type="number"
-                  min={1}
-                  placeholder="e.g. 25"
-                  value={form.teamSize}
-                  onChange={(e) => set("teamSize", e.target.value)}
-                />
-              </div>
-
-              <div style={fieldWrapStyle}>
-                <label style={labelStyle}>Minimum Project Budget (₹, optional)</label>
-                <input
-                  style={pageStyles.input}
-                  type="number"
-                  min={0}
-                  placeholder="e.g. 500000"
-                  value={form.minProjectBudget}
-                  onChange={(e) => set("minProjectBudget", e.target.value)}
-                />
-              </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="builder-locations" className="block text-[13px] font-semibold text-[#1e293b]">
+                Service Locations <Required />
+              </label>
+              <input
+                id="builder-locations"
+                ref={serviceLocationsRef}
+                className="posh-input"
+                type="text"
+                placeholder="e.g. Chennai, Coimbatore, Madurai"
+                value={form.serviceLocations}
+                onChange={(e) => set("serviceLocations", e.target.value)}
+                required
+              />
             </div>
-          </section>
 
-          <section style={{ ...sectionCardStyle, marginTop: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <SectionIcon kind="portfolio" />
-              <h3 style={sectionTitleStyle}>3. Portfolio & Experience</h3>
+            <div className="space-y-1.5">
+              <label htmlFor="builder-specialties" className="block text-[13px] font-semibold text-[#1e293b]">
+                Specialties <Required />
+              </label>
+              <input
+                id="builder-specialties"
+                ref={specialtiesRef}
+                className="posh-input"
+                type="text"
+                placeholder="e.g. Residential, Interiors, Commercial"
+                value={form.specialties}
+                onChange={(e) => set("specialties", e.target.value)}
+                required
+              />
             </div>
-            <p style={sectionHintStyle}>Show your strongest work so architects can evaluate quality quickly.</p>
 
-            <div style={fieldWrapStyle}>
-              <label style={labelStyle}>Past Projects (optional)</label>
+            <div className="space-y-1.5">
+              <label htmlFor="builder-team-size" className="block text-[13px] font-semibold text-[#1e293b]">
+                Team Size <span className="font-normal text-[#64748b]">(optional)</span>
+              </label>
+              <input
+                id="builder-team-size"
+                className="posh-input tabular-mono"
+                type="number"
+                min={1}
+                placeholder="e.g. 25"
+                value={form.teamSize}
+                onChange={(e) => set("teamSize", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="builder-min-budget" className="block text-[13px] font-semibold text-[#1e293b]">
+                Minimum Project Budget (₹) <span className="font-normal text-[#64748b]">(optional)</span>
+              </label>
+              <input
+                id="builder-min-budget"
+                className="posh-input tabular-mono"
+                type="number"
+                min={0}
+                placeholder="e.g. 500000"
+                value={form.minProjectBudget}
+                onChange={(e) => set("minProjectBudget", e.target.value)}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Portfolio */}
+        <section id="profile-portfolio" className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3 border-b border-[#1e293b]/10 pb-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+              <Images size={18} />
+            </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                3. Portfolio &amp; Experience
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                Showcase completed builds so architects can assess quality quickly.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="builder-past-projects" className="block text-[13px] font-semibold text-[#1e293b]">
+                Past Projects <span className="font-normal text-[#64748b]">(optional)</span>
+              </label>
               <textarea
-                style={{ ...pageStyles.input, minHeight: 92, resize: "vertical" } as React.CSSProperties}
-                placeholder="Briefly describe notable completed projects"
+                id="builder-past-projects"
+                className="posh-input min-h-[104px] py-2.5 resize-y"
+                placeholder="Briefly describe notable completed projects, square footage, and delivery timelines"
                 value={form.pastProjects}
                 onChange={(e) => set("pastProjects", e.target.value)}
               />
             </div>
 
-            <div style={fieldWrapStyle}>
-              <label style={labelStyle}>Portfolio Links (optional)</label>
+            <div className="space-y-1.5">
+              <label htmlFor="builder-portfolio-links" className="block text-[13px] font-semibold text-[#1e293b]">
+                Portfolio Links <span className="font-normal text-[#64748b]">(optional)</span>
+              </label>
               <input
-                style={pageStyles.input}
+                id="builder-portfolio-links"
+                className="posh-input"
                 type="text"
                 placeholder="e.g. https://portfolio.example.com, https://drive.google.com/..."
                 value={form.portfolioLinks}
@@ -528,33 +537,47 @@ export default function BuilderProfileSetupPage() {
               />
             </div>
 
-            <div style={fieldWrapStyle}>
-              <label style={labelStyle}>Portfolio Photos (max 10, up to 5MB each)</label>
-              <input
-                style={pageStyles.input}
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handlePhotoSelection}
-              />
+            <div className="space-y-1.5">
+              <label htmlFor="builder-portfolio-photos" className="block text-[13px] font-semibold text-[#1e293b]">
+                Portfolio Photos <span className="font-normal text-[#64748b]">(max 10, up to 5MB each)</span>
+              </label>
+              <div className="rounded-xl border border-dashed border-[#1e293b]/20 bg-[#f8fafc] p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white border border-[#1e293b]/10 text-[#1e293b]">
+                  <Upload size={18} />
+                </span>
+                <input
+                  id="builder-portfolio-photos"
+                  className="w-full text-sm text-[#1e293b] file:mr-3 file:rounded-lg file:border-0 file:bg-[#1e293b] file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-[#A8AE8A] file:cursor-pointer"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handlePhotoSelection}
+                />
+              </div>
             </div>
 
             {form.portfolioPhotos.length > 0 && (
-              <div style={{ display: "grid", gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: "#374151" }}>Saved Photos</span>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 10 }}>
+              <div className="space-y-2.5">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                  Saved Photos ({form.portfolioPhotos.length})
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                   {form.portfolioPhotos.map((photoPath) => (
-                    <div key={photoPath} style={{ display: "grid", gap: 6 }}>
+                    <div
+                      key={photoPath}
+                      className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-2 space-y-2"
+                    >
                       <img
                         src={apiUrl(`/uploads/${photoPath}`)}
                         alt="Portfolio"
-                        style={{ width: "100%", height: 88, objectFit: "cover", borderRadius: 8, border: "1px solid #d1d5db" }}
+                        className="h-24 w-full rounded-lg object-cover border border-[#1e293b]/10 bg-white"
                       />
                       <button
                         type="button"
-                        style={{ ...pageStyles.secondaryBtn, fontSize: 12, minHeight: 30 }}
+                        className="posh-btn-ghost w-full !min-h-[34px] !px-2.5 text-xs"
                         onClick={() => removePortfolioPhoto(photoPath)}
                       >
+                        <Trash2 size={13} />
                         Remove
                       </button>
                     </div>
@@ -564,29 +587,25 @@ export default function BuilderProfileSetupPage() {
             )}
 
             {pendingPhotos.length > 0 && (
-              <div style={{ display: "grid", gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: "#374151" }}>Pending Upload</span>
-                <div style={{ display: "grid", gap: 6 }}>
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                  Pending Upload ({pendingPhotos.length})
+                </div>
+                <div className="space-y-2">
                   {pendingPhotos.map((file, index) => (
                     <div
                       key={`${file.name}-${index}`}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 10,
-                        border: "1px solid #e5e7eb",
-                        borderRadius: 8,
-                        padding: "8px 10px",
-                        background: "#f9fafb",
-                      }}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-3.5 py-2.5"
                     >
-                      <span style={{ fontSize: 12, color: "#374151", overflowWrap: "anywhere" }}>{file.name}</span>
+                      <span className="text-sm font-medium text-[#1e293b] break-all">
+                        {file.name}
+                      </span>
                       <button
                         type="button"
-                        style={{ ...pageStyles.secondaryBtn, fontSize: 12, minHeight: 28, padding: "0 10px" }}
+                        className="posh-btn-ghost !min-h-[32px] !px-3 text-xs shrink-0"
                         onClick={() => removePendingPhoto(index)}
                       >
+                        <Trash2 size={13} />
                         Remove
                       </button>
                     </div>
@@ -594,97 +613,79 @@ export default function BuilderProfileSetupPage() {
                 </div>
               </div>
             )}
-          </section>
+          </div>
+        </section>
 
-          <section style={{ ...sectionCardStyle, marginTop: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <SectionIcon kind="preferences" />
-              <h3 style={sectionTitleStyle}>4. Discovery Preference</h3>
+        {/* Section 4: Preferences */}
+        <section id="profile-preferences" className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3 border-b border-[#1e293b]/10 pb-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+              <Settings2 size={18} />
+            </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                4. Discovery Preference
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                Control whether architects in your organization can browse your profile.
+              </p>
             </div>
-            <label style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={form.isVisibleToArchitects}
-                onChange={(e) => set("isVisibleToArchitects", e.target.checked)}
-              />
-              Make my profile visible to architects in my organization
-            </label>
-          </section>
+          </div>
 
-          {error && <div style={{ ...pageStyles.error, marginTop: 10 }}>{error}</div>}
-          {success && <div style={{ marginTop: 10, color: "#0f766e", fontWeight: 600 }}>{success}</div>}
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-4 py-3 text-sm font-medium text-[#1e293b]">
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0"
+              checked={form.isVisibleToArchitects}
+              onChange={(e) => set("isVisibleToArchitects", e.target.checked)}
+            />
+            <span>Make my profile visible to architects in my organization</span>
+          </label>
+        </section>
 
-          <button style={{ ...pageStyles.primaryBtn, width: "100%", marginTop: 10 }} type="submit" disabled={loading}>
-            {loading ? "Saving…" : "Save & Go to Dashboard"}
-          </button>
-        </form>
-      </div>
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+          >
+            {error}
+          </div>
+        )}
+        {success && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700"
+          >
+            <CheckCircle2 size={16} />
+            {success}
+          </div>
+        )}
+
+        <div className="panel p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm font-medium text-[#64748b]">
+            Changes apply immediately across architect directories and tender invites.
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {profileComplete ? (
+              <button
+                type="button"
+                className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm"
+                onClick={() => navigate("/builder")}
+                disabled={loading}
+              >
+                Cancel
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              className="posh-btn-olive !min-h-[42px] !px-6 text-sm"
+              disabled={loading}
+            >
+              {loading ? "Saving..." : "Save & Go to Dashboard"}
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   );
-}
-
-const labelStyle: React.CSSProperties = {
-  fontSize: 13,
-  fontWeight: 600,
-  color: "#374151",
-};
-
-function focusAndScroll(target: HTMLInputElement | HTMLTextAreaElement | null) {
-  if (!target) return;
-  target.focus({ preventScroll: true });
-  target.scrollIntoView({ behavior: "smooth", block: "center" });
-}
-
-function SectionIcon({ kind }: { kind: "identity" | "operations" | "portfolio" | "preferences" }) {
-  const colors =
-    kind === "identity"
-      ? { bg: "#ccfbf1", stroke: "#0f766e" }
-      : kind === "operations"
-      ? { bg: "#e0f2fe", stroke: "#0369a1" }
-      : kind === "portfolio"
-      ? { bg: "#f3e8ff", stroke: "#7c3aed" }
-      : { bg: "#f1f5f9", stroke: "#334155" };
-
-  return (
-    <span
-      style={{
-        width: 24,
-        height: 24,
-        borderRadius: 999,
-        background: colors.bg,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        border: `1px solid ${colors.stroke}33`,
-      }}
-      aria-hidden="true"
-    >
-      {kind === "identity" ? (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
-        </svg>
-      ) : kind === "operations" ? (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 21h18" />
-          <path d="M5 21V7l7-4 7 4v14" />
-          <path d="M9 12h6" />
-        </svg>
-      ) : kind === "portfolio" ? (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M3 15l5-5 4 4 3-3 6 6" />
-        </svg>
-      ) : (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.7l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.7-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.7.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.7 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.7.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5h.1a1.6 1.6 0 0 0 1.7-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.7v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.5 1z" />
-        </svg>
-      )}
-    </span>
-  );
-}
-
-function Required() {
-  return <span style={{ color: "#e11d48", marginLeft: 2 }}>*</span>;
 }

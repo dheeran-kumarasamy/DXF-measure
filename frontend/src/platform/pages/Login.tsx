@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Calculator, TrendingUp, X } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
@@ -10,10 +10,9 @@ import type { GoogleOAuthResult } from "../services/googleOAuth";
 import { PublicLayout } from "../components/ui/PublicLayout";
 import BrandLogo from "../../components/BrandLogo.jsx";
 
-const AUTH_ROLE_OPTIONS: Array<{ value: "architect" | "builder" | "dealer"; label: string }> = [
+const AUTH_ROLE_OPTIONS: Array<{ value: "architect" | "builder"; label: string }> = [
   { value: "architect", label: "Architect" },
   { value: "builder", label: "Builder" },
-  { value: "dealer", label: "Supplier" },
 ];
 
 export default function Login() {
@@ -24,16 +23,12 @@ export default function Login() {
   const googleConfigLoading = Boolean(dxfAuth?.loading) && !hasGoogleClientId;
 
   const [mode, setMode] = useState<"login" | "register" | "reset">("login");
-  const [registerRole, setRegisterRole] = useState<"architect" | "dealer" | "builder">("architect");
-  const [loginRole, setLoginRole] = useState<"architect" | "builder" | "dealer">("architect");
+  const [registerRole, setRegisterRole] = useState<"architect" | "builder">("architect");
+  const [loginRole, setLoginRole] = useState<"architect" | "builder">("architect");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [organizationName, setOrganizationName] = useState("");
   const [architectPhoneNumber, setArchitectPhoneNumber] = useState("");
-  const [shopName, setShopName] = useState("");
-  const [city, setCity] = useState("");
-  const [dealerCategoryIds, setDealerCategoryIds] = useState<string[]>([]);
-  const [dealerCategories, setDealerCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [builderCompanyName, setBuilderCompanyName] = useState("");
   const [builderPhone, setBuilderPhone] = useState("");
   const [builderLocations, setBuilderLocations] = useState("");
@@ -49,9 +44,6 @@ export default function Login() {
   const resetRoleSpecificFields = useCallback(() => {
     setOrganizationName("");
     setArchitectPhoneNumber("");
-    setShopName("");
-    setCity("");
-    setDealerCategoryIds([]);
     setBuilderCompanyName("");
     setBuilderPhone("");
     setBuilderLocations("");
@@ -69,33 +61,6 @@ export default function Login() {
     setSuccessMessage("");
     setLoading(false);
   }, [resetRoleSpecificFields]);
-
-  useEffect(() => {
-    if (mode !== "register" || registerRole !== "dealer") return;
-
-    fetch(apiUrl("/api/prices/categories"))
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch categories");
-        return safeReadJson(res);
-      })
-      .then((rows) => {
-        const options = Array.isArray(rows)
-          ? rows
-              .map((row: any) => ({
-                id: String(row?.id || ""),
-                name: String(row?.name || ""),
-              }))
-              .filter((row) => row.id && row.name)
-          : [];
-
-        setDealerCategories(options);
-        setDealerCategoryIds((prev) => prev.filter((id) => options.some((opt) => opt.id === id)));
-      })
-      .catch(() => {
-        setDealerCategories([]);
-        setDealerCategoryIds([]);
-      });
-  }, [mode, registerRole]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -228,15 +193,6 @@ export default function Login() {
           serviceLocations: builderLocations.trim() || undefined,
           specialties: builderSpecialties.trim() || undefined,
         };
-      } else {
-        if (dealerCategoryIds.length === 0) {
-          throw new Error("Please select at least one product category.");
-        }
-        payload.dealerData = {
-          shopName: shopName.trim(),
-          city: city.trim() || undefined,
-          productCategoryIds: dealerCategoryIds,
-        };
       }
       const res = await fetch(apiUrl("/auth/register"), {
         method: "POST",
@@ -301,11 +257,11 @@ export default function Login() {
   }
 
   function renderRoleButtons(
-    selectedRole: "architect" | "builder" | "dealer",
-    onSelect: (role: "architect" | "builder" | "dealer") => void,
+    selectedRole: "architect" | "builder",
+    onSelect: (role: "architect" | "builder") => void,
   ) {
     return (
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {AUTH_ROLE_OPTIONS.map((option) => (
           <button
             key={option.value}
@@ -345,16 +301,16 @@ export default function Login() {
               </div>
               <p className="mt-1.5 text-xs font-medium text-[#64748b]">
                 {mode === "login"
-                  ? "Sign in to your Architect, Builder, or Supplier portal"
+                  ? "Sign in to your Architect or Builder portal"
                   : mode === "register"
-                  ? "Create an organization or contractor account"
+                  ? "Create an architect organization or builder account"
                   : "Reset your platform account password"}
               </p>
             </div>
 
             {/* Public tools preview */}
             <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
                 Try Public Tools Before Signing In
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2">
@@ -413,7 +369,7 @@ export default function Login() {
 
             {mode === "login" && (
               <div className="space-y-3">
-                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
                   Continue with Google as
                 </div>
                 {renderRoleButtons(loginRole, setLoginRole)}
@@ -444,8 +400,8 @@ export default function Login() {
 
             {mode === "register" && registrationStep === "form" && (
               <div className="space-y-3">
-                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
-                  Quick Sign Up with Google ({registerRole === "dealer" ? "Supplier" : registerRole})
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                  Quick Sign Up with Google ({registerRole})
                 </div>
                 {renderRoleButtons(registerRole, setRegisterRole)}
                 {hasGoogleClientId ? (
@@ -560,7 +516,7 @@ export default function Login() {
                       onChange={(e) => setArchitectPhoneNumber(e.target.value)}
                     />
                   </>
-                ) : registerRole === "builder" ? (
+                ) : (
                   <>
                     <input
                       className="posh-input"
@@ -594,62 +550,6 @@ export default function Login() {
                       onChange={(e) => setBuilderSpecialties(e.target.value)}
                       required
                     />
-                  </>
-                ) : (
-                  <>
-                    <input
-                      className="posh-input"
-                      type="text"
-                      placeholder="Shop Name"
-                      value={shopName}
-                      onChange={(e) => setShopName(e.target.value)}
-                      required
-                    />
-                    <input
-                      className="posh-input"
-                      type="text"
-                      placeholder="City (optional)"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                    />
-                    <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-3">
-                      <div className="mb-2 text-xs font-bold text-[#1e293b]">
-                        Products Dealt In
-                      </div>
-                      {dealerCategories.length === 0 ? (
-                        <div className="text-xs font-medium text-[#64748b]">No categories available</div>
-                      ) : (
-                        <div className="grid gap-2">
-                          {dealerCategories.map((category) => {
-                            const checked = dealerCategoryIds.includes(category.id);
-                            return (
-                              <label
-                                key={category.id}
-                                className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#1e293b]"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={(e) => {
-                                    if (e.target.checked) {
-                                      setDealerCategoryIds((prev) => [...prev, category.id]);
-                                    } else {
-                                      setDealerCategoryIds((prev) =>
-                                        prev.filter((id) => id !== category.id),
-                                      );
-                                    }
-                                  }}
-                                />
-                                <span>{category.name}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-[11px] font-medium text-[#64748b]">
-                      Select at least one category.
-                    </p>
                   </>
                 )}
               </div>
@@ -710,7 +610,7 @@ export default function Login() {
           >
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
                   Instant Plinth Cost Tool
                 </div>
                 <h3 className="text-lg font-bold text-[#1e293b]">Quick Estimate</h3>

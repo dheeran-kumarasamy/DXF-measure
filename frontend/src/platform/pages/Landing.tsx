@@ -461,7 +461,7 @@ export default function Landing() {
                 onClick={() => setAudience("builder")}
                 className={audience === "builder" ? "posh-tab-selected" : "posh-tab-unselected"}
               >
-                For Builders &amp; Suppliers
+                For Builders
               </button>
             </div>
           </div>

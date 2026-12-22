@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock, FolderKanban, RefreshCw } from "lucide-react";
-import { pageStyles } from "../../layouts/pageStyles";
+import { Building2, CheckCircle2, Clock, FileSpreadsheet, FolderKanban, Package, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { apiUrl } from "../../services/api";
 import { KpiCard } from "../../components/ui/KpiCard";
@@ -113,14 +112,14 @@ export default function BuilderDashboard() {
     const pillVariant = tone === "invited" ? "accent" : tone === "progress" ? "warning" : "success";
 
     return (
-      <div className="panel p-4 space-y-3 bg-[#f8fafc]">
+      <div className="rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 border-b border-[#1e293b]/10 pb-2.5">
           <strong className="text-sm font-bold text-[#1e293b]">{title}</strong>
           <StatusPill variant={pillVariant}>{rows.length}</StatusPill>
         </div>
 
         {rows.length === 0 ? (
-          <div className="py-4 text-center text-xs font-medium text-[#64748b]">
+          <div className="rounded-xl border border-dashed border-[#1e293b]/15 bg-white px-3 py-6 text-center text-sm font-medium text-[#64748b]">
             No projects in this stage.
           </div>
         ) : (
@@ -132,25 +131,27 @@ export default function BuilderDashboard() {
               return (
                 <div
                   key={projectVersionKey(project)}
-                  className="panel p-3.5 flex flex-wrap items-center justify-between gap-3"
+                  className="panel p-4 flex flex-col gap-3"
                 >
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm text-[#1e293b] truncate">
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-sm font-bold leading-snug text-[#1e293b] break-words">
                       {projectLabel(project)}
                     </div>
-                    <div className="mt-0.5 text-xs font-medium text-[#64748b]">
-                      {project.site_address || "No site address"}
+                    <div className="text-[13px] font-medium leading-relaxed text-[#64748b] break-words">
+                      {project.site_address || "No site address provided"}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="posh-btn-olive !min-h-[36px] !px-3.5 text-xs"
-                    onClick={() =>
-                      navigate(`/builder/apply-pricing?projectId=${encodeURIComponent(project.id)}${versionQuery}`)
-                    }
-                  >
-                    Apply Pricing
-                  </button>
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      className="posh-btn-olive !min-h-[38px] !px-4 text-sm w-full sm:w-auto"
+                      onClick={() =>
+                        navigate(`/builder/apply-pricing?projectId=${encodeURIComponent(project.id)}${versionQuery}`)
+                      }
+                    >
+                      Apply Pricing
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -164,38 +165,40 @@ export default function BuilderDashboard() {
     <div className="builder-theme space-y-4">
       {/* Header Panel */}
       <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
             PlanOHub.in · Builder Workspace
           </div>
-          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.1] text-[#1e293b]">
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
             Builder Pipeline Dashboard
           </h1>
-          <p className="mt-1.5 text-sm font-medium text-[#64748b]">
+          <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
             Track architect-invited BOQs, apply base pricing and margins, and submit competitive tenders.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] text-xs"
+            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
             onClick={loadPipeline}
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={15} />
             Refresh
           </button>
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] text-xs"
+            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
             onClick={() => navigate("/builder/base-pricing")}
           >
+            <Package size={15} />
             Base Pricing
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] text-xs"
+            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
             onClick={() => navigate("/builder/submit")}
           >
+            <FileSpreadsheet size={15} />
             View Submissions
           </button>
         </div>
@@ -210,23 +213,24 @@ export default function BuilderDashboard() {
 
       {/* Pipeline Columns */}
       <div className="panel p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">Project Pipeline</h2>
-            <p className="text-xs font-medium text-[#64748b]">
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
               Open an invited validated BOQ to apply your rate sheet and submit a quote.
             </p>
           </div>
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[36px] text-xs"
+            className="posh-btn-ghost !min-h-[38px] !px-4 text-sm w-fit"
             onClick={() => navigate("/builder/profile")}
           >
+            <Building2 size={15} />
             Company Profile
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           {renderProjectBlock("Invited", invitedProjects, "invited")}
           {renderProjectBlock("In Progress", inProgressProjects, "progress")}
           {renderProjectBlock("Submitted", submittedProjects, "submitted")}

@@ -114,7 +114,7 @@ export default function ProjectsList() {
       {/* Workspace Hero Panel */}
       <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
             PlanOHub.in · Architect Workspace
           </div>
           <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.1] text-[#1e293b]">

@@ -32,16 +32,16 @@
   vertical-align: top;
   white-space: normal;
   word-break: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .platform-shell table th {
   text-align: left !important;
   background: #f8fafc;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.12em;
   color: #64748b;
   border-bottom: 1px solid #e2e8f0 !important;
 }
@@ -138,13 +138,34 @@
   background: #ffffff;
 }
 
-.builder-theme input,
+.builder-theme input:not([type="checkbox"]):not([type="radio"]),
 .builder-theme select,
 .builder-theme textarea {
-  border: 1px solid rgba(30, 41, 59, 0.14) !important;
-  border-radius: 12px !important;
-  background: #ffffff !important;
-  color: #1e293b !important;
+  border: 1px solid rgba(30, 41, 59, 0.14);
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1e293b;
+}
+
+.builder-theme input[type="checkbox"],
+.builder-theme input[type="radio"] {
+  accent-color: #1e293b;
+}
+
+.builder-theme input:not([type="checkbox"]):not([type="radio"]):focus,
+.builder-theme select:focus,
+.builder-theme textarea:focus {
+  outline: none;
+  border-color: #A8AE8A;
+  box-shadow: 0 0 0 3px rgba(168, 174, 138, 0.2);
+}
+
+.builder-theme input:disabled,
+.builder-theme select:disabled,
+.builder-theme textarea:disabled {
+  background: #f8fafc;
+  color: #64748b;
+  cursor: not-allowed;
 }
 
 /* Architect theme */
@@ -163,13 +184,13 @@
   box-shadow: var(--app-shadow-soft);
 }
 
-.architect-theme input,
+.architect-theme input:not([type="checkbox"]):not([type="radio"]),
 .architect-theme select,
 .architect-theme textarea {
-  border: 1px solid rgba(30, 41, 59, 0.14) !important;
-  border-radius: 12px !important;
-  background: #ffffff !important;
-  color: #1e293b !important;
+  border: 1px solid rgba(30, 41, 59, 0.14);
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1e293b;
 }
 
 /* Dealer theme */

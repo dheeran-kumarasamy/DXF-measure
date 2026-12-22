@@ -21,7 +21,7 @@ export function StatusPill({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] whitespace-nowrap ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] leading-none whitespace-nowrap ${VARIANT_CLASSES[variant]} ${className}`}
     >
       {children}
     </span>

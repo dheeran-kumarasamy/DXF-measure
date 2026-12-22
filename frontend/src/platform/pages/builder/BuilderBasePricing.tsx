@@ -1,15 +1,28 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
+  Download,
+  FileSpreadsheet,
+  Layers,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
   type BasePriceItem,
   getBasePricing,
   addBasePrice,
   clearBasePricing,
   saveBasePricing,
 } from "../../services/basePricingStore";
-import { pageStyles } from "../../layouts/pageStyles";
-import { ConstructionIllustration } from "../../components/ConstructionIllustration";
 import TableWrapper from "../../components/TableWrapper";
 import { apiUrl } from "../../services/api";
+import { formatINR } from "../../services/currency";
+import { KpiCard } from "../../components/ui/KpiCard";
+import { StatusPill } from "../../components/ui/StatusPill";
 
 const RESIDENTIAL_BOQ_URL = new URL("../../data/boq-residential.json", import.meta.url).href;
 const COMMERCIAL_BOQ_URL = new URL("../../data/boq-commercial-updated.json", import.meta.url).href;
@@ -75,6 +88,7 @@ function inferBoqCategory(description: string): BasePriceItem["category"] {
 
 export default function BuilderBasePricing() {
   const [items, setItems] = useState<BasePriceItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [form, setForm] = useState<BasePriceItem>({
     item: "",
@@ -241,7 +255,9 @@ export default function BuilderBasePricing() {
     saveBasePricing(merged);
     setItems(merged);
     const boqCount = boqItems.filter((item) => allItemsToMerge.includes(item)).length;
-    alert(`Starter template loaded with ${templateRows.length} rows${boqCount > 0 ? ` + ${boqCount} BOQ items` : ""}. You can now edit or upload.`);
+    alert(
+      `Starter template loaded with ${templateRows.length} rows${boqCount > 0 ? ` + ${boqCount} BOQ items` : ""}. You can now edit or upload.`
+    );
   }
 
   function handleDownloadTemplateCsv() {
@@ -363,7 +379,9 @@ export default function BuilderBasePricing() {
       setParseDiagnostics(null);
 
       const mergedCount = Number(result?.diagnostics?.duplicateMerged || 0);
-      alert(`Successfully imported ${result.count} pricing items${mergedCount > 0 ? ` (${mergedCount} duplicate rows merged)` : ""}`);
+      alert(
+        `Successfully imported ${result.count} pricing items${mergedCount > 0 ? ` (${mergedCount} duplicate rows merged)` : ""}`
+      );
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to upload");
     }
@@ -406,10 +424,20 @@ export default function BuilderBasePricing() {
     setEditingKey(null);
   }
 
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((item) =>
+      [item.item, item.uom, item.category, item.boqType]
+        .filter(Boolean)
+        .some((val) => String(val).toLowerCase().includes(q))
+    );
+  }, [items, searchQuery]);
+
   const groupedItems = useMemo(() => {
     const categoryOrder: BasePriceItem["category"][] = ["Material", "Labor", "Machinery", "Other"];
 
-    const grouped = items.reduce<Record<string, BasePriceItem[]>>((acc, item) => {
+    const grouped = filteredItems.reduce<Record<string, BasePriceItem[]>>((acc, item) => {
       const category = item.category || "Other";
       if (!acc[category]) {
         acc[category] = [];
@@ -429,271 +457,257 @@ export default function BuilderBasePricing() {
       category,
       items: [...grouped[category]].sort((a, b) => a.item.localeCompare(b.item)),
     }));
-  }, [items]);
+  }, [filteredItems]);
 
-  const compactTableStyle = {
-    ...pageStyles.table,
-    tableLayout: "fixed" as const,
-  };
-
-  const compactHeaderStyle = {
-    ...pageStyles.th,
-    textAlign: "center" as const,
-    padding: "7px 10px",
-    fontSize: "12px",
-    color: "#243b53",
-    backgroundColor: "#f8fafc",
-  };
-
-  const compactCellStyle = {
-    ...pageStyles.td,
-    textAlign: "center" as const,
-    padding: "6px 10px",
-    fontSize: "13px",
-    lineHeight: 1.3,
-  };
-
-  const groupHeaderCellStyle = {
-    ...compactCellStyle,
-    background: "#eef3f7",
-    color: "#243b53",
-    fontWeight: 700,
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.6px",
-    borderTop: "1px solid var(--border)",
-  };
+  const categoryCount = useMemo(
+    () => new Set(items.map((it) => it.category || "Other")).size,
+    [items]
+  );
 
   const parseTotalRows = Number(parseDiagnostics?.totalRows || 0);
-  const parseWarnings = Number(parseDiagnostics?.missingItemRows || 0) + Number(parseDiagnostics?.missingRateRows || 0) + Number(parseDiagnostics?.zeroOrNegativeRateRows || 0);
+  const parseWarnings =
+    Number(parseDiagnostics?.missingItemRows || 0) +
+    Number(parseDiagnostics?.missingRateRows || 0) +
+    Number(parseDiagnostics?.zeroOrNegativeRateRows || 0);
   const parseValidated = Math.max(0, parseTotalRows - parseWarnings);
-
-  const shellStyle = {
-    ...pageStyles.card,
-    padding: 0,
-    gap: 0,
-    borderRadius: "14px",
-    border: "1px solid #cbd5e1",
-    background: "#f8fafc",
-    overflow: "hidden",
-  };
-
-  const heroStyle = {
-    padding: "0.95rem 1.35rem 0.55rem",
-    borderBottom: "1px solid #dbe3ec",
-    background: "#f8fafc",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "1rem",
-    flexWrap: "wrap" as const,
-  };
-
-  const insightsBandStyle = {
-    background: "linear-gradient(90deg, #cfe7e9 0%, #deeff1 50%, #cde5e8 100%)",
-    borderTop: "1px solid #bfd4d8",
-    borderBottom: "1px solid #bfd4d8",
-    padding: "0.72rem 1.35rem",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "0.75rem",
-    flexWrap: "wrap" as const,
-  };
-
-  const panelStyle = {
-    background: "#ffffff",
-    border: "1px solid #d9e2ec",
-    borderRadius: "10px",
-    padding: "0.82rem",
-    boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)",
-    minHeight: "250px",
-  };
-
-  const dataMetricCardStyle = {
-    border: "1px solid #d9e2ec",
-    borderRadius: "8px",
-    background: "#ffffff",
-    padding: "0.5rem 0.6rem",
-    textAlign: "center" as const,
-  };
-
-  const actionPrimaryBtnStyle = {
-    ...pageStyles.primaryBtn,
-    borderRadius: 8,
-    height: 40,
-    boxShadow: "0 1px 4px rgba(15, 23, 42, 0.12)",
-  };
-
-  const actionSecondaryBtnStyle = {
-    ...pageStyles.secondaryBtn,
-    borderRadius: 8,
-    height: 40,
-    border: "1px solid #9fb3c8",
-    background: "#ffffff",
-    color: "#243b53",
-  };
 
   const isManualMode = !uploadMode;
   const isUploadMode = uploadMode;
 
   return (
-    <div className="builder-theme builder-page" style={pageStyles.page}>
-      <div className="builder-surface" style={shellStyle}>
-        <div style={heroStyle}>
-          <h2 style={{ ...pageStyles.title, margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#102a43", letterSpacing: "-0.3px" }}>Base Pricing Management</h2>
-          <div style={{ width: "340px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
-            <ConstructionIllustration type="tools" />
+    <div className="builder-theme space-y-4">
+      {/* Workspace Hero Panel */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · Builder Workspace
           </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Base Pricing Management
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+            Maintain your company rate sheet for materials, labour, and machinery. Overheads and profit margins are applied separately during project estimation.
+          </p>
         </div>
-
-        <div style={insightsBandStyle}>
-          <div>
-            <p style={{ margin: 0, color: "#334e68", fontSize: 12, fontWeight: 800, letterSpacing: "0.08em" }}>INSIGHTS</p>
-          </div>
-          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
-            <button
-              onClick={handleLoadStarterTemplate}
-              disabled={templateLoading || boqLoading || templateRows.length === 0}
-              style={{ ...actionPrimaryBtnStyle, background: "#0d9488", boxShadow: "0 2px 8px rgba(13, 148, 136, 0.35)" }}
-            >
-              Expert Pricing
-            </button>
-            <button onClick={handleDownloadTemplateCsv} disabled={templateLoading || !templateCsv} style={actionSecondaryBtnStyle}>
-              Download CSV Template
-            </button>
-          </div>
-        </div>
-
-        <div style={{ padding: "0.7rem 1.35rem 0" }}>
-          <div
-            className="bp-segmented"
-            style={{
-              width: "fit-content",
-              margin: "0 auto",
-              border: "1px solid #bcccdc",
-              borderRadius: 999,
-              background: "#f8fafc",
-              padding: 4,
-              display: "flex",
-              gap: 4,
-            }}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={handleDownloadTemplateCsv}
+            disabled={templateLoading || !templateCsv}
           >
+            <Download size={15} />
+            Download CSV Template
+          </button>
+          <button
+            type="button"
+            className="posh-btn-olive !min-h-[40px] !px-4 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={handleLoadStarterTemplate}
+            disabled={templateLoading || boqLoading || templateRows.length === 0}
+          >
+            <Sparkles size={15} />
+            {templateLoading || boqLoading ? "Loading Rates..." : "Load Expert Pricing"}
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          label="Saved Rate Items"
+          value={items.length}
+          hint="Stored in your rate card"
+          icon={<Package size={16} />}
+        />
+        <KpiCard
+          label="Starter Template"
+          value={templateRows.length}
+          hint="PWD-aligned baseline items"
+          accent="olive"
+          icon={<Sparkles size={16} />}
+        />
+        <KpiCard
+          label="BOQ Catalog Items"
+          value={boqItems.length}
+          hint="Residential, commercial & industrial"
+          accent="orange"
+          icon={<FileSpreadsheet size={16} />}
+        />
+        <KpiCard
+          label="Active Categories"
+          value={categoryCount}
+          hint="Material, labour, machinery & other"
+          accent="success"
+          icon={<Layers size={16} />}
+        />
+      </div>
+
+      {/* Input Mode Selector + Forms */}
+      <div className="panel p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#1e293b]/10 pb-4">
+          <div>
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              Add or Import Base Rates
+            </h2>
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+              Switch between entering a single line item or bulk importing an Excel/CSV rate sheet.
+            </p>
+          </div>
+          <div className="inline-flex flex-wrap gap-1.5 rounded-xl bg-[#f1f5f9] p-1.5 w-fit">
             <button
+              type="button"
               onClick={() => setUploadMode(false)}
-              style={{
-                minWidth: 134,
-                height: 36,
-                borderRadius: 999,
-                border: "none",
-                fontWeight: 600,
-                cursor: "pointer",
-                color: uploadMode ? "#334e68" : "#ffffff",
-                background: uploadMode ? "transparent" : "#0f9ea8",
-                boxShadow: uploadMode ? "none" : "0 2px 6px rgba(15, 118, 110, 0.28)",
-              }}
+              className={!uploadMode ? "posh-tab-selected" : "posh-tab-unselected"}
             >
               Manual Entry
             </button>
             <button
+              type="button"
               onClick={() => setUploadMode(true)}
-              style={{
-                minWidth: 134,
-                height: 36,
-                borderRadius: 999,
-                border: "none",
-                fontWeight: 600,
-                cursor: "pointer",
-                color: uploadMode ? "#ffffff" : "#334e68",
-                background: uploadMode ? "#0f9ea8" : "transparent",
-                boxShadow: uploadMode ? "0 2px 6px rgba(15, 118, 110, 0.28)" : "none",
-              }}
+              className={uploadMode ? "posh-tab-selected" : "posh-tab-unselected"}
             >
               File Upload
             </button>
           </div>
         </div>
 
-        <div className="bp-work-grid" style={{ padding: "0.78rem 1.35rem", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.8rem" }}>
-          <div style={{ ...panelStyle, opacity: uploadMode ? 0.64 : 1 }}>
-            <h3 style={{ margin: "0 0 0.55rem 0", fontSize: "1.05rem", color: "#102a43", fontWeight: 700 }}>Manual Entry Form</h3>
-            <div style={pageStyles.formGrid}>
-              <input
-                placeholder="Item name"
-                value={form.item}
-                onChange={(e) => setForm({ ...form, item: e.target.value })}
-                style={pageStyles.input}
-                disabled={!isManualMode}
-              />
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {/* Manual Entry Card */}
+          <div
+            className={`rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-5 space-y-4 transition-opacity ${
+              isManualMode ? "opacity-100" : "opacity-60"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-[#1e293b]">Manual Entry Form</h3>
+              <StatusPill variant={isManualMode ? "success" : "neutral"}>
+                {isManualMode ? "Active" : "Inactive"}
+              </StatusPill>
+            </div>
 
-              <input
-                type="number"
-                placeholder="Rate"
-                value={form.rate}
-                onChange={(e) => setForm({ ...form, rate: Number(e.target.value) })}
-                style={pageStyles.input}
-                disabled={!isManualMode}
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <label htmlFor="bp-item-name" className="block text-[13px] font-semibold text-[#1e293b]">
+                  Item Name
+                </label>
+                <input
+                  id="bp-item-name"
+                  className="posh-input"
+                  placeholder="e.g. OPC 53 Grade Cement"
+                  value={form.item}
+                  onChange={(e) => setForm({ ...form, item: e.target.value })}
+                  disabled={!isManualMode}
+                />
+              </div>
 
-              <input
-                placeholder="UOM"
-                value={form.uom}
-                onChange={(e) => setForm({ ...form, uom: e.target.value })}
-                style={pageStyles.input}
-                disabled={!isManualMode}
-              />
+              <div className="space-y-1.5">
+                <label htmlFor="bp-item-rate" className="block text-[13px] font-semibold text-[#1e293b]">
+                  Base Rate (₹)
+                </label>
+                <input
+                  id="bp-item-rate"
+                  className="posh-input tabular-mono"
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="0.00"
+                  value={form.rate}
+                  onChange={(e) => setForm({ ...form, rate: Number(e.target.value) })}
+                  disabled={!isManualMode}
+                />
+              </div>
 
-              <select
-                value={form.category}
-                onChange={(e) =>
-                  setForm({ ...form, category: e.target.value as BasePriceItem["category"] })
-                }
-                style={pageStyles.select}
-                disabled={!isManualMode}
-              >
-                <option>Material</option>
-                <option>Labor</option>
-                <option>Machinery</option>
-                <option>Other</option>
-              </select>
+              <div className="space-y-1.5">
+                <label htmlFor="bp-item-uom" className="block text-[13px] font-semibold text-[#1e293b]">
+                  Unit of Measure (UOM)
+                </label>
+                <input
+                  id="bp-item-uom"
+                  className="posh-input"
+                  placeholder="e.g. bag, cum, sqm"
+                  value={form.uom}
+                  onChange={(e) => setForm({ ...form, uom: e.target.value })}
+                  disabled={!isManualMode}
+                />
+              </div>
 
+              <div className="space-y-1.5 sm:col-span-2">
+                <label htmlFor="bp-item-category" className="block text-[13px] font-semibold text-[#1e293b]">
+                  Category
+                </label>
+                <select
+                  id="bp-item-category"
+                  className="posh-input"
+                  value={form.category}
+                  onChange={(e) =>
+                    setForm({ ...form, category: e.target.value as BasePriceItem["category"] })
+                  }
+                  disabled={!isManualMode}
+                >
+                  <option>Material</option>
+                  <option>Labor</option>
+                  <option>Machinery</option>
+                  <option>Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
               <button
+                type="button"
                 onClick={handleAdd}
                 disabled={!isManualMode}
-                style={{
-                  ...actionPrimaryBtnStyle,
-                  background: "linear-gradient(90deg, #118a91 0%, #0f766e 100%)",
-                  ...(!isManualMode ? { opacity: 0.5, cursor: "not-allowed" } : {}),
-                }}
+                className="posh-btn-olive !min-h-[42px] !px-5 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                <Plus size={16} />
                 Add Item
               </button>
             </div>
           </div>
 
-          <div style={{ ...panelStyle, opacity: uploadMode ? 1 : 0.64 }}>
-            <h3 style={{ margin: "0 0 0.55rem 0", fontSize: "1.05rem", color: "#102a43", fontWeight: 700 }}>Upload Area</h3>
+          {/* File Upload Card */}
+          <div
+            className={`rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-5 space-y-4 transition-opacity ${
+              isUploadMode ? "opacity-100" : "opacity-60"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-[#1e293b]">Bulk File Upload</h3>
+              <StatusPill variant={isUploadMode ? "success" : "neutral"}>
+                {isUploadMode ? "Active" : "Inactive"}
+              </StatusPill>
+            </div>
 
-            <label style={{ display: "block", marginBottom: "0.45rem", color: "#334e68", fontWeight: 600, fontSize: 14 }}>
-              Pick file here
-            </label>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={handleFileUpload}
-              style={pageStyles.input}
-              disabled={!isUploadMode}
-            />
+            <div className="space-y-1.5">
+              <label htmlFor="bp-upload-file" className="block text-[13px] font-semibold text-[#1e293b]">
+                Select Excel or CSV file (.xlsx, .xls, .csv)
+              </label>
+              <div className="rounded-xl border border-dashed border-[#1e293b]/20 bg-white p-3.5 flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+                  <Upload size={18} />
+                </span>
+                <input
+                  id="bp-upload-file"
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleFileUpload}
+                  disabled={!isUploadMode}
+                  className="w-full text-sm text-[#1e293b] file:mr-3 file:rounded-lg file:border-0 file:bg-[#1e293b] file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-[#A8AE8A] file:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+              </div>
+            </div>
 
             {file && (
-              <>
-                <p style={{ margin: "0.5rem 0 0", color: "#486581", fontSize: 12, fontWeight: 700, letterSpacing: "0.03em" }}>Column Mapping</p>
-                <div style={{ ...pageStyles.formGrid, marginTop: "0.55rem", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                  Column Mapping
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <select
+                    aria-label="Item column"
                     value={columnMapping.item}
-                    onChange={(e) =>
-                      setColumnMapping({ ...columnMapping, item: e.target.value })
-                    }
-                    style={pageStyles.select}
+                    onChange={(e) => setColumnMapping({ ...columnMapping, item: e.target.value })}
+                    className="posh-input"
                     disabled={!isUploadMode}
                   >
                     <option value="">Item Column</option>
@@ -704,11 +718,10 @@ export default function BuilderBasePricing() {
                     ))}
                   </select>
                   <select
+                    aria-label="Rate column"
                     value={columnMapping.rate}
-                    onChange={(e) =>
-                      setColumnMapping({ ...columnMapping, rate: e.target.value })
-                    }
-                    style={pageStyles.select}
+                    onChange={(e) => setColumnMapping({ ...columnMapping, rate: e.target.value })}
+                    className="posh-input"
                     disabled={!isUploadMode}
                   >
                     <option value="">Rate Column</option>
@@ -719,11 +732,10 @@ export default function BuilderBasePricing() {
                     ))}
                   </select>
                   <select
+                    aria-label="UOM column"
                     value={columnMapping.uom}
-                    onChange={(e) =>
-                      setColumnMapping({ ...columnMapping, uom: e.target.value })
-                    }
-                    style={pageStyles.select}
+                    onChange={(e) => setColumnMapping({ ...columnMapping, uom: e.target.value })}
+                    className="posh-input"
                     disabled={!isUploadMode}
                   >
                     <option value="">UOM Column</option>
@@ -734,14 +746,13 @@ export default function BuilderBasePricing() {
                     ))}
                   </select>
                   <select
+                    aria-label="Category override column"
                     value={columnMapping.category}
-                    onChange={(e) =>
-                      setColumnMapping({ ...columnMapping, category: e.target.value })
-                    }
-                    style={pageStyles.select}
+                    onChange={(e) => setColumnMapping({ ...columnMapping, category: e.target.value })}
+                    className="posh-input"
                     disabled={!isUploadMode}
                   >
-                    <option value="">Override Mapping</option>
+                    <option value="">Category Column (optional)</option>
                     {availableColumns.map((col) => (
                       <option key={col} value={col}>
                         {col}
@@ -749,227 +760,317 @@ export default function BuilderBasePricing() {
                     ))}
                   </select>
                 </div>
-              </>
+              </div>
             )}
 
-            <div className="bp-metrics-grid" style={{ marginTop: "0.7rem", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.5rem" }}>
-              <div style={dataMetricCardStyle}>
-                <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Total Rows</p>
-                <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#227c9d", lineHeight: 1 }}>{parseTotalRows}</p>
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-[#1e293b]/10 bg-white p-3 text-center">
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">
+                  Total Rows
+                </div>
+                <div className="mt-1 text-2xl font-extrabold tabular-mono text-[#1e293b]">
+                  {parseTotalRows}
+                </div>
               </div>
-              <div style={dataMetricCardStyle}>
-                <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Validated</p>
-                <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#2f855a", lineHeight: 1 }}>{parseValidated}</p>
+              <div className="rounded-xl border border-[#1e293b]/10 bg-white p-3 text-center">
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">
+                  Validated
+                </div>
+                <div className="mt-1 text-2xl font-extrabold tabular-mono text-[#16a34a]">
+                  {parseValidated}
+                </div>
               </div>
-              <div style={dataMetricCardStyle}>
-                <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Warnings</p>
-                <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#b7791f", lineHeight: 1 }}>{parseWarnings}</p>
+              <div className="rounded-xl border border-[#1e293b]/10 bg-white p-3 text-center">
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">
+                  Warnings
+                </div>
+                <div className="mt-1 text-2xl font-extrabold tabular-mono text-[#d97706]">
+                  {parseWarnings}
+                </div>
               </div>
             </div>
 
             {file && (
-              <div style={{ display: "flex", gap: "0.7rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
+              <div className="flex flex-wrap justify-end gap-2.5 pt-1">
                 <button
-                  onClick={handleConfirmUpload}
-                  disabled={!isUploadMode || !columnMapping.item || !columnMapping.rate}
-                  style={{
-                    ...actionPrimaryBtnStyle,
-                    ...((!isUploadMode || !columnMapping.item || !columnMapping.rate) ? { opacity: 0.5, cursor: "not-allowed" } : {}),
-                  }}
-                >
-                  Confirm & Upload
-                </button>
-                <button
+                  type="button"
                   onClick={resetUpload}
                   disabled={!isUploadMode}
-                  style={{
-                    ...actionSecondaryBtnStyle,
-                    ...(!isUploadMode ? { opacity: 0.5, cursor: "not-allowed" } : {}),
-                  }}
+                  className="posh-btn-ghost !min-h-[40px] !px-4 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmUpload}
+                  disabled={!isUploadMode || !columnMapping.item || !columnMapping.rate}
+                  className="posh-btn-olive !min-h-[40px] !px-5 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Confirm &amp; Upload
                 </button>
               </div>
             )}
           </div>
         </div>
+      </div>
 
-        {file && previewData.length > 0 && (
-          <div style={{ padding: "0 1.35rem" }}>
-            <h3 style={{ ...pageStyles.subtitle, marginTop: "0.2rem", color: "#243b53", fontWeight: 700 }}>Preview (First 15 Rows)</h3>
-            <TableWrapper>
-              <table style={pageStyles.table}>
-                <thead>
-                  <tr>
+      {/* File Preview */}
+      {file && previewData.length > 0 && (
+        <div className="panel p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              Upload Preview (First 15 Rows)
+            </h2>
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+              Verify column mapping and row values before confirming import.
+            </p>
+          </div>
+
+          <TableWrapper freezeHeader freezeFirstColumn={false} stickyHeaderTop={0}>
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  {availableColumns.map((col) => (
+                    <th key={col} className="px-3.5 py-3">
+                      {col}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {previewData.slice(0, 15).map((row, idx) => (
+                  <tr key={idx} className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}>
                     {availableColumns.map((col) => (
-                      <th key={col} style={pageStyles.th}>{col}</th>
+                      <td key={col} className="px-3.5 py-3 text-[13.5px] leading-relaxed text-[#1e293b]">
+                        {row[col]}
+                      </td>
                     ))}
                   </tr>
-                </thead>
-                <tbody>
-                  {previewData.slice(0, 15).map((row, idx) => (
-                    <tr key={idx} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                      {availableColumns.map((col) => (
-                        <td key={col} style={pageStyles.td}>{row[col]}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrapper>
+                ))}
+              </tbody>
+            </table>
+          </TableWrapper>
 
-            {parseDiagnostics && (
-              <div
-                style={{
-                  marginTop: "0.5rem",
-                  border: "1px solid #d9e2ec",
-                  borderRadius: "8px",
-                  backgroundColor: "#ffffff",
-                  padding: "0.75rem",
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                  gap: "0.5rem",
-                  color: "#334155",
-                  fontSize: "0.9rem",
-                }}
-              >
-                <div>Detected header row: {parseDiagnostics.detectedHeaderRow || "-"}</div>
-                <div>Total parsed rows: {parseDiagnostics.totalRows || 0}</div>
-                <div>Missing item rows: {parseDiagnostics.missingItemRows || 0}</div>
-                <div>Missing rate rows: {parseDiagnostics.missingRateRows || 0}</div>
-                <div>Zero/negative rate rows: {parseDiagnostics.zeroOrNegativeRateRows || 0}</div>
+          {parseDiagnostics && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 sm:grid-cols-2 lg:grid-cols-5 text-[13px] text-[#1e293b]">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Header Row</div>
+                <div className="mt-0.5 font-bold tabular-mono">{parseDiagnostics.detectedHeaderRow || "-"}</div>
               </div>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Parsed Rows</div>
+                <div className="mt-0.5 font-bold tabular-mono">{parseDiagnostics.totalRows || 0}</div>
+              </div>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Missing Item</div>
+                <div className="mt-0.5 font-bold tabular-mono">{parseDiagnostics.missingItemRows || 0}</div>
+              </div>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Missing Rate</div>
+                <div className="mt-0.5 font-bold tabular-mono">{parseDiagnostics.missingRateRows || 0}</div>
+              </div>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Zero/Neg Rate</div>
+                <div className="mt-0.5 font-bold tabular-mono">{parseDiagnostics.zeroOrNegativeRateRows || 0}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Last Upload Summary */}
+      {lastUploadDiagnostics && (
+        <div className="panel p-5 sm:p-6 space-y-3">
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+            Last Import Summary
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7 text-[13px]">
+            {[
+              ["Scanned", lastUploadDiagnostics.totalRows || 0],
+              ["Imported", lastUploadDiagnostics.importedRows || 0],
+              ["Invalid Skipped", lastUploadDiagnostics.invalidRows || 0],
+              ["Missing Item", lastUploadDiagnostics.missingItemRows || 0],
+              ["Missing Rate", lastUploadDiagnostics.missingRateRows || 0],
+              ["Zero/Neg Rate", lastUploadDiagnostics.zeroOrNegativeRateRows || 0],
+              ["Duplicates Merged", lastUploadDiagnostics.duplicateMerged || 0],
+            ].map(([label, val]) => (
+              <div key={String(label)} className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-3">
+                <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#64748b]">
+                  {label}
+                </div>
+                <div className="mt-1 text-lg font-extrabold tabular-mono text-[#1e293b]">{val}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Current Base Pricing Table */}
+      <div className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              Current Base Pricing ({filteredItems.length})
+            </h2>
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+              Enter only base material and labour rates here. Overheads and profit margins are applied later during estimation.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative min-w-[220px] flex-1 sm:flex-initial">
+              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter rate items..."
+                aria-label="Filter base pricing items"
+                className="posh-input !pl-9"
+              />
+            </div>
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClear}
+                className="posh-btn-charcoal !min-h-[42px] !px-4 text-sm shrink-0"
+              >
+                <Trash2 size={15} />
+                Clear All
+              </button>
             )}
           </div>
-        )}
+        </div>
 
-        {lastUploadDiagnostics && (
-          <div
+        {items.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#1e293b]/15 bg-[#f8fafc] p-8 text-center space-y-3">
+            <p className="text-sm font-medium text-[#64748b]">
+              No base pricing items saved yet. Add items manually, upload an Excel/CSV sheet, or load expert pricing to get started.
+            </p>
+            <button
+              type="button"
+              className="posh-btn-olive text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={handleLoadStarterTemplate}
+              disabled={templateLoading || boqLoading || templateRows.length === 0}
+            >
+              <Sparkles size={15} />
+              Load Expert Pricing
+            </button>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#1e293b]/15 bg-[#f8fafc] p-8 text-center text-sm font-medium text-[#64748b]">
+            No items match "{searchQuery}".
+          </div>
+        ) : (
+          <TableWrapper
+            className="bp-pricing-table-wrap"
+            freezeHeader
+            freezeFirstColumn={false}
+            stickyHeaderTop={0}
             style={{
-              margin: "0.85rem 1.35rem 0",
-              border: "1px solid #d9e2ec",
-              borderRadius: "8px",
-              backgroundColor: "#ffffff",
-              padding: "0.75rem",
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              gap: "0.5rem",
-              color: "#334155",
-              fontSize: "0.9rem",
+              maxHeight: "620px",
+              overflowY: "auto",
+              overscrollBehavior: "contain",
+              marginBottom: 0,
             }}
           >
-            <div>Rows scanned: {lastUploadDiagnostics.totalRows || 0}</div>
-            <div>Rows imported: {lastUploadDiagnostics.importedRows || 0}</div>
-            <div>Invalid rows skipped: {lastUploadDiagnostics.invalidRows || 0}</div>
-            <div>Missing item rows: {lastUploadDiagnostics.missingItemRows || 0}</div>
-            <div>Missing rate rows: {lastUploadDiagnostics.missingRateRows || 0}</div>
-            <div>Zero/negative rate rows: {lastUploadDiagnostics.zeroOrNegativeRateRows || 0}</div>
-            <div>Duplicates merged: {lastUploadDiagnostics.duplicateMerged || 0}</div>
-          </div>
-        )}
-
-        {items.length > 0 && (
-          <div style={{ padding: "0 1.35rem 1.2rem" }}>
-            <h3 style={{ margin: "1rem 0 0.45rem", color: "#102a43", fontSize: "1.08rem", fontWeight: 700 }}>Current Base Pricing</h3>
-            <p
-              style={{
-                margin: "0 0 0.85rem",
-                color: "#486581",
-                fontSize: "0.92rem",
-                lineHeight: 1.5,
-              }}
-            >
-              Enter only base material/labour rates here. Do not include overheads or profit margins, as those are applied later during estimation.
-            </p>
-            <TableWrapper
-              className="bp-pricing-table-wrap"
-              freezeHeader
-              freezeFirstColumn
-              stickyHeaderTop={0}
-              style={{
-                maxHeight: "560px",
-                overflowY: "auto",
-                overscrollBehavior: "contain",
-              }}
-            >
-              <table style={compactTableStyle}>
-                <thead>
-                  <tr>
-                    <th style={{ ...compactHeaderStyle, width: "35%" }}>Item Name</th>
-                    <th style={{ ...compactHeaderStyle, width: "11%" }}>UOM</th>
-                    <th className="amount-header" style={{ ...compactHeaderStyle, width: "14%" }}>Base Rate</th>
-                    <th className="amount-header" style={{ ...compactHeaderStyle, width: "14%" }}>Override Rate</th>
-                    <th style={{ ...compactHeaderStyle, width: "12%" }}>Type</th>
-                    <th style={{ ...compactHeaderStyle, width: "14%" }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {groupedItems.map((group) => (
-                    <Fragment key={`${group.category}-group`}>
-                      <tr style={pageStyles.rowEven}>
-                        <td className="bp-category-sticky" style={groupHeaderCellStyle} colSpan={6}>
-                          {group.category}
-                        </td>
-                      </tr>
-                      {group.items.map((it, idx) => (
+            <table className="w-full min-w-[820px] text-sm">
+              <thead>
+                <tr>
+                  <th className="px-4 py-3 min-w-[280px]">Item Name</th>
+                  <th className="px-4 py-3 min-w-[90px]">UOM</th>
+                  <th className="amount-header px-4 py-3 min-w-[130px]">Base Rate</th>
+                  <th className="amount-header px-4 py-3 min-w-[150px]">Override Rate</th>
+                  <th className="px-4 py-3 min-w-[120px]">Type</th>
+                  <th className="px-4 py-3 min-w-[150px]">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groupedItems.map((group) => (
+                  <Fragment key={`${group.category}-group`}>
+                    <tr>
+                      <td
+                        className="bp-category-sticky bg-[#f1f5f9] border-l-4 border-l-[#A8AE8A] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-[#1e293b]"
+                        colSpan={6}
+                      >
+                        {group.category} ({group.items.length})
+                      </td>
+                    </tr>
+                    {group.items.map((it, idx) => {
+                      const isEditing =
+                        editingKey?.item === it.item && editingKey?.uom === it.uom;
+                      return (
                         <tr
                           key={`${group.category}-${it.item}-${it.uom}-${idx}`}
-                          style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}
+                          className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}
                         >
-                          <td style={{ ...compactCellStyle, textAlign: "left", fontWeight: 500 }}>{it.item}</td>
-                          <td style={compactCellStyle}>{it.uom}</td>
-                          <td className="amount-cell" style={compactCellStyle}>{it.rate}</td>
-                          <td className="amount-cell" style={compactCellStyle}>
-                            {editingKey?.item === it.item && editingKey?.uom === it.uom ? (
+                          <td className="px-4 py-3 text-[13.5px] font-medium leading-relaxed text-[#1e293b]">
+                            {it.item}
+                          </td>
+                          <td className="px-4 py-3 text-[13.5px] text-[#64748b]">
+                            {it.uom || "-"}
+                          </td>
+                          <td className="amount-cell px-4 py-3 text-[13.5px] font-medium text-[#1e293b] whitespace-nowrap">
+                            {formatINR(it.rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="amount-cell px-4 py-3 text-[13.5px] font-semibold text-[#1e293b] whitespace-nowrap">
+                            {isEditing ? (
                               <input
                                 type="number"
+                                min={0}
+                                step="any"
                                 value={editRate}
                                 onChange={(e) => setEditRate(Number(e.target.value))}
-                                style={{ ...pageStyles.input, width: "100%", maxWidth: "110px", margin: "0 auto", padding: "6px 8px", textAlign: "right", borderColor: "#0f766e" }}
+                                className="posh-input !min-h-[36px] !py-1 w-[124px] ml-auto text-right tabular-mono"
                                 autoFocus
                               />
                             ) : (
-                              it.rate
+                              formatINR(it.rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
                             )}
                           </td>
-                          <td style={compactCellStyle}>{it.boqType || "-"}</td>
-                          <td style={{ ...compactCellStyle, whiteSpace: "nowrap" }}>
-                            {editingKey?.item === it.item && editingKey?.uom === it.uom ? (
-                              <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
+                          <td className="px-4 py-3">
+                            {it.boqType ? (
+                              <StatusPill variant="neutral">{it.boqType}</StatusPill>
+                            ) : (
+                              <span className="text-[#64748b]">-</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            {isEditing ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <button
+                                  type="button"
                                   onClick={handleSaveEdit}
-                                  style={{ ...actionPrimaryBtnStyle, padding: "4px 10px", fontSize: 13, height: 32 }}
+                                  className="posh-btn-olive !min-h-[34px] !px-3 text-xs"
                                 >
                                   Save
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={handleCancelEdit}
-                                  style={{ ...actionSecondaryBtnStyle, padding: "4px 10px", fontSize: 13, height: 32 }}
+                                  className="posh-btn-ghost !min-h-[34px] !px-3 text-xs"
                                 >
                                   Cancel
                                 </button>
                               </div>
                             ) : (
                               <button
+                                type="button"
                                 onClick={() => handleStartEdit(it)}
-                                style={{ ...actionSecondaryBtnStyle, padding: "4px 10px", fontSize: 13, height: 32 }}
+                                className="posh-btn-charcoal !min-h-[34px] !px-3 text-xs"
                               >
+                                <Pencil size={13} />
                                 Edit
                               </button>
                             )}
                           </td>
                         </tr>
-                      ))}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrapper>
-
-            <button onClick={handleClear} style={actionSecondaryBtnStyle}>
-              Clear All
-            </button>
-          </div>
+                      );
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </TableWrapper>
         )}
       </div>
     </div>

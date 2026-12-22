@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { Calculator, Plus, Ruler, X } from 'lucide-react'
+import { Calculator, ClipboardCheck, Package, Plus, Ruler, X } from 'lucide-react'
 
 import './styles/lively-forms.css'
 import './styles/table-freeze.css'
@@ -149,6 +149,76 @@ function ArchitectPortalFrame({ children }) {
   )
 }
 
+function BuilderPortalFrame({ children }) {
+  const navigate = useNavigate()
+  const [quickEstimateOpen, setQuickEstimateOpen] = useState(false)
+
+  return (
+    <>
+      <PortalShell
+        portal="builder"
+        searchPlaceholder="Search TN prices or materials..."
+        headerActions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickEstimateOpen(true)}
+              className="posh-btn-ghost !min-h-[38px] !px-3 text-xs"
+            >
+              <Calculator size={14} className="text-[#f97316]" />
+              <span className="hidden sm:inline">Quick Estimate</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/builder/base-pricing')}
+              className="posh-btn-charcoal !min-h-[38px] !px-3 text-xs"
+            >
+              <Package size={14} />
+              <span className="hidden sm:inline">Base Pricing</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/builder/apply-pricing')}
+              className="posh-btn-olive !min-h-[38px] !px-3 text-xs"
+            >
+              <ClipboardCheck size={14} />
+              <span className="hidden sm:inline">Apply Rates</span>
+            </button>
+          </div>
+        }
+      >
+        {children}
+      </PortalShell>
+      {quickEstimateOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4"
+          onClick={() => setQuickEstimateOpen(false)}
+        >
+          <div
+            className="panel max-h-[90vh] w-full max-w-4xl overflow-auto p-5 sm:p-6 shadow-elevated"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-lg font-bold text-[#1e293b]">Quick Cost Estimate</h3>
+              <button
+                type="button"
+                aria-label="Close quick estimate"
+                onClick={() => setQuickEstimateOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <FingerInAirEstimator />
+          </div>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
 function PublicPricesFrame({ children }) {
   return (
     <PublicLayout>
@@ -255,17 +325,17 @@ export default function PlatformAppRoutes({
         <Route path="/architect/comparison/:projectId" element={<ComparisonScreenWithParams />} />
 
         {/* Builder */}
-        <Route path="/builder/profile/setup" element={<RequireAuth role="builder"><RolePortalFrame portal="builder"><BuilderProfileSetupPage /></RolePortalFrame></RequireAuth>} />
-        <Route path="/builder/profile" element={<RequireAuth role="builder"><RolePortalFrame portal="builder"><BuilderProfileSetupPage /></RolePortalFrame></RequireAuth>} />
-        <Route path="/builder" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><BuilderDashboard /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/base-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><BuilderBasePricing /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/apply-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><ApplyBasePricing /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/margins" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><MarginEngine /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/submit" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><SubmitEstimate /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/prices" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><PriceTrackerPage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/estimation" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><EstimationProjectsPage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/estimation/:projectId" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><BOQWorkspacePage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
-        <Route path="/builder/estimation/templates" element={<RequireAuth role="builder"><RequireBuilderProfile><RolePortalFrame portal="builder"><TemplateEditorPage /></RolePortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/profile/setup" element={<RequireAuth role="builder"><BuilderPortalFrame><BuilderProfileSetupPage /></BuilderPortalFrame></RequireAuth>} />
+        <Route path="/builder/profile" element={<RequireAuth role="builder"><BuilderPortalFrame><BuilderProfileSetupPage /></BuilderPortalFrame></RequireAuth>} />
+        <Route path="/builder" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BuilderDashboard /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/base-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BuilderBasePricing /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/apply-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><ApplyBasePricing /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/margins" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><MarginEngine /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/submit" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><SubmitEstimate /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/prices" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><PriceTrackerPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/estimation" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><EstimationProjectsPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/estimation/:projectId" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BOQWorkspacePage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/estimation/templates" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><TemplateEditorPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
 
         {/* Shared / Dealer / Client / Estimation */}
         <Route path="/prices" element={<RequireAuth><RolePortalFrame portal="auto"><PriceTrackerPage /></RolePortalFrame></RequireAuth>} />

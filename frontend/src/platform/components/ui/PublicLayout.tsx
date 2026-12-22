@@ -162,7 +162,7 @@ export function PublicLayout({
           >
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
                   Instant Plinth Cost Tool
                 </div>
                 <h3 className="text-lg font-bold text-[#1e293b]">Quick Estimate</h3>

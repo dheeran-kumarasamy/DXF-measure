@@ -269,7 +269,7 @@ export function PortalShell({
           <div className="flex items-center justify-between border-b border-[#1e293b]/10 px-4 py-3.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <BrandLogo to={portal === "admin" ? "/admin" : "/"} sizeClass="text-xl" />
-              <span className="rounded-full bg-[#1e293b] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+              <span className="rounded-full bg-[#1e293b] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.1em] text-white">
                 {meta.badge}
               </span>
             </div>
@@ -295,10 +295,10 @@ export function PortalShell({
                 {(user.email || "U").slice(0, 2)}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-[#1e293b]">
+                <div className="break-all text-xs font-semibold leading-snug text-[#1e293b]">
                   {user.email}
                 </div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                <div className="mt-0.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">
                   {user.orgRole ? `${user.role} · ${user.orgRole}` : user.role}
                 </div>
               </div>
@@ -320,13 +320,13 @@ export function PortalShell({
                             [group.id]: !prev[group.id],
                           }))
                         }
-                        className="flex w-full items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#64748b] hover:text-[#1e293b]"
+                        className="flex w-full items-center justify-between px-2 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b] hover:text-[#1e293b]"
                       >
                         <span>{group.label}</span>
                         {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                       </button>
                     ) : (
-                      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+                      <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
                         {group.label}
                       </div>
                     )
@@ -366,7 +366,7 @@ export function PortalShell({
                             {item.icon ? (
                               <span className="shrink-0 opacity-85">{item.icon}</span>
                             ) : null}
-                            <span className="truncate">{item.label}</span>
+                            <span className="leading-snug">{item.label}</span>
                           </Link>
                         );
                       })}
@@ -453,7 +453,7 @@ export function PortalShell({
 
           {title || subtitle ? (
             <div className="panel p-5 sm:p-6">
-              <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
+              <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
                 PlanOHub.in · {meta.badge} Portal
               </div>
               {title ? (

@@ -1,12 +1,27 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { pageStyles } from "../../layouts/pageStyles";
-import { ConstructionIllustration } from "../../components/ConstructionIllustration";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  FileSpreadsheet,
+  Package,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import TableWrapper from "../../components/TableWrapper";
 import { getBasePricing } from "../../services/basePricingStore";
 import { apiUrl } from "../../services/api";
 import { formatINR } from "../../services/currency";
 import { useLocation, useNavigate } from "react-router-dom";
 import { boqSourceLegend, getBoqSourceTone } from "../../styles/boqSourceColors";
+import { StatusPill } from "../../components/ui/StatusPill";
+import { KpiCard } from "../../components/ui/KpiCard";
 
 interface Project {
   id: string;
@@ -267,10 +282,6 @@ const PWD_STAGE_RULES: PwdStageRule[] = [
   },
 ];
 
-const FLOATING_BREAKDOWN_WIDTH = 360;
-const FLOATING_BREAKDOWN_COLLAPSED_WIDTH = 220;
-const FLOATING_BREAKDOWN_GAP = 32;
-
 const STANDARD_GUARDRAILS = [
   {
     id: "no_quality_compromise",
@@ -362,7 +373,6 @@ export default function ApplyBasePricing({
   const [activeRecommendationId, setActiveRecommendationId] = useState<string | null>(null);
   const [submittedMaterialScreen, setSubmittedMaterialScreen] = useState<SubmittedMaterialScreen | null>(null);
   const [pwdStageRules, setPwdStageRules] = useState<PwdStageRule[]>(PWD_STAGE_RULES);
-  const [isLandscapeWide, setIsLandscapeWide] = useState(false);
   const [isFloatingBreakdownCollapsed, setIsFloatingBreakdownCollapsed] = useState(false);
   const suggestionsContainerRef = useRef<HTMLDivElement | null>(null);
   const rateInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -419,28 +429,6 @@ export default function ApplyBasePricing({
   }, []);
 
   useEffect(() => {
-    const computeLayout = () => {
-      if (typeof window === "undefined") {
-        setIsLandscapeWide(false);
-        return;
-      }
-      const wideEnough = window.innerWidth >= 1200;
-      const isLandscape = window.innerWidth > window.innerHeight;
-      setIsLandscapeWide(wideEnough && isLandscape);
-    };
-
-    computeLayout();
-    window.addEventListener("resize", computeLayout);
-    return () => window.removeEventListener("resize", computeLayout);
-  }, []);
-
-  useEffect(() => {
-    if (!isLandscapeWide) {
-      setIsFloatingBreakdownCollapsed(false);
-    }
-  }, [isLandscapeWide]);
-
-  useEffect(() => {
     if (!selectedProjectId) {
       return;
     }
@@ -464,11 +452,18 @@ export default function ApplyBasePricing({
   ]);
 
   function loadMarginConfig() {
-    const overallMargin = Number(sessionStorage.getItem(builderSessionKey("overallMargin")) || 10);
-    const laborUplift = Number(sessionStorage.getItem(builderSessionKey("laborUplift")) || 5);
-    const machineryUplift = Number(sessionStorage.getItem(builderSessionKey("machineryUplift")) || 5);
-    
-    setMarginConfig({ overallMargin, laborUplift, machineryUplift });
+    const readMargin = (key: "overallMargin" | "laborUplift" | "machineryUplift", fallback: number) => {
+      const raw = sessionStorage.getItem(builderSessionKey(key)) ?? sessionStorage.getItem(key);
+      if (raw == null || raw === "") return fallback;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+    };
+
+    setMarginConfig({
+      overallMargin: readMargin("overallMargin", 10),
+      laborUplift: readMargin("laborUplift", 5),
+      machineryUplift: readMargin("machineryUplift", 5),
+    });
   }
 
   function handleMarginConfigChange(
@@ -484,6 +479,7 @@ export default function ApplyBasePricing({
     }));
 
     sessionStorage.setItem(builderSessionKey(storageKey), String(normalizedValue));
+    sessionStorage.setItem(storageKey, String(normalizedValue));
   }
 
   function renderInlineAdjuster(
@@ -493,20 +489,22 @@ export default function ApplyBasePricing({
     step = 1
   ) {
     return (
-      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", marginLeft: "0.35rem" }}>
+      <span className="inline-flex items-center gap-1 ml-1.5">
         <button
           type="button"
+          aria-label={`Decrease ${key}`}
           disabled={isUiLocked}
           onClick={() => handleMarginConfigChange(key, storageKey, value - step)}
-          style={{ ...pageStyles.secondaryBtn, height: "26px", padding: "0 8px", borderRadius: "6px", fontSize: "0.85rem" }}
+          className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#1e293b]/15 bg-white text-xs font-bold text-[#1e293b] transition-colors hover:border-[#A8AE8A] hover:bg-[#1e293b] hover:text-white disabled:opacity-50"
         >
-          -
+          −
         </button>
         <button
           type="button"
+          aria-label={`Increase ${key}`}
           disabled={isUiLocked}
           onClick={() => handleMarginConfigChange(key, storageKey, value + step)}
-          style={{ ...pageStyles.secondaryBtn, height: "26px", padding: "0 8px", borderRadius: "6px", fontSize: "0.85rem" }}
+          className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-transparent bg-[#A8AE8A] text-xs font-bold text-white transition-colors hover:bg-[#1e293b] disabled:opacity-50"
         >
           +
         </button>
@@ -1877,214 +1875,219 @@ export default function ApplyBasePricing({
   const laborMarginAmount = totals.laborWithUplift - totals.laborTotal;
   const machineryMarginAmount = totals.machineryWithUplift - totals.machineryTotal;
 
-  const renderCostBreakdownPanel = (
-    extraStyle: React.CSSProperties = {},
-    options: {
-      collapsible?: boolean;
-      collapsed?: boolean;
-      onToggleCollapse?: () => void;
-    } = {}
-  ) => (
-    <div
-      style={{
-        padding: "1rem",
-        backgroundColor: "#f0fdfa",
-        borderRadius: "10px",
-        border: "1px solid #ccfbf1",
-        ...extraStyle,
-      }}
-    >
-      <div
-        style={{
-          margin: "0 0 1rem 0",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.75rem",
-        }}
-      >
-        <h3
-          style={{
-            margin: 0,
-            color: "#0f766e",
-            fontWeight: 600,
-          }}
+  const renderCostBreakdownPanel = () => (
+    <div className="panel overflow-hidden">
+      <div className="flex items-center justify-between gap-2 bg-[#1e293b] px-4 py-3 text-white border-b-2 border-[#f97316]">
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1]">
+            Live Calculation
+          </div>
+          <h3 className="text-sm font-bold text-white">Cost Summary</h3>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsFloatingBreakdownCollapsed((prev) => !prev)}
+          className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8AE8A] hover:border-transparent"
         >
-          Cost Summary
-        </h3>
-        {options.collapsible && options.onToggleCollapse ? (
-          <button
-            type="button"
-            onClick={options.onToggleCollapse}
-            style={{
-              ...pageStyles.secondaryBtn,
-              height: "34px",
-              padding: "0 10px",
-              borderRadius: "8px",
-              fontSize: "0.85rem",
-            }}
-          >
-            {options.collapsed ? "Expand" : "Collapse"}
-          </button>
-        ) : null}
+          {isFloatingBreakdownCollapsed ? (
+            <>
+              Expand <ChevronDown size={14} />
+            </>
+          ) : (
+            <>
+              Collapse <ChevronUp size={14} />
+            </>
+          )}
+        </button>
       </div>
 
-      {options.collapsed ? (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr",
-            gap: "0.35rem",
-            fontSize: "0.95rem",
-          }}
-        >
-          <div style={{ color: "#0d9488", fontWeight: 600 }}>Grand Total</div>
-          <div style={{ color: "#0f766e", fontWeight: 700, fontSize: "1.4rem" }}>
-            {formatINR(totals.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      <div className="p-4 space-y-3">
+        {isFloatingBreakdownCollapsed ? (
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#64748b]">
+              Grand Total
+            </span>
+            <span className="text-xl font-extrabold tabular-mono text-[#1e293b]">
+              {formatINR(totals.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
           </div>
-        </div>
-      ) : (
-        <>
+        ) : (
+          <div className="space-y-2.5 text-[13.5px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#64748b] font-medium">Material</span>
+              <span className="tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                {formatINR(totals.materialTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "2fr 1fr",
-            gap: "0.75rem",
-            marginBottom: "0.5rem",
-            fontSize: "0.95rem",
-          }}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#64748b] font-medium">Labour Rate</span>
+              <span className="tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                {formatINR(totals.laborTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex flex-wrap items-center text-[#1e293b] font-medium">
+                Labour Margin ({marginConfig.laborUplift}%)
+                {renderInlineAdjuster("laborUplift", "laborUplift", marginConfig.laborUplift)}
+              </span>
+              <span className="tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                {formatINR(laborMarginAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#64748b] font-medium">Machinery Rate</span>
+              <span className="tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                {formatINR(totals.machineryTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex flex-wrap items-center text-[#1e293b] font-medium">
+                Machinery Margin ({marginConfig.machineryUplift}%)
+                {renderInlineAdjuster("machineryUplift", "machineryUplift", marginConfig.machineryUplift)}
+              </span>
+              <span className="tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                {formatINR(machineryMarginAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#64748b] font-medium">Other</span>
+              <span className="tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                {formatINR(totals.otherTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="border-t border-[#1e293b]/10 pt-2.5 flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#1e293b]">Subtotal (adjusted)</span>
+              <span className="tabular-mono font-bold text-[#1e293b] whitespace-nowrap">
+                {formatINR(totals.subtotalWithUplifts, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex flex-wrap items-center text-[#1e293b] font-medium">
+                Overall Margin ({marginConfig.overallMargin}%)
+                {renderInlineAdjuster("overallMargin", "overallMargin", marginConfig.overallMargin)}
+              </span>
+              <span className="tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                {formatINR(totals.marginAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-[#f1f5f9] border border-[#1e293b]/10 px-3 py-2.5 mt-1">
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                Grand Total
+              </div>
+              <div className="mt-0.5 text-2xl font-extrabold tabular-mono text-[#1e293b] break-words">
+                {formatINR(totals.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={loading || isUiLocked}
+          className="posh-btn-olive w-full !min-h-[42px] text-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
-        <div style={{ color: "#0d9488" }}>Material:</div>
-        <div style={{ textAlign: "right", fontWeight: 500 }}>{formatINR(totals.materialTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-        <div style={{ color: "#0d9488" }}>Labor Rate:</div>
-        <div style={{ textAlign: "right", fontWeight: 500 }}>{formatINR(totals.laborTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-        <div style={{ color: "#0d9488", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-          Labor Margin ({marginConfig.laborUplift}%)
-          {renderInlineAdjuster("laborUplift", "laborUplift", marginConfig.laborUplift)}
-        </div>
-        <div style={{ textAlign: "right", fontWeight: 600, color: "#0f766e" }}>{formatINR(laborMarginAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-        <div style={{ color: "#0d9488" }}>Machinery Rate:</div>
-        <div style={{ textAlign: "right", fontWeight: 500 }}>{formatINR(totals.machineryTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-        <div style={{ color: "#0d9488", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-          Machinery Margin ({marginConfig.machineryUplift}%)
-          {renderInlineAdjuster("machineryUplift", "machineryUplift", marginConfig.machineryUplift)}
-        </div>
-        <div style={{ textAlign: "right", fontWeight: 600, color: "#0f766e" }}>{formatINR(machineryMarginAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-        <div style={{ color: "#0d9488" }}>Other:</div>
-        <div style={{ textAlign: "right", fontWeight: 500 }}>{formatINR(totals.otherTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-        <div style={{ borderTop: "2px solid #99f6e4", paddingTop: "0.75rem", marginTop: "0.5rem", color: "#0f766e", fontWeight: 600 }}>
-          Subtotal (with labor/machinery adjustments):
-        </div>
-        <div style={{ borderTop: "2px solid #99f6e4", paddingTop: "0.75rem", marginTop: "0.5rem", textAlign: "right", fontWeight: 700, fontSize: "1.1rem", color: "#0f766e" }}>
-          {formatINR(totals.subtotalWithUplifts, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-        </div>
-
-        <div style={{ color: "#0d9488", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-          Project Overall Margin ({marginConfig.overallMargin}%)
-          {renderInlineAdjuster("overallMargin", "overallMargin", marginConfig.overallMargin)}
-        </div>
-        <div style={{ textAlign: "right", fontWeight: 600, color: "#0f766e" }}>{formatINR(totals.marginAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-        <div style={{ borderTop: "3px solid #5eead4", paddingTop: "0.75rem", marginTop: "0.5rem", color: "#0f766e", fontWeight: 700, fontSize: "1.15rem", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-          Grand Total:
-        </div>
-        <div style={{ borderTop: "3px solid #5eead4", paddingTop: "0.75rem", marginTop: "0.5rem", textAlign: "right", fontWeight: 700, fontSize: "1.5rem", color: "#0f766e" }}>
-          {formatINR(totals.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-        </div>
-        </div>
-        </>
-      )}
+          {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
+        </button>
+      </div>
     </div>
   );
 
-  const outerStyle = embedded ? { display: "block" as const } : pageStyles.page;
-  const shellStyle = {
-    ...(embedded ? { ...pageStyles.card } : pageStyles.card),
-    padding: 0,
-    borderRadius: 14,
-    overflow: "hidden" as const,
-  };
-  const heroStyle = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "1rem",
-    padding: "1.1rem 1.35rem",
-    background: "linear-gradient(120deg, rgba(229, 246, 245, 0.95), rgba(248, 252, 255, 0.9))",
-    borderBottom: "1px solid #d9e2ec",
-  };
-  const contentPadStyle = { padding: "0.85rem 1.35rem 1.15rem" };
-  const actionPrimaryBtnStyle = {
-    ...pageStyles.primaryBtn,
-    borderRadius: 8,
-    height: 40,
-    boxShadow: "0 1px 4px rgba(15, 23, 42, 0.12)",
-  };
-  const actionSecondaryBtnStyle = {
-    ...pageStyles.secondaryBtn,
-    borderRadius: 8,
-    height: 40,
-    border: "1px solid #9fb3c8",
-    background: "#ffffff",
-    color: "#243b53",
-  };
+  const zeroRateItemCount = pricedItems.filter((item) => Number(item.rate || 0) <= 0).length;
 
   if (submittedMaterialScreen) {
     return (
-      <div style={outerStyle}>
-        <div className="builder-surface" style={shellStyle}>
-          <div style={heroStyle}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#102a43", letterSpacing: "-0.3px" }}>PWD Basic Material Requirement</h2>
-              <p style={{ margin: "0.35rem 0 0", color: "#486581", fontSize: 14 }}>
-                {submittedMaterialScreen.projectName} • Revision {submittedMaterialScreen.revisionNumber} • {formatINR(submittedMaterialScreen.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
+      <div className="builder-theme space-y-4">
+        <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+              PlanOHub.in · Estimate Submitted
             </div>
-            <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
-              <button type="button" style={actionSecondaryBtnStyle} onClick={() => navigate("/builder/submit")}>View Submissions</button>
-              <button type="button" style={actionSecondaryBtnStyle} onClick={() => setSubmittedMaterialScreen(null)}>Create Another Estimate</button>
-              <button type="button" style={actionPrimaryBtnStyle} onClick={() => navigate("/builder")}>Back To Dashboard</button>
-            </div>
+            <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+              PWD Basic Material Requirement
+            </h1>
+            <p className="mt-1.5 text-sm font-medium text-[#64748b]">
+              {submittedMaterialScreen.projectName} · Revision {submittedMaterialScreen.revisionNumber} ·{" "}
+              <span className="font-bold text-[#1e293b] tabular-mono">
+                {formatINR(submittedMaterialScreen.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </p>
           </div>
-
-          <div style={{ ...contentPadStyle }}>
-          <div style={{ ...pageStyles.result, marginBottom: "1rem" }}>
-            Stage-wise quantities are derived using PWD-style item-to-material factors from your submitted BOQ lines.
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              onClick={() => navigate("/builder/submit")}
+            >
+              <FileSpreadsheet size={15} />
+              View Submissions
+            </button>
+            <button
+              type="button"
+              className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+              onClick={() => setSubmittedMaterialScreen(null)}
+            >
+              Create Another Estimate
+            </button>
+            <button
+              type="button"
+              className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+              onClick={() => navigate("/builder")}
+            >
+              <ArrowLeft size={15} />
+              Back to Dashboard
+            </button>
           </div>
+        </div>
 
-          <div style={{ display: "grid", gap: "1rem", marginTop: "1rem" }}>
-            {submittedMaterialScreen.stages.map((stage) => (
-              <div key={stage.id} style={{ border: "1px solid #ccfbf1", borderRadius: "10px", overflow: "hidden" }}>
-                <div style={{ background: "#f0fdfa", borderBottom: "1px solid #ccfbf1", padding: "0.75rem 0.9rem", fontWeight: 700, color: "#0f766e" }}>
-                  {stage.label}
-                </div>
-                <TableWrapper>
-                  <table style={{ ...pageStyles.table, margin: 0, border: "none" }}>
+        <div className="panel p-4 sm:p-5">
+          <p className="text-sm font-medium text-[#64748b]">
+            Stage-wise material quantities below are derived using PWD-style item-to-material factors from your submitted BOQ lines.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4">
+          {submittedMaterialScreen.stages.map((stage) => (
+            <div key={stage.id} className="panel overflow-hidden">
+              <div className="border-b border-[#1e293b]/10 border-l-4 border-l-[#A8AE8A] bg-[#f8fafc] px-5 py-3 text-sm font-bold text-[#1e293b]">
+                {stage.label}
+              </div>
+              <div className="p-4">
+                <TableWrapper freezeHeader freezeFirstColumn={false} stickyHeaderTop={0} style={{ marginBottom: 0 }}>
+                  <table className="w-full text-sm">
                     <thead>
                       <tr>
-                        <th style={pageStyles.th}>Material</th>
-                        <th style={pageStyles.th}>UOM</th>
-                        <th className="num-header" style={pageStyles.th}>Quantity</th>
+                        <th className="px-4 py-3">Material</th>
+                        <th className="px-4 py-3">UOM</th>
+                        <th className="num-header px-4 py-3">Quantity</th>
                       </tr>
                     </thead>
                     <tbody>
                       {stage.materials.length === 0 ? (
                         <tr>
-                          <td colSpan={3} style={pageStyles.empty}>No derived material quantities for this stage from current BOQ items.</td>
+                          <td colSpan={3} className="px-4 py-6 text-center text-sm text-[#64748b]">
+                            No derived material quantities for this stage from current BOQ items.
+                          </td>
                         </tr>
                       ) : (
                         stage.materials.map((row, idx) => (
-                          <tr key={`${stage.id}-${row.material}-${idx}`} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                            <td style={pageStyles.td}>{row.material}</td>
-                            <td style={{ ...pageStyles.td, textAlign: "center" }}>{row.uom}</td>
-                            <td className="num-cell" style={{ ...pageStyles.td, textAlign: "right", fontWeight: 600 }}>{row.quantity.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
+                          <tr
+                            key={`${stage.id}-${row.material}-${idx}`}
+                            className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}
+                          >
+                            <td className="px-4 py-3 font-medium text-[#1e293b]">{row.material}</td>
+                            <td className="px-4 py-3 text-[#64748b]">{row.uom}</td>
+                            <td className="num-cell px-4 py-3 font-semibold text-[#1e293b] whitespace-nowrap">
+                              {row.quantity.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                            </td>
                           </tr>
                         ))
                       )}
@@ -2092,529 +2095,629 @@ export default function ApplyBasePricing({
                   </table>
                 </TableWrapper>
               </div>
-            ))}
-          </div>
-          </div>
+            </div>
+          ))}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="builder-theme builder-page" style={outerStyle}>
-      <div className="builder-surface" style={shellStyle}>
-        {!embedded ? (
-          <div style={heroStyle}>
-            <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#102a43", letterSpacing: "-0.3px" }}>{pageHeading}</h2>
-            <div style={{ width: "340px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
-              <ConstructionIllustration type="blueprint" />
+    <div className="builder-theme space-y-4">
+      {/* Workspace Hero Panel */}
+      {!embedded ? (
+        <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+              PlanOHub.in · Builder Workspace
             </div>
+            <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b] break-words">
+              {pageHeading}
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+              Review architect specifications, price validated BOQ items, adjust margins, and submit your tender.
+            </p>
           </div>
-        ) : (
-          <div style={{ padding: "0.75rem 1.35rem", borderBottom: "1px solid #d9e2ec", background: "#f8fafc" }}>
-            <h3 style={{ margin: 0, fontSize: "clamp(18px, 3vw, 24px)", fontWeight: 700, color: "#102a43" }}>{pageHeading}</h3>
-            {selectedProject ? (
-              <p style={{ margin: "0.25rem 0 0", color: "#486581", fontSize: 14 }}>
-                Selected project: {projectLabel(selectedProject)} ({selectedProject.site_address || "No location"})
-              </p>
-            ) : (
-              <p style={{ margin: "0.25rem 0 0", color: "#486581", fontSize: 14 }}>Select a project from the dashboard status board below.</p>
-            )}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+              onClick={() => navigate("/builder/base-pricing")}
+            >
+              <Package size={15} />
+              Base Pricing
+            </button>
+            <button
+              type="button"
+              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              onClick={() => navigate("/builder/submit")}
+            >
+              <FileSpreadsheet size={15} />
+              View Submissions
+            </button>
           </div>
-        )}
-
-        <div style={contentPadStyle}>
-        {/* Project Selection */}
-        <div style={{ marginBottom: "2rem" }}>
-          <label
-            style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              color: "#0f766e",
-              fontWeight: 500,
-            }}
-          >
-            Select Project
-          </label>
-          <select
-            value={selectedProjectId}
-            onChange={(e) => handleProjectChange(e.target.value)}
-            disabled={isUiLocked}
-            style={{ ...pageStyles.select, width: "100%" }}
-          >
-            <option value="">-- Select a Project --</option>
-            {projects.map((proj) => (
-              <option key={proj.id} value={proj.id}>
-                {projectLabel(proj)} - {proj.site_address}
-                {proj.estimate_status ? ` (${proj.estimate_status})` : ""}
-              </option>
-            ))}
-          </select>
         </div>
+      ) : (
+        <div className="panel p-5">
+          <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b] break-words">
+            {pageHeading}
+          </h2>
+          {selectedProject ? (
+            <p className="mt-1 text-sm font-medium text-[#64748b]">
+              Selected project: {projectLabel(selectedProject)} ({selectedProject.site_address || "No location"})
+            </p>
+          ) : (
+            <p className="mt-1 text-sm font-medium text-[#64748b]">
+              Select a project from the dashboard status board below.
+            </p>
+          )}
+        </div>
+      )}
 
-        {loading && (
-          <p style={{ textAlign: "center", color: "#64748b" }}>Loading...</p>
-        )}
+      {/* Project Selection Panel */}
+      <div className="panel p-5 sm:p-6 space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <label htmlFor="abp-project-select" className="block text-[13px] font-semibold text-[#1e293b]">
+              Select Project
+            </label>
+            <select
+              id="abp-project-select"
+              value={selectedProjectId}
+              onChange={(e) => handleProjectChange(e.target.value)}
+              disabled={isUiLocked}
+              className="posh-input"
+            >
+              <option value="">-- Select a Project --</option>
+              {projects.map((proj) => (
+                <option key={proj.id} value={proj.id}>
+                  {projectLabel(proj)} - {proj.site_address}
+                  {proj.estimate_status ? ` (${proj.estimate_status})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        {!loading && pricedItems.length > 0 && (
-          <>
-            {(boqSpecLoading || boqSpecContext) && (
-              <div
-                style={{
-                  marginBottom: "1rem",
-                  padding: "1rem",
-                  border: "1px solid #bae6fd",
-                  borderRadius: 10,
-                  background: "#f0f9ff",
-                  display: "grid",
-                  gap: "0.75rem",
-                }}
-              >
-                <h3 style={{ ...pageStyles.subtitle, margin: 0, color: "#075985" }}>
-                  Architect Material Specification Review
-                </h3>
-                {boqSpecLoading ? (
-                  <p style={{ margin: 0, color: "#475569" }}>Loading architect guidance...</p>
-                ) : boqSpecContext ? (
-                  <>
-                    <div style={{ color: "#0f172a", fontSize: 14 }}>
-                      <strong>BOQ Version:</strong> v{boqSpecContext.boqVersionNumber}
+          {selectedProject ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedProject.estimate_status ? (
+                <StatusPill variant="accent">{selectedProject.estimate_status}</StatusPill>
+              ) : (
+                <StatusPill variant="neutral">Invited</StatusPill>
+              )}
+              <StatusPill variant="neutral">{pricedItems.length} line items</StatusPill>
+              {zeroRateItemCount > 0 ? (
+                <StatusPill variant="warning">{zeroRateItemCount} zero-rate</StatusPill>
+              ) : pricedItems.length > 0 ? (
+                <StatusPill variant="success">All priced</StatusPill>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {loading && (
+        <div className="panel p-8 text-center text-sm font-medium text-[#64748b]">
+          Loading project BOQ and rates...
+        </div>
+      )}
+
+      {!loading && pricedItems.length > 0 && (
+        <>
+          {/* Architect Material Specification Review */}
+          {(boqSpecLoading || boqSpecContext) && (
+            <div className="panel border-l-4 border-l-[#f97316] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1e293b]/10 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+                    <ShieldCheck size={16} />
+                  </span>
+                  <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                    Architect Material Specification Review
+                  </h2>
+                </div>
+                {boqSpecContext ? (
+                  <StatusPill variant="neutral">BOQ v{boqSpecContext.boqVersionNumber}</StatusPill>
+                ) : null}
+              </div>
+
+              {boqSpecLoading ? (
+                <p className="text-sm font-medium text-[#64748b]">Loading architect guidance...</p>
+              ) : boqSpecContext ? (
+                <div className="space-y-4 text-sm text-[#1e293b]">
+                  {boqGuidanceRows.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                        Material Sheet Specification
+                      </div>
+                      <TableWrapper freezeHeader freezeFirstColumn={false} stickyHeaderTop={0} style={{ marginBottom: 0 }}>
+                        <table className="w-full min-w-[600px] text-sm">
+                          <thead>
+                            <tr>
+                              <th className="px-4 py-3">Material</th>
+                              <th className="px-4 py-3">Brand</th>
+                              <th className="px-4 py-3">UOM</th>
+                              <th className="px-4 py-3">Comments</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {boqGuidanceRows.map((row, index) => (
+                              <tr
+                                key={`${row.material || "guidance"}-${index}`}
+                                className={index % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}
+                              >
+                                <td className="px-4 py-3 font-medium text-[#1e293b]">{row.material || "-"}</td>
+                                <td className="px-4 py-3 text-[#1e293b]">{row.brand || "-"}</td>
+                                <td className="px-4 py-3 text-[#64748b]">{row.uom || "-"}</td>
+                                <td className="px-4 py-3 text-[#1e293b] leading-relaxed">{row.comments || "-"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </TableWrapper>
                     </div>
-                    {boqGuidanceRows.length > 0 ? (
-                      <div style={{ color: "#0f172a" }}>
-                        <strong>Material Sheet Specification:</strong>
-                        <div style={{ marginTop: 8 }}>
-                          <TableWrapper>
-                            <table style={{ ...pageStyles.table, margin: 0 }}>
-                              <thead>
-                                <tr>
-                                  <th style={pageStyles.th}>Material</th>
-                                  <th style={pageStyles.th}>Brand</th>
-                                  <th style={pageStyles.th}>UOM</th>
-                                  <th style={pageStyles.th}>Comments</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {boqGuidanceRows.map((row, index) => (
-                                  <tr key={`${row.material || "guidance"}-${index}`}>
-                                    <td style={pageStyles.td}>{row.material || "-"}</td>
-                                    <td style={pageStyles.td}>{row.brand || "-"}</td>
-                                    <td style={pageStyles.td}>{row.uom || "-"}</td>
-                                    <td style={pageStyles.td}>{row.comments || "-"}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </TableWrapper>
-                        </div>
+                  ) : boqSpecContext.materialSpecification ? (
+                    <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 whitespace-pre-wrap">
+                      <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b] mb-1">
+                        Material Sheet Specification
                       </div>
-                    ) : boqSpecContext.materialSpecification ? (
-                      <div style={{ color: "#0f172a", whiteSpace: "pre-wrap" }}>
-                        <strong>Material Sheet Specification:</strong>
-                        <div style={{ marginTop: 4 }}>{boqSpecContext.materialSpecification}</div>
+                      <div className="text-sm leading-relaxed text-[#1e293b]">
+                        {boqSpecContext.materialSpecification}
                       </div>
-                    ) : null}
-                    {boqSpecContext.brandGuidance || boqGuidanceRows.some((row) => row.brand) ? (
-                      <div style={{ color: "#0f172a", whiteSpace: "pre-wrap" }}>
-                        <strong>Brand Guidance:</strong>
-                        <div style={{ marginTop: 4 }}>
-                          {boqSpecContext.brandGuidance || boqGuidanceRows.map((row) => row.brand).filter(Boolean).join(", ")}
-                        </div>
-                      </div>
-                    ) : null}
-                    {boqSpecContext.specDocumentUrl ? (
-                      <div style={{ color: "#0f172a" }}>
-                        <strong>Specification Sheet:</strong>{" "}
-                        <a href={boqSpecContext.specDocumentUrl} target="_blank" rel="noreferrer">
-                          {boqSpecContext.specDocumentUrl}
-                        </a>
-                      </div>
-                    ) : null}
+                    </div>
+                  ) : null}
 
-                    {(boqSpecContext.materialSpecification || boqSpecContext.brandGuidance || boqSpecContext.specDocumentUrl) ? (
-                      <div style={{ display: "grid", gap: "0.6rem", marginTop: "0.2rem" }}>
+                  {boqSpecContext.brandGuidance || boqGuidanceRows.some((row) => row.brand) ? (
+                    <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 whitespace-pre-wrap">
+                      <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b] mb-1">
+                        Brand Guidance
+                      </div>
+                      <div className="text-sm leading-relaxed text-[#1e293b]">
+                        {boqSpecContext.brandGuidance ||
+                          boqGuidanceRows.map((row) => row.brand).filter(Boolean).join(", ")}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {boqSpecContext.specDocumentUrl ? (
+                    <div className="text-sm">
+                      <span className="font-semibold text-[#1e293b]">Specification Sheet: </span>
+                      <a
+                        href={boqSpecContext.specDocumentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 hover:text-[#788054] break-all"
+                      >
+                        {boqSpecContext.specDocumentUrl}
+                      </a>
+                    </div>
+                  ) : null}
+
+                  {boqSpecContext.materialSpecification ||
+                  boqSpecContext.brandGuidance ||
+                  boqSpecContext.specDocumentUrl ? (
+                    <div className="space-y-3 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="abp-confirm-msg" className="block text-[13px] font-semibold text-[#1e293b]">
+                          Confirmation Message
+                        </label>
                         <textarea
+                          id="abp-confirm-msg"
                           value={confirmationMessage}
                           onChange={(e) => setConfirmationMessage(e.target.value)}
                           placeholder="Confirmation message"
                           disabled={isUiLocked || savingBoqSpecConfirmation}
-                          style={{ ...pageStyles.input, minHeight: 64, resize: "vertical" }}
+                          className="posh-input min-h-[72px] py-2.5 resize-y"
                         />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="abp-spec-comments" className="block text-[13px] font-semibold text-[#1e293b]">
+                          Comments to Architect
+                        </label>
                         <textarea
+                          id="abp-spec-comments"
                           value={builderSpecComments}
                           onChange={(e) => setBuilderSpecComments(e.target.value)}
-                          placeholder="Comments to architect (substitutes/options considered)"
+                          placeholder="Substitutes or alternate options considered"
                           disabled={isUiLocked || savingBoqSpecConfirmation}
-                          style={{ ...pageStyles.input, minHeight: 74, resize: "vertical" }}
+                          className="posh-input min-h-[76px] py-2.5 resize-y"
                         />
-                        <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", color: "#0f172a" }}>
-                          <input
-                            type="checkbox"
-                            checked={hasSubstitutes}
-                            onChange={(e) => setHasSubstitutes(e.target.checked)}
-                            disabled={isUiLocked || savingBoqSpecConfirmation}
-                          />
-                          I considered substitutes / alternate options
-                        </label>
-                        {hasSubstitutes ? (
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#1e293b]">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 shrink-0"
+                          checked={hasSubstitutes}
+                          onChange={(e) => setHasSubstitutes(e.target.checked)}
+                          disabled={isUiLocked || savingBoqSpecConfirmation}
+                        />
+                        <span>I considered substitutes / alternate options</span>
+                      </label>
+
+                      {hasSubstitutes ? (
+                        <div className="space-y-1.5">
+                          <label htmlFor="abp-sub-details" className="block text-[13px] font-semibold text-[#1e293b]">
+                            Substitute Details
+                          </label>
                           <textarea
+                            id="abp-sub-details"
                             value={substituteDetails}
                             onChange={(e) => setSubstituteDetails(e.target.value)}
-                            placeholder="Substitute details"
+                            placeholder="Describe alternate brand, grade, or specification"
                             disabled={isUiLocked || savingBoqSpecConfirmation}
-                            style={{ ...pageStyles.input, minHeight: 60, resize: "vertical" }}
+                            className="posh-input min-h-[68px] py-2.5 resize-y"
                           />
-                        ) : null}
-                        <div style={{ display: "flex", gap: "0.65rem", alignItems: "center", flexWrap: "wrap" }}>
-                          <button
-                            type="button"
-                            onClick={confirmBoqSpecificationReview}
-                            disabled={isUiLocked || savingBoqSpecConfirmation}
-                            style={pageStyles.secondaryBtn}
-                          >
-                            {savingBoqSpecConfirmation ? "Saving..." : "Confirm Specification Review"}
-                          </button>
-                          {boqSpecContext.confirmation ? (
-                            <span style={{ color: "#166534", fontWeight: 600, fontSize: 13 }}>
-                              Confirmed at {new Date(boqSpecContext.confirmation.confirmedAt || "").toLocaleString()}
-                            </span>
-                          ) : (
-                            <span style={{ color: "#b45309", fontWeight: 600, fontSize: 13 }}>
-                              Confirmation pending
-                            </span>
-                          )}
                         </div>
-                      </div>
-                    ) : (
-                      <p style={{ margin: 0, color: "#475569" }}>
-                        No architect specification guidance has been attached for this BOQ.
-                      </p>
-                    )}
-                  </>
-                ) : null}
-              </div>
-            )}
+                      ) : null}
 
-            <div
-              style={{
-                marginRight: isLandscapeWide
-                  ? `${(isFloatingBreakdownCollapsed ? FLOATING_BREAKDOWN_COLLAPSED_WIDTH : FLOATING_BREAKDOWN_WIDTH) + FLOATING_BREAKDOWN_GAP}px`
-                  : 0,
-              }}
-            >
-            <div
-              style={{
-                marginTop: "1rem",
-                padding: "1rem",
-                border: "1px solid #ccfbf1",
-                backgroundColor: "#f0fdfa",
-                borderRadius: "8px",
-              }}
-            >
-              <h3 style={{ ...pageStyles.subtitle, margin: "0 0 0.75rem 0", color: "#0f766e" }}>
-                Target Price Optimizer (MVP)
-              </h3>
-
-              <div
-                style={{
-                  marginBottom: "0.9rem",
-                  padding: "0.75rem",
-                  border: "1px solid #99f6e4",
-                  borderRadius: "8px",
-                  backgroundColor: "#ffffff",
-                }}
-              >
-                <p style={{ margin: "0 0 0.5rem 0", color: "#0f766e", fontWeight: 600 }}>
-                  Guardrails to apply before AI suggestions
-                </p>
-                <div style={{ display: "grid", gap: "0.45rem" }}>
-                  {STANDARD_GUARDRAILS.map((guardrail) => (
-                    <label key={guardrail.id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "#334155" }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedGuardrails.includes(guardrail.id)}
-                        disabled={isUiLocked}
-                        onChange={() => handleGuardrailToggle(guardrail.id)}
-                      />
-                      <span>{guardrail.label}</span>
-                    </label>
-                  ))}
-                </div>
-                <p style={{ margin: "0.6rem 0 0 0", color: "#475569", fontSize: "0.9rem" }}>
-                  Priority applied: 1) Fill zero-priced BOQ items 2) Adjust by city/location pricing 3) Recommend target-alignment revisions 4) Enforce selected guardrails.
-                </p>
-              </div>
-
-              <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="Enter target grand total"
-                  value={targetTotal}
-                  disabled={isUiLocked}
-                  onChange={(e) => setTargetTotal(e.target.value)}
-                  style={{ ...pageStyles.input, width: "280px" }}
-                />
-                <button
-                  onClick={handleGenerateSuggestions}
-                  disabled={isUiLocked}
-                  style={pageStyles.primaryBtn}
-                >
-                  {optimizerLoading ? "Generating..." : "AI Assist Rates"}
-                </button>
-              </div>
-
-              {targetGap !== null && (
-                <p style={{ marginTop: "0.75rem", marginBottom: 0, color: "#0f766e", fontWeight: 500 }}>
-                  Current vs Target Gap: {formatINR(targetGap, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </p>
-              )}
-
-              {targetGap !== null && (
-                <p style={{ marginTop: "0.5rem", marginBottom: 0, color: targetGap <= 0 ? "#15803d" : "#1e293b", fontWeight: 600 }}>
-                  {targetGap <= 0
-                    ? `Target achieved. Current estimate is ${formatINR(Math.abs(targetGap), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} below target.`
-                    : `Need ${formatINR(targetGap, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} more reduction to reach target.`}
-                </p>
-              )}
-
-              {acceptedCount > 0 && (
-                <p style={{ marginTop: "0.5rem", marginBottom: 0, color: "#334155" }}>
-                  Accepted suggestions: {acceptedCount} • Net grand-total impact: {formatINR(acceptedImpact, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </p>
-              )}
-
-              {optimizerError && (
-                <p style={{ ...pageStyles.error, marginTop: "0.75rem", marginBottom: 0 }}>
-                  {optimizerError}
-                </p>
-              )}
-
-              {optimizerEngineInfo && (
-                <p style={{ marginTop: "0.75rem", marginBottom: 0, color: "#475569", fontSize: "0.9rem" }}>
-                  {optimizerEngineInfo}
-                </p>
-              )}
-
-              {(optimizerSuggestions.length > 0 || expenseRecommendations.length > 0) && (
-                <div ref={suggestionsContainerRef} style={{ marginTop: "1rem", display: "grid", gap: "1rem" }}>
-                  <div
-                    style={{
-                      border: "1px solid #99f6e4",
-                      borderRadius: "10px",
-                      backgroundColor: "#ffffff",
-                      padding: "0.9rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-                      <h4 style={{ margin: 0, color: "#0f766e", fontWeight: 700 }}>Optimization Report</h4>
-                      {actionableLlmSuggestionCount > 0 && (
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
                         <button
-                          onClick={handleAcceptAllLlmSuggestions}
-                          disabled={isUiLocked}
-                          style={pageStyles.primaryBtn}
+                          type="button"
+                          onClick={confirmBoqSpecificationReview}
+                          disabled={isUiLocked || savingBoqSpecConfirmation}
+                          className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm disabled:opacity-50"
                         >
-                          Accept All LLM Recommendations ({actionableLlmSuggestionCount})
+                          <ClipboardCheck size={15} />
+                          {savingBoqSpecConfirmation ? "Saving..." : "Confirm Specification Review"}
                         </button>
-                      )}
-                    </div>
-                    <div
-                      style={{
-                        marginTop: "0.75rem",
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-                        gap: "0.65rem",
-                      }}
-                    >
-                      <div style={{ border: "1px solid #ccfbf1", borderRadius: "8px", padding: "0.6rem", backgroundColor: "#f0fdfa" }}>
-                        <div style={{ color: "#0f766e", fontSize: "0.82rem" }}>Total suggestions</div>
-                        <div style={{ color: "#0f172a", fontWeight: 700, fontSize: "1.05rem" }}>{sortedSuggestions.length}</div>
-                      </div>
-                      <div style={{ border: "1px solid #ccfbf1", borderRadius: "8px", padding: "0.6rem", backgroundColor: "#f0fdfa" }}>
-                        <div style={{ color: "#0f766e", fontSize: "0.82rem" }}>Accepted actions</div>
-                        <div style={{ color: "#0f172a", fontWeight: 700, fontSize: "1.05rem" }}>{acceptedCount}</div>
-                      </div>
-                      <div style={{ border: "1px solid #ccfbf1", borderRadius: "8px", padding: "0.6rem", backgroundColor: "#f0fdfa" }}>
-                        <div style={{ color: "#0f766e", fontSize: "0.82rem" }}>Net accepted impact</div>
-                        <div style={{ color: "#0f172a", fontWeight: 700, fontSize: "1.05rem" }}>{formatINR(acceptedImpact, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                      </div>
-                      <div style={{ border: "1px solid #ccfbf1", borderRadius: "8px", padding: "0.6rem", backgroundColor: "#f0fdfa" }}>
-                        <div style={{ color: "#0f766e", fontSize: "0.82rem" }}>Remaining gap</div>
-                        <div style={{ color: targetGap !== null && targetGap <= 0 ? "#15803d" : "#0f172a", fontWeight: 700, fontSize: "1.05rem" }}>
-                          {targetGap === null ? "—" : formatINR(targetGap, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </div>
+                        {boqSpecContext.confirmation ? (
+                          <StatusPill variant="success">
+                            <CheckCircle2 size={12} className="mr-1" />
+                            Confirmed {new Date(boqSpecContext.confirmation.confirmedAt || "").toLocaleString()}
+                          </StatusPill>
+                        ) : (
+                          <StatusPill variant="warning">Confirmation pending</StatusPill>
+                        )}
                       </div>
                     </div>
-                    {zeroRateTotal > 0 && (
-                      <div
-                        style={{
-                          marginTop: "0.75rem",
-                          border: "1px solid #f59e0b",
-                          backgroundColor: "#fffbeb",
-                          color: "#92400e",
-                          borderRadius: "8px",
-                          padding: "0.65rem 0.75rem",
-                          fontWeight: 600,
-                        }}
-                      >
-                        Zero-rate items resolved: {zeroRateResolvedCount}/{zeroRateTotal}
-                      </div>
-                    )}
-                  </div>
-
-                  {expenseRecommendations.length > 0 && (
-                    <div
-                      style={{
-                        border: "1px solid #6366f1",
-                        borderRadius: "10px",
-                        backgroundColor: "#eef2ff",
-                        padding: "0.85rem",
-                        display: "grid",
-                        gap: "0.75rem",
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-                        <strong style={{ color: "#3730a3" }}>Labour & Machinery Recommendations</strong>
-                        <span style={{ color: "#312e81", fontWeight: 600 }}>Accepted choices create/update BOQ line items</span>
-                      </div>
-
-                      {expenseRecommendations.map((recommendation) => {
-                        const headLabel = recommendation.head === "labor" ? "Labour" : "Machinery";
-                        const increaseAmount = Number((Number(recommendation.suggestedAmount || 0) * 1.1).toFixed(2));
-                        const decreaseAmount = Number((Number(recommendation.suggestedAmount || 0) * 0.9).toFixed(2));
-
-                        return (
-                          <div
-                            key={recommendation.head}
-                            style={{
-                              border: "1px solid #c7d2fe",
-                              borderRadius: "8px",
-                              backgroundColor: "#ffffff",
-                              padding: "0.75rem",
-                              display: "grid",
-                              gap: "0.45rem",
-                            }}
-                          >
-                            <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                              <strong style={{ color: "#1e1b4b" }}>{headLabel}</strong>
-                              <span style={{ color: "#4338ca", fontWeight: 700 }}>
-                                Suggested: {formatINR(Number(recommendation.suggestedAmount || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </span>
-                            </div>
-
-                            <p style={{ margin: 0, color: "#334155" }}>{recommendation.reason}</p>
-                            <p style={{ margin: 0, color: "#6366f1", fontSize: "0.86rem" }}>
-                              Confidence: {(Number(recommendation.confidence || 0) * 100).toFixed(0)}% • Source: {(recommendation.source || "heuristic").toUpperCase()}
-                            </p>
-
-                            <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.35rem", flexWrap: "wrap" }}>
-                              <button
-                                onClick={() => applyExpenseRecommendation(recommendation.head, "increase")}
-                                disabled={isUiLocked}
-                                style={pageStyles.primaryBtn}
-                              >
-                                Increase ({formatINR(increaseAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
-                              </button>
-                              <button
-                                onClick={() => applyExpenseRecommendation(recommendation.head, "decrease")}
-                                disabled={isUiLocked}
-                                style={pageStyles.secondaryBtn}
-                              >
-                                Decrease ({formatINR(decreaseAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
-                              </button>
-                              <button
-                                onClick={() => applyExpenseRecommendation(recommendation.head, "base")}
-                                disabled={isUiLocked}
-                                style={pageStyles.secondaryBtn}
-                              >
-                                0% Base ({formatINR(Number(recommendation.suggestedAmount || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
-                              </button>
-                              <button
-                                onClick={() => ignoreExpenseRecommendation(recommendation.head)}
-                                disabled={isUiLocked}
-                                style={pageStyles.secondaryBtn}
-                              >
-                                Ignore
-                              </button>
-                            </div>
-
-                            {recommendation.decision && (
-                              <p style={{ margin: "0.2rem 0 0", color: "#334155", fontWeight: 600 }}>
-                                Decision: {recommendation.decision === "ignored" ? "Ignored" : recommendation.decision === "increase" ? "Accepted • +10%" : recommendation.decision === "decrease" ? "Accepted • -10%" : "Accepted • 0% Base"}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                  ) : (
+                    <p className="text-sm font-medium text-[#64748b]">
+                      No architect specification guidance has been attached for this BOQ.
+                    </p>
                   )}
                 </div>
-              )}
+              ) : null}
             </div>
+          )}
 
-            <div style={{ marginTop: "2rem" }}>
-                <h3 style={{ ...pageStyles.subtitle, marginTop: 0 }}>
-                  BOQ Items & Pricing
-                </h3>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-                  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        padding: "2px 8px",
-                        borderRadius: 999,
-                        background: boqSourceLegend.architectAdditional.badgeBg,
-                        color: boqSourceLegend.architectAdditional.badgeText,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {boqSourceLegend.architectAdditional.label}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        padding: "2px 8px",
-                        borderRadius: 999,
-                        background: boqSourceLegend.builderAdditional.badgeBg,
-                        color: boqSourceLegend.builderAdditional.badgeText,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {boqSourceLegend.builderAdditional.label}
-                    </span>
+          {/* Main Pricing Workspace Grid + Sticky Right Cost Summary */}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
+            {/* Left Main Column */}
+            <div className="min-w-0 space-y-4">
+              {/* Target Price Optimizer */}
+              <div className="panel p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#1e293b]/10 pb-3.5">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                      Rate Intelligence
+                    </div>
+                    <h2 className="mt-1 text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                      Target Price Optimizer (MVP)
+                    </h2>
+                  </div>
+                  <StatusPill variant="neutral">
+                    {selectedGuardrails.length}/{STANDARD_GUARDRAILS.length} guardrails active
+                  </StatusPill>
+                </div>
+
+                <div className="rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 space-y-3">
+                  <div className="text-[13px] font-bold text-[#1e293b]">
+                    Guardrails to apply before AI suggestions
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {STANDARD_GUARDRAILS.map((guardrail) => (
+                      <label
+                        key={guardrail.id}
+                        className="flex cursor-pointer items-start gap-2.5 text-[13.5px] leading-snug text-[#1e293b]"
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4 shrink-0"
+                          checked={selectedGuardrails.includes(guardrail.id)}
+                          disabled={isUiLocked}
+                          onChange={() => handleGuardrailToggle(guardrail.id)}
+                        />
+                        <span>{guardrail.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-[13px] leading-relaxed text-[#64748b]">
+                    Priority applied: 1) Fill zero-priced BOQ items · 2) Adjust by city/location pricing · 3) Recommend target-alignment revisions · 4) Enforce selected guardrails.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex-1 min-w-[220px] max-w-xs space-y-1.5">
+                    <label htmlFor="abp-target-total" className="block text-[13px] font-semibold text-[#1e293b]">
+                      Target Grand Total (₹)
+                    </label>
+                    <input
+                      id="abp-target-total"
+                      type="number"
+                      min="0"
+                      placeholder="Enter target grand total"
+                      value={targetTotal}
+                      disabled={isUiLocked}
+                      onChange={(e) => setTargetTotal(e.target.value)}
+                      className="posh-input tabular-mono"
+                    />
                   </div>
                   <button
                     type="button"
-                    style={pageStyles.secondaryBtn}
+                    onClick={handleGenerateSuggestions}
+                    disabled={isUiLocked}
+                    className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm disabled:opacity-50"
+                  >
+                    <Sparkles size={15} />
+                    {optimizerLoading ? "Generating..." : "AI Assist Rates"}
+                  </button>
+                </div>
+
+                {targetGap !== null && (
+                  <div
+                    className={`rounded-xl border px-4 py-3 text-sm space-y-1 ${
+                      targetGap <= 0
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-[#1e293b]/10 bg-[#f8fafc] text-[#1e293b]"
+                    }`}
+                  >
+                    <div className="font-semibold">
+                      Current vs Target Gap:{" "}
+                      <span className="tabular-mono">
+                        {formatINR(targetGap, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="text-[13.5px]">
+                      {targetGap <= 0
+                        ? `Target achieved. Current estimate is ${formatINR(Math.abs(targetGap), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} below target.`
+                        : `Need ${formatINR(targetGap, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} more reduction to reach target.`}
+                    </div>
+                  </div>
+                )}
+
+                {acceptedCount > 0 && (
+                  <div className="text-[13.5px] font-medium text-[#1e293b]">
+                    Accepted suggestions: <strong>{acceptedCount}</strong> · Net grand-total impact:{" "}
+                    <strong className="tabular-mono">
+                      {formatINR(acceptedImpact, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </strong>
+                  </div>
+                )}
+
+                {optimizerError && (
+                  <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                    <span>{optimizerError}</span>
+                  </div>
+                )}
+
+                {optimizerEngineInfo && (
+                  <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-4 py-2.5 text-[13px] leading-relaxed text-[#64748b] break-words">
+                    {optimizerEngineInfo}
+                  </div>
+                )}
+
+                {(optimizerSuggestions.length > 0 || expenseRecommendations.length > 0) && (
+                  <div ref={suggestionsContainerRef} className="space-y-4 pt-2">
+                    <div className="rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-bold text-[#1e293b]">Optimization Report</h3>
+                        {actionableLlmSuggestionCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleAcceptAllLlmSuggestions}
+                            disabled={isUiLocked}
+                            className="posh-btn-olive !min-h-[38px] !px-4 text-sm disabled:opacity-50"
+                          >
+                            Accept All LLM Recommendations ({actionableLlmSuggestionCount})
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <KpiCard label="Total Suggestions" value={sortedSuggestions.length} className="!p-4" />
+                        <KpiCard label="Accepted Actions" value={acceptedCount} accent="olive" className="!p-4" />
+                        <KpiCard
+                          label="Net Impact"
+                          value={formatINR(acceptedImpact, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                          className="!p-4"
+                        />
+                        <KpiCard
+                          label="Remaining Gap"
+                          value={
+                            targetGap === null
+                              ? "—"
+                              : formatINR(targetGap, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+                          }
+                          accent={targetGap !== null && targetGap <= 0 ? "success" : "default"}
+                          className="!p-4"
+                        />
+                      </div>
+
+                      {zeroRateTotal > 0 && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800">
+                          Zero-rate items resolved: {zeroRateResolvedCount}/{zeroRateTotal}
+                        </div>
+                      )}
+                    </div>
+
+                    {expenseRecommendations.length > 0 && (
+                      <div className="rounded-2xl border border-[#1e293b]/10 border-l-4 border-l-[#1e293b] bg-[#f8fafc] p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-base font-bold text-[#1e293b]">
+                            Labour &amp; Machinery Recommendations
+                          </h3>
+                          <span className="text-[13px] font-medium text-[#64748b]">
+                            Accepted choices create/update BOQ line items
+                          </span>
+                        </div>
+
+                        {expenseRecommendations.map((recommendation) => {
+                          const headLabel = recommendation.head === "labor" ? "Labour" : "Machinery";
+                          const increaseAmount = Number(
+                            (Number(recommendation.suggestedAmount || 0) * 1.1).toFixed(2)
+                          );
+                          const decreaseAmount = Number(
+                            (Number(recommendation.suggestedAmount || 0) * 0.9).toFixed(2)
+                          );
+
+                          return (
+                            <div
+                              key={recommendation.head}
+                              className="panel p-4 space-y-2.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <strong className="text-sm font-bold text-[#1e293b]">{headLabel}</strong>
+                                <span className="text-sm font-bold tabular-mono text-[#1e293b]">
+                                  Suggested:{" "}
+                                  {formatINR(Number(recommendation.suggestedAmount || 0), {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}
+                                </span>
+                              </div>
+
+                              <p className="text-[13.5px] leading-relaxed text-[#1e293b]">
+                                {recommendation.reason}
+                              </p>
+                              <p className="text-xs font-medium text-[#64748b]">
+                                Confidence: {(Number(recommendation.confidence || 0) * 100).toFixed(0)}% · Source:{" "}
+                                {(recommendation.source || "heuristic").toUpperCase()}
+                              </p>
+
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => applyExpenseRecommendation(recommendation.head, "increase")}
+                                  disabled={isUiLocked}
+                                  className="posh-btn-olive !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                >
+                                  Increase (
+                                  {formatINR(increaseAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  )
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyExpenseRecommendation(recommendation.head, "decrease")}
+                                  disabled={isUiLocked}
+                                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                >
+                                  Decrease (
+                                  {formatINR(decreaseAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  )
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyExpenseRecommendation(recommendation.head, "base")}
+                                  disabled={isUiLocked}
+                                  className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                >
+                                  0% Base (
+                                  {formatINR(Number(recommendation.suggestedAmount || 0), {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}
+                                  )
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => ignoreExpenseRecommendation(recommendation.head)}
+                                  disabled={isUiLocked}
+                                  className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                >
+                                  Ignore
+                                </button>
+                              </div>
+
+                              {recommendation.decision && (
+                                <div className="pt-1">
+                                  <StatusPill variant={recommendation.decision === "ignored" ? "neutral" : "success"}>
+                                    Decision:{" "}
+                                    {recommendation.decision === "ignored"
+                                      ? "Ignored"
+                                      : recommendation.decision === "increase"
+                                      ? "Accepted · +10%"
+                                      : recommendation.decision === "decrease"
+                                      ? "Accepted · -10%"
+                                      : "Accepted · 0% Base"}
+                                  </StatusPill>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* BOQ Items & Pricing Table */}
+              <div className="panel p-5 sm:p-6 space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                      BOQ Items &amp; Pricing ({pricedItems.length})
+                    </h2>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span
+                        className="rounded-full px-2.5 py-1 text-xs font-semibold"
+                        style={{
+                          background: boqSourceLegend.architectAdditional.badgeBg,
+                          color: boqSourceLegend.architectAdditional.badgeText,
+                        }}
+                      >
+                        {boqSourceLegend.architectAdditional.label}
+                      </span>
+                      <span
+                        className="rounded-full px-2.5 py-1 text-xs font-semibold"
+                        style={{
+                          background: boqSourceLegend.builderAdditional.badgeBg,
+                          color: boqSourceLegend.builderAdditional.badgeText,
+                        }}
+                      >
+                        {boqSourceLegend.builderAdditional.label}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm shrink-0"
                     onClick={addBuilderLineItem}
                     disabled={isUiLocked}
                   >
-                    + Add BOQ Item
+                    <Plus size={15} />
+                    Add BOQ Item
                   </button>
                 </div>
+
                 <TableWrapper
+                  freezeHeader
+                  freezeFirstColumn={false}
                   stickyHeaderTop={0}
                   style={{
-                    maxHeight: "calc(100vh - 320px)",
+                    maxHeight: "calc(100vh - 240px)",
                     overflowY: "auto",
                     overscrollBehavior: "contain",
+                    marginBottom: 0,
                   }}
                 >
-                  <table style={pageStyles.table}>
+                  <table className="w-full min-w-[960px] text-sm">
                     <thead>
                       <tr>
-                        <th style={pageStyles.th}>#</th>
-                        <th style={pageStyles.th}>Item Description</th>
-                        <th className="num-header" style={pageStyles.th}>Quantity</th>
-                        <th style={pageStyles.th}>UOM</th>
-                        <th className="amount-header" style={pageStyles.th}>Rate (₹)</th>
-                        <th style={pageStyles.th}>Rate Source</th>
-                        <th className="amount-header" style={pageStyles.th}>Total (₹)</th>
+                        <th className="num-header px-3.5 py-3 w-[56px]">#</th>
+                        <th className="px-3.5 py-3 min-w-[290px]">Item Description</th>
+                        <th className="num-header px-3.5 py-3 min-w-[96px]">Qty</th>
+                        <th className="px-3.5 py-3 min-w-[84px]">UOM</th>
+                        <th className="amount-header px-3.5 py-3 min-w-[136px]">Rate (₹)</th>
+                        <th className="px-3.5 py-3 min-w-[190px]">Rate Source &amp; Actions</th>
+                        <th className="amount-header px-3.5 py-3 min-w-[130px]">Total (₹)</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(() => {
-                        // Build a flat list of entries: stage/heading separator rows + item rows
                         type TableEntry =
                           | { type: "stage"; stageName: string }
                           | { type: "heading1"; heading: string }
@@ -2660,15 +2763,7 @@ export default function ApplyBasePricing({
                               <tr key={`stage-${entry.stageName}-${entryIdx}`}>
                                 <td
                                   colSpan={7}
-                                  style={{
-                                    ...pageStyles.td,
-                                    background: "#f0fdfa",
-                                    fontWeight: 700,
-                                    color: "#0f766e",
-                                    borderLeft: "3px solid #5eead4",
-                                    fontSize: "0.95rem",
-                                    letterSpacing: "0.01em",
-                                  }}
+                                  className="bg-[#1e293b] border-l-4 border-l-[#f97316] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-white"
                                 >
                                   {entry.stageName}
                                 </td>
@@ -2681,14 +2776,7 @@ export default function ApplyBasePricing({
                               <tr key={`heading1-${entry.heading}-${entryIdx}`}>
                                 <td
                                   colSpan={7}
-                                  style={{
-                                    ...pageStyles.td,
-                                    background: "#f8fafc",
-                                    fontWeight: 700,
-                                    color: "#0f172a",
-                                    paddingLeft: 16,
-                                    borderLeft: "3px solid #cbd5e1",
-                                  }}
+                                  className="bg-[#f1f5f9] border-l-4 border-l-[#A8AE8A] px-4 py-2 text-[13px] font-bold text-[#1e293b]"
                                 >
                                   {entry.heading}
                                 </td>
@@ -2701,15 +2789,7 @@ export default function ApplyBasePricing({
                               <tr key={`heading2-${entry.heading}-${entryIdx}`}>
                                 <td
                                   colSpan={7}
-                                  style={{
-                                    ...pageStyles.td,
-                                    background: "#f8fafc",
-                                    fontWeight: 600,
-                                    color: "#334155",
-                                    paddingLeft: 24,
-                                    borderLeft: "3px solid #e2e8f0",
-                                    fontStyle: "italic",
-                                  }}
+                                  className="bg-[#f8fafc] border-l-4 border-l-slate-300 pl-6 pr-4 py-2 text-[13px] font-semibold italic text-[#334155]"
                                 >
                                   {entry.heading}
                                 </td>
@@ -2718,450 +2798,421 @@ export default function ApplyBasePricing({
                           }
 
                           const { item, index, serial } = entry;
-                        const llmSuggestion = llmSuggestionByBoqItem.get(item.id);
-                        const sourceTone = getBoqSourceTone(item.lineItemOrigin || null);
-                        const rowBaseStyle =
-                          sourceTone
-                            ? { backgroundColor: sourceTone.rowBg }
-                            : (index % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd);
+                          const llmSuggestion = llmSuggestionByBoqItem.get(item.id);
+                          const sourceTone = getBoqSourceTone(item.lineItemOrigin || null);
 
-                        return (
-                          <Fragment key={item.id}>
-                            <tr style={rowBaseStyle}>
-                              <td className="num-cell" style={pageStyles.td}>{serial}</td>
-                              <td style={pageStyles.td}>
-                                {item.lineItemOrigin === "builder_added" ? (
-                                  <input
-                                    type="text"
-                                    value={item.item}
-                                    onChange={(e) => updateBuilderLineItemField(index, "item", e.target.value)}
-                                    disabled={isUiLocked}
-                                    placeholder="Enter BOQ item"
-                                    style={{ ...pageStyles.input, width: "100%", minWidth: 180 }}
-                                  />
-                                ) : (
-                                  item.item
-                                )}
-                              </td>
-                              <td className="num-cell" style={pageStyles.td}>
-                                {item.lineItemOrigin === "builder_added" ? (
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={Number.isFinite(item.qty) ? item.qty : 0}
-                                    onChange={(e) => updateBuilderLineItemField(index, "qty", e.target.value)}
-                                    disabled={isUiLocked}
-                                    style={{ ...pageStyles.input, width: "90px" }}
-                                  />
-                                ) : (
-                                  item.qty
-                                )}
-                              </td>
-                              <td style={pageStyles.td}>
-                                {item.lineItemOrigin === "builder_added" ? (
-                                  <input
-                                    type="text"
-                                    value={item.uom}
-                                    onChange={(e) => updateBuilderLineItemField(index, "uom", e.target.value)}
-                                    disabled={isUiLocked}
-                                    style={{ ...pageStyles.input, width: "90px" }}
-                                  />
-                                ) : (
-                                  item.uom
-                                )}
-                              </td>
-                              <td className="amount-cell" style={pageStyles.td}>
-                                <input
-                                  ref={(element) => {
-                                    rateInputRefs.current[item.id] = element;
-                                  }}
-                                  type="number"
-                                  value={Number.isFinite(item.rate) ? item.rate : 0}
-                                  disabled={isUiLocked}
-                                  onKeyDown={(event) => handleRateInputKeyDown(event, item.id)}
-                                  onChange={(e) =>
-                                    item.lineItemOrigin === "builder_added"
-                                      ? updateBuilderLineItemField(index, "rate", e.target.value)
-                                      : handleRateChange(index, Number(e.target.value))
-                                  }
-                                  style={{
-                                    ...pageStyles.input,
-                                    width: "120px",
-                                    padding: "0.5rem",
-                                  }}
-                                />
-                              </td>
-                              <td style={pageStyles.td}>
-                                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-                                  <span>{item.rateSource || "PWD"}</span>
-                                  <button
-                                    type="button"
-                                    style={{ ...pageStyles.secondaryBtn, padding: "0 8px", minHeight: 26, fontSize: 12 }}
-                                    onClick={() => insertBuilderLineItemAfter(index)}
-                                    disabled={isUiLocked}
-                                    title="Insert a BOQ item below this row"
-                                  >
-                                    + Insert Below
-                                  </button>
+                          return (
+                            <Fragment key={item.id}>
+                              <tr
+                                style={sourceTone ? { backgroundColor: sourceTone.rowBg } : undefined}
+                                className={!sourceTone ? (index % 2 === 0 ? "bg-white" : "bg-[#f8fafc]") : undefined}
+                              >
+                                <td className="num-cell px-3.5 py-3 text-[13.5px] text-[#64748b] whitespace-nowrap">
+                                  {serial}
+                                </td>
+                                <td className="px-3.5 py-3 text-[13.5px] leading-relaxed text-[#1e293b]">
                                   {item.lineItemOrigin === "builder_added" ? (
-                                    <button
-                                      type="button"
-                                      style={{ ...pageStyles.secondaryBtn, padding: "0 8px", minHeight: 26, fontSize: 12 }}
-                                      onClick={() => removeBuilderLineItem(index)}
+                                    <input
+                                      type="text"
+                                      value={item.item}
+                                      onChange={(e) => updateBuilderLineItemField(index, "item", e.target.value)}
                                       disabled={isUiLocked}
-                                    >
-                                      Remove
-                                    </button>
-                                  ) : null}
-                                </div>
-                              </td>
-                              <td className="amount-cell" style={pageStyles.td}>{formatINR(item.total, { minimumFractionDigits: 2, maximumFractionDigits: 2, withSymbol: false })}</td>
-                            </tr>
-
-                            {llmSuggestion && (
-                              <tr style={index % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                                <td style={pageStyles.td} colSpan={7}>
-                                  <div
-                                    style={{
-                                      border: "1px solid #99f6e4",
-                                      backgroundColor: "#f0fdfa",
-                                      borderRadius: "8px",
-                                      padding: "0.6rem 0.75rem",
-                                      display: "grid",
-                                      gap: "0.4rem",
+                                      placeholder="Enter BOQ item description"
+                                      className="posh-input !min-h-[38px]"
+                                    />
+                                  ) : (
+                                    <span>{item.item}</span>
+                                  )}
+                                </td>
+                                <td className="num-cell px-3.5 py-3 text-[13.5px] text-[#1e293b] whitespace-nowrap">
+                                  {item.lineItemOrigin === "builder_added" ? (
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={Number.isFinite(item.qty) ? item.qty : 0}
+                                      onChange={(e) => updateBuilderLineItemField(index, "qty", e.target.value)}
+                                      disabled={isUiLocked}
+                                      className="posh-input !min-h-[38px] w-[88px] ml-auto text-right tabular-mono"
+                                    />
+                                  ) : (
+                                    item.qty
+                                  )}
+                                </td>
+                                <td className="px-3.5 py-3 text-[13.5px] text-[#64748b]">
+                                  {item.lineItemOrigin === "builder_added" ? (
+                                    <input
+                                      type="text"
+                                      value={item.uom}
+                                      onChange={(e) => updateBuilderLineItemField(index, "uom", e.target.value)}
+                                      disabled={isUiLocked}
+                                      className="posh-input !min-h-[38px] w-[82px]"
+                                    />
+                                  ) : (
+                                    item.uom
+                                  )}
+                                </td>
+                                <td className="amount-cell px-3.5 py-3">
+                                  <input
+                                    ref={(element) => {
+                                      rateInputRefs.current[item.id] = element;
                                     }}
-                                  >
-                                    <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-                                      <strong style={{ color: "#0f766e" }}>LLM Recommendation</strong>
-                                      <span style={{ color: "#334155", fontWeight: 600 }}>
-                                        Rate: {formatINR(llmSuggestion.oldRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} → {formatINR(llmSuggestion.newRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                      </span>
-                                    </div>
-
-                                    <p style={{ margin: 0, color: "#334155" }}>{llmSuggestion.reason}</p>
-
-                                    {llmSuggestion.qualityValidation && (
-                                      <p style={{ margin: 0, color: "#0f766e", fontWeight: 500 }}>
-                                        Quality validation: {llmSuggestion.qualityValidation}
-                                      </p>
-                                    )}
-
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-                                      <span style={{ color: "#0f766e", fontWeight: 500 }}>
-                                        Total impact: {formatINR(llmSuggestion.totalDelta, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} • Confidence: {(llmSuggestion.confidence * 100).toFixed(0)}%
-                                      </span>
-
-                                      {llmSuggestion.blocked ? (
-                                        <span style={{ color: "#b91c1c", fontWeight: 600 }}>
-                                          Guardrail: {llmSuggestion.blockReason || "Blocked"}
-                                        </span>
-                                      ) : (
-                                        <div style={{ display: "flex", gap: "0.5rem" }}>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleSuggestionDecision(llmSuggestion.suggestionId, "accepted")}
-                                            disabled={isUiLocked || llmSuggestion.decision === "accepted"}
-                                            style={pageStyles.primaryBtn}
-                                          >
-                                            {llmSuggestion.decision === "accepted" ? "Accepted" : "Accept"}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleSuggestionDecision(llmSuggestion.suggestionId, "declined")}
-                                            disabled={isUiLocked || llmSuggestion.decision === "declined"}
-                                            style={pageStyles.secondaryBtn}
-                                          >
-                                            {llmSuggestion.decision === "declined" ? "Declined" : "Decline"}
-                                          </button>
-                                        </div>
-                                      )}
+                                    type="number"
+                                    value={Number.isFinite(item.rate) ? item.rate : 0}
+                                    disabled={isUiLocked}
+                                    onKeyDown={(event) => handleRateInputKeyDown(event, item.id)}
+                                    onChange={(e) =>
+                                      item.lineItemOrigin === "builder_added"
+                                        ? updateBuilderLineItemField(index, "rate", e.target.value)
+                                        : handleRateChange(index, Number(e.target.value))
+                                    }
+                                    className="posh-input !min-h-[38px] !px-2.5 w-[124px] ml-auto text-right tabular-mono"
+                                  />
+                                </td>
+                                <td className="px-3.5 py-3">
+                                  <div className="flex flex-col gap-1.5">
+                                    <span className="text-[13px] font-medium text-[#334155]">
+                                      {item.rateSource || "PWD"}
+                                    </span>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        className="posh-btn-ghost !min-h-[30px] !px-2.5 !py-0.5 text-xs"
+                                        onClick={() => insertBuilderLineItemAfter(index)}
+                                        disabled={isUiLocked}
+                                        title="Insert a BOQ item below this row"
+                                      >
+                                        + Insert Below
+                                      </button>
+                                      {item.lineItemOrigin === "builder_added" ? (
+                                        <button
+                                          type="button"
+                                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 min-h-[30px] text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                                          onClick={() => removeBuilderLineItem(index)}
+                                          disabled={isUiLocked}
+                                        >
+                                          <Trash2 size={12} />
+                                          Remove
+                                        </button>
+                                      ) : null}
                                     </div>
                                   </div>
                                 </td>
+                                <td className="amount-cell px-3.5 py-3 text-[13.5px] font-semibold text-[#1e293b] whitespace-nowrap">
+                                  {formatINR(item.total, {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                    withSymbol: false,
+                                  })}
+                                </td>
                               </tr>
-                            )}
-                          </Fragment>
-                        );
-                        }); // end tableEntries.map
-                      })(/* end IIFE */)}
+
+                              {llmSuggestion && (
+                                <tr className={index % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}>
+                                  <td colSpan={7} className="px-3.5 py-3">
+                                    <div className="rounded-xl border border-[#1e293b]/10 border-l-4 border-l-[#A8AE8A] bg-[#f8fafc] p-3.5 space-y-2 text-[13.5px]">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <strong className="text-[#1e293b]">LLM Recommendation</strong>
+                                        <span className="font-semibold tabular-mono text-[#1e293b]">
+                                          {formatINR(llmSuggestion.oldRate, {
+                                            minimumFractionDigits: 2,
+                                            maximumFractionDigits: 2,
+                                          })}{" "}
+                                          →{" "}
+                                          {formatINR(llmSuggestion.newRate, {
+                                            minimumFractionDigits: 2,
+                                            maximumFractionDigits: 2,
+                                          })}
+                                        </span>
+                                      </div>
+
+                                      <p className="leading-relaxed text-[#334155]">{llmSuggestion.reason}</p>
+
+                                      {llmSuggestion.qualityValidation && (
+                                        <p className="text-[13px] font-medium text-[#64748b]">
+                                          Quality validation: {llmSuggestion.qualityValidation}
+                                        </p>
+                                      )}
+
+                                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                        <span className="text-xs font-medium text-[#64748b]">
+                                          Total impact:{" "}
+                                          <span className="tabular-mono font-semibold text-[#1e293b]">
+                                            {formatINR(llmSuggestion.totalDelta, {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}
+                                          </span>{" "}
+                                          · Confidence: {(llmSuggestion.confidence * 100).toFixed(0)}%
+                                        </span>
+
+                                        {llmSuggestion.blocked ? (
+                                          <StatusPill variant="danger">
+                                            Guardrail: {llmSuggestion.blockReason || "Blocked"}
+                                          </StatusPill>
+                                        ) : (
+                                          <div className="flex items-center gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleSuggestionDecision(llmSuggestion.suggestionId, "accepted")
+                                              }
+                                              disabled={isUiLocked || llmSuggestion.decision === "accepted"}
+                                              className="posh-btn-olive !min-h-[34px] !px-3.5 text-xs disabled:opacity-50"
+                                            >
+                                              {llmSuggestion.decision === "accepted" ? "Accepted" : "Accept"}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleSuggestionDecision(llmSuggestion.suggestionId, "declined")
+                                              }
+                                              disabled={isUiLocked || llmSuggestion.decision === "declined"}
+                                              className="posh-btn-ghost !min-h-[34px] !px-3.5 text-xs disabled:opacity-50"
+                                            >
+                                              {llmSuggestion.decision === "declined" ? "Declined" : "Decline"}
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        });
+                      })()}
                     </tbody>
                   </table>
                 </TableWrapper>
+              </div>
 
-                <div style={{ marginTop: "1.5rem", border: "1px solid #ccfbf1", borderRadius: "10px", overflow: "hidden" }}>
-                  <div
-                    style={{
-                      padding: "10px 12px",
-                      backgroundColor: "#f0fdfa",
-                      borderBottom: "1px solid #ccfbf1",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "0.75rem",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <strong style={{ color: "#0f172a" }}>Basic Material List (Editable)</strong>
-                    <span style={{ color: "#475569", fontSize: "0.85rem" }}>
-                      Update basic material rates before submitting your estimate.
-                    </span>
-                  </div>
-
-                  <TableWrapper>
-                    <table style={{ ...pageStyles.table, margin: 0, border: "none" }}>
-                      <thead>
-                        <tr>
-                          <th style={pageStyles.th}>Material</th>
-                          <th style={pageStyles.th}>Brand</th>
-                          <th className="amount-header" style={pageStyles.th}>Rate (₹)</th>
-                          <th style={pageStyles.th}>UOM</th>
-                          <th style={pageStyles.th}>Source</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {marketRates.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} style={pageStyles.empty}>
-                              No market rates found for this project location.
-                            </td>
-                          </tr>
-                        ) : (
-                          marketRates.slice(0, 120).map((rate, idx) => (
-                            <tr
-                              key={`${normalizeText(rate.materialName)}|${normalizeText(rate.brandName || "")}|${normalizeText(rate.unit)}|${idx}`}
-                              style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}
-                            >
-                              <td style={pageStyles.td}>{rate.materialName || "-"}</td>
-                              <td style={pageStyles.td}>{rate.brandName || "-"}</td>
-                              <td className="amount-cell" style={pageStyles.td}>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={Number.isFinite(rate.price) ? rate.price : 0}
-                                  disabled={isUiLocked}
-                                  onChange={(e) => handleMarketRateChange(idx, Number(e.target.value))}
-                                  style={{
-                                    ...pageStyles.input,
-                                    width: "130px",
-                                    padding: "0.45rem",
-                                  }}
-                                />
-                              </td>
-                              <td style={pageStyles.td}>{rate.unit || "-"}</td>
-                              <td style={pageStyles.td}>{resolveRateLabel(rate.source || "manual")}</td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </TableWrapper>
+              {/* Basic Material List (Editable) */}
+              <div className="panel p-5 sm:p-6 space-y-4">
+                <div>
+                  <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                    Basic Material List (Editable)
+                  </h2>
+                  <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                    Update basic district market material rates before submitting your estimate.
+                  </p>
                 </div>
 
-                <div style={{ marginTop: "1.5rem" }}>
-                  <label
-                    style={{
-                      display: "block",
-                      marginBottom: "0.5rem",
-                      color: "#0f766e",
-                      fontWeight: 500,
-                    }}
-                  >
-                    Notes (Optional)
+                <TableWrapper freezeHeader freezeFirstColumn={false} stickyHeaderTop={0} style={{ marginBottom: 0 }}>
+                  <table className="w-full min-w-[680px] text-sm">
+                    <thead>
+                      <tr>
+                        <th className="px-4 py-3 min-w-[220px]">Material</th>
+                        <th className="px-4 py-3 min-w-[140px]">Brand</th>
+                        <th className="amount-header px-4 py-3 min-w-[150px]">Rate (₹)</th>
+                        <th className="px-4 py-3 min-w-[90px]">UOM</th>
+                        <th className="px-4 py-3 min-w-[120px]">Source</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {marketRates.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-6 text-center text-sm text-[#64748b]">
+                            No market rates found for this project location.
+                          </td>
+                        </tr>
+                      ) : (
+                        marketRates.slice(0, 120).map((rate, idx) => (
+                          <tr
+                            key={`${normalizeText(rate.materialName)}|${normalizeText(rate.brandName || "")}|${normalizeText(rate.unit)}|${idx}`}
+                            className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}
+                          >
+                            <td className="px-4 py-3 text-[13.5px] font-medium text-[#1e293b]">
+                              {rate.materialName || "-"}
+                            </td>
+                            <td className="px-4 py-3 text-[13.5px] text-[#1e293b]">
+                              {rate.brandName || "-"}
+                            </td>
+                            <td className="amount-cell px-4 py-3">
+                              <input
+                                type="number"
+                                min="0"
+                                value={Number.isFinite(rate.price) ? rate.price : 0}
+                                disabled={isUiLocked}
+                                onChange={(e) => handleMarketRateChange(idx, Number(e.target.value))}
+                                className="posh-input !min-h-[38px] !px-2.5 w-[130px] ml-auto text-right tabular-mono"
+                              />
+                            </td>
+                            <td className="px-4 py-3 text-[13.5px] text-[#64748b]">{rate.unit || "-"}</td>
+                            <td className="px-4 py-3">
+                              <StatusPill variant="neutral">
+                                {resolveRateLabel(rate.source || "manual")}
+                              </StatusPill>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </TableWrapper>
+              </div>
+
+              {/* Notes & Submit */}
+              <div className="panel p-5 sm:p-6 space-y-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="abp-notes" className="block text-sm font-bold text-[#1e293b]">
+                    Notes for Architect <span className="font-normal text-[#64748b]">(optional)</span>
                   </label>
                   <textarea
+                    id="abp-notes"
                     value={notes ?? ""}
                     disabled={isUiLocked}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Add any notes for the architect..."
+                    placeholder="Add pricing assumptions, exclusions, validity period, or delivery notes..."
                     rows={3}
-                    style={{
-                      ...pageStyles.input,
-                      width: "100%",
-                      resize: "vertical",
-                    }}
+                    className="posh-input min-h-[96px] py-2.5 resize-y"
                   />
                 </div>
 
-                <div style={{ marginTop: "2rem", textAlign: "center" }}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-[#1e293b]/10 pt-4">
+                  <div className="text-sm font-medium text-[#64748b]">
+                    Total tender value:{" "}
+                    <strong className="text-lg font-extrabold tabular-mono text-[#1e293b]">
+                      {formatINR(totals.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </strong>
+                  </div>
                   <button
+                    type="button"
                     onClick={handleSubmit}
                     disabled={loading || isUiLocked}
-                    style={{
-                      ...pageStyles.primaryBtn,
-                      fontSize: "1.125rem",
-                      padding: "0.875rem 2rem",
-                      ...(loading || isUiLocked ? { opacity: 0.5, cursor: "not-allowed" } : {}),
-                    }}
+                    className="posh-btn-olive !min-h-[44px] !px-8 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
                   </button>
                 </div>
-                {!isLandscapeWide && renderCostBreakdownPanel({ marginTop: "1.25rem" })}
-            </div>
+              </div>
             </div>
 
-            {isLandscapeWide &&
-              renderCostBreakdownPanel({
-                position: "fixed",
-                right: "clamp(12px, 4vw, 32px)",
-                top: "108px",
-                width: `${isFloatingBreakdownCollapsed ? FLOATING_BREAKDOWN_COLLAPSED_WIDTH : FLOATING_BREAKDOWN_WIDTH}px`,
-                maxHeight: "calc(100vh - 132px)",
-                overflowY: "auto",
-                zIndex: 60,
-                boxShadow: "0 10px 30px rgba(15, 23, 42, 0.12)",
-                transition: "width 0.2s ease",
-              }, {
-                collapsible: true,
-                collapsed: isFloatingBreakdownCollapsed,
-                onToggleCollapse: () => setIsFloatingBreakdownCollapsed((prev) => !prev),
-              })}
+            {/* Right Sticky Cost Summary Column */}
+            <div className="xl:sticky xl:top-24">
+              {renderCostBreakdownPanel()}
+            </div>
+          </div>
 
-            {activeRecommendation && (
+          {/* Active Recommendation Modal */}
+          {activeRecommendation && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => setActiveRecommendationId(null)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+            >
               <div
-                role="dialog"
-                aria-modal="true"
-                onClick={() => setActiveRecommendationId(null)}
-                style={{
-                  position: "fixed",
-                  inset: 0,
-                  backgroundColor: "rgba(15, 23, 42, 0.45)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 120,
-                  padding: "1rem",
-                }}
+                onClick={(e) => e.stopPropagation()}
+                className="panel w-full max-w-xl p-5 sm:p-6 shadow-elevated space-y-3"
               >
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    width: "min(620px, 100%)",
-                    border: "1px solid #99f6e4",
-                    borderRadius: "12px",
-                    backgroundColor: "#ffffff",
-                    padding: "1rem",
-                    display: "grid",
-                    gap: "0.75rem",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
-                    <strong style={{ color: "#0f172a" }}>LLM Recommendation</strong>
+                <div className="flex items-start justify-between gap-3 border-b border-[#1e293b]/10 pb-3">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                      AI Rate Suggestion
+                    </div>
+                    <h3 className="mt-0.5 text-lg font-bold text-[#1e293b]">LLM Recommendation</h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveRecommendationId(null)}
+                    aria-label="Close recommendation"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] hover:bg-slate-50"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <p className="text-sm font-semibold text-[#1e293b]">
+                  {activeRecommendation.itemDescription || "(No item description)"}
+                </p>
+
+                <p className="text-sm leading-relaxed text-[#334155]">
+                  {activeRecommendation.reason}
+                </p>
+
+                <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-3.5 text-sm space-y-1">
+                  <div className="font-bold tabular-mono text-[#1e293b]">
+                    Rate:{" "}
+                    {formatINR(activeRecommendation.oldRate, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    →{" "}
+                    {formatINR(activeRecommendation.newRate, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </div>
+                  <div className="text-xs font-medium text-[#64748b]">
+                    Total impact:{" "}
+                    <span className="tabular-mono font-semibold text-[#1e293b]">
+                      {formatINR(activeRecommendation.totalDelta, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </span>{" "}
+                    · Confidence: {(activeRecommendation.confidence * 100).toFixed(0)}%
+                  </div>
+                </div>
+
+                {activeRecommendation.qualityValidation && (
+                  <p className="text-[13px] font-medium text-[#64748b]">
+                    Quality validation: {activeRecommendation.qualityValidation}
+                  </p>
+                )}
+
+                {activeRecommendation.blocked ? (
+                  <StatusPill variant="danger">
+                    Guardrail blocked: {activeRecommendation.blockReason || "Blocked"}
+                  </StatusPill>
+                ) : (
+                  <div className="flex flex-wrap gap-2 pt-2">
                     <button
                       type="button"
-                      onClick={() => setActiveRecommendationId(null)}
-                      aria-label="Close recommendation"
-                      style={{
-                        ...pageStyles.secondaryBtn,
-                        minWidth: 34,
-                        width: 34,
-                        height: 34,
-                        padding: 0,
-                        borderRadius: 999,
-                        fontSize: 18,
-                        lineHeight: 1,
+                      onClick={() => {
+                        handleSuggestionDecision(activeRecommendation.suggestionId, "accepted");
+                        setActiveRecommendationId(null);
                       }}
+                      disabled={isUiLocked || activeRecommendation.decision === "accepted"}
+                      className="posh-btn-olive !min-h-[38px] !px-4 text-sm disabled:opacity-50"
                     >
-                      ×
+                      {activeRecommendation.decision === "accepted" ? "Accepted" : "Accept"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSuggestionDecision(activeRecommendation.suggestionId, "declined");
+                        setActiveRecommendationId(null);
+                      }}
+                      disabled={isUiLocked || activeRecommendation.decision === "declined"}
+                      className="posh-btn-ghost !min-h-[38px] !px-4 text-sm disabled:opacity-50"
+                    >
+                      {activeRecommendation.decision === "declined" ? "Declined" : "Decline"}
                     </button>
                   </div>
-
-                  <p style={{ margin: 0, color: "#0f172a", fontWeight: 600 }}>
-                    {activeRecommendation.itemDescription || "(No item description)"}
-                  </p>
-
-                  <p style={{ margin: 0, color: "#334155" }}>{activeRecommendation.reason}</p>
-
-                  <p style={{ margin: 0, color: "#0f766e", fontWeight: 600 }}>
-                    Rate: {formatINR(activeRecommendation.oldRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} → {formatINR(activeRecommendation.newRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </p>
-
-                  <p style={{ margin: 0, color: "#475569", fontSize: "0.9rem" }}>
-                    Total impact: {formatINR(activeRecommendation.totalDelta, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} • Confidence: {(activeRecommendation.confidence * 100).toFixed(0)}%
-                  </p>
-
-                  {activeRecommendation.qualityValidation && (
-                    <p style={{ margin: 0, color: "#0f766e", fontWeight: 500 }}>
-                      Quality validation: {activeRecommendation.qualityValidation}
-                    </p>
-                  )}
-
-                  {activeRecommendation.blocked ? (
-                    <p style={{ margin: 0, color: "#b91c1c", fontWeight: 600 }}>
-                      Guardrail blocked: {activeRecommendation.blockReason || "Blocked"}
-                    </p>
-                  ) : (
-                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSuggestionDecision(activeRecommendation.suggestionId, "accepted");
-                          setActiveRecommendationId(null);
-                        }}
-                        disabled={isUiLocked || activeRecommendation.decision === "accepted"}
-                        style={pageStyles.primaryBtn}
-                      >
-                        {activeRecommendation.decision === "accepted" ? "Accepted" : "Accept"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSuggestionDecision(activeRecommendation.suggestionId, "declined");
-                          setActiveRecommendationId(null);
-                        }}
-                        disabled={isUiLocked || activeRecommendation.decision === "declined"}
-                        style={pageStyles.secondaryBtn}
-                      >
-                        {activeRecommendation.decision === "declined" ? "Declined" : "Decline"}
-                      </button>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
-            )}
-          </>
-        )}
+            </div>
+          )}
+        </>
+      )}
 
-        {!loading && selectedProjectId && pricedItems.length === 0 && (
-          <p style={{ textAlign: "center", color: "#64748b", marginTop: "2rem" }}>
-            No BOQ items found for this project.
-          </p>
-        )}
+      {!loading && selectedProjectId && pricedItems.length === 0 && (
+        <div className="panel p-8 text-center text-sm font-medium text-[#64748b]">
+          No BOQ items found for this project.
+        </div>
+      )}
 
-        {!selectedProjectId && !loading && (
-          <p style={{ textAlign: "center", color: "#64748b", marginTop: "2rem" }}>
-            Please select a project to start BOQ estimate.
-          </p>
-        )}
-        </div>{/* end contentPadStyle */}
-      </div>
+      {!selectedProjectId && !loading && (
+        <div className="panel p-8 text-center text-sm font-medium text-[#64748b]">
+          Select a project above to load its validated BOQ and begin pricing.
+        </div>
+      )}
 
       {isUiLocked && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(15, 23, 42, 0.35)",
-            zIndex: 9999,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "1rem",
-          }}
-        >
-          <div
-            style={{
-              background: "#ffffff",
-              border: "1px solid #99f6e4",
-              borderRadius: "10px",
-              padding: "1rem 1.25rem",
-              minWidth: "280px",
-              textAlign: "center",
-              color: "#0f766e",
-              fontWeight: 600,
-              boxShadow: "0 10px 25px rgba(15, 23, 42, 0.15)",
-            }}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]">
+          <div className="panel min-w-[280px] px-6 py-4 text-center text-sm font-semibold text-[#1e293b] shadow-elevated">
             AI is processing recommendations. Please wait...
           </div>
         </div>

@@ -1,12 +1,22 @@
 import { useEffect, useState } from "react";
-import { pageStyles } from "../../layouts/pageStyles";
 import { useNavigate } from "react-router-dom";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  FileSpreadsheet,
+  History,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { apiUrl } from "../../services/api";
 import { formatINR } from "../../services/currency";
 import { formatDate, formatTime } from "../../services/dateTime";
 import TableWrapper from "../../components/TableWrapper";
-import { ConstructionIllustration } from "../../components/ConstructionIllustration";
 import { boqSourceLegend, getBoqSourceTone } from "../../styles/boqSourceColors";
+import { KpiCard } from "../../components/ui/KpiCard";
+import { StatusPill, type StatusPillVariant } from "../../components/ui/StatusPill";
 
 interface Estimate {
   estimate_id: string;
@@ -26,13 +36,30 @@ interface Estimate {
   latest_review_comment?: string | null;
 }
 
-function estimateProjectLabel(estimate: Pick<Estimate, "project_name" | "project_block_name" | "boq_version_number">): string {
+function estimateProjectLabel(
+  estimate: Pick<Estimate, "project_name" | "project_block_name" | "boq_version_number">
+): string {
   const projectName = String(estimate.project_name || "").trim();
   const blockName = String(estimate.project_block_name || "").trim();
   const baseLabel = blockName ? `${projectName} - ${blockName}` : projectName;
   const rawVersion = Number(estimate.boq_version_number);
   const hasVersion = Number.isFinite(rawVersion) && rawVersion > 0;
   return hasVersion ? `${baseLabel} (BOQ v${rawVersion})` : baseLabel;
+}
+
+function reviewStatusVariant(status?: string | null): StatusPillVariant {
+  if (status === "approved") return "success";
+  if (status === "changes_requested") return "warning";
+  if (status === "commented") return "accent";
+  return "neutral";
+}
+
+function formatReviewStatus(status?: string | null) {
+  if (!status) return "Awaiting review";
+  if (status === "changes_requested") return "Changes requested";
+  if (status === "approved") return "Approved";
+  if (status === "commented") return "Commented";
+  return status;
 }
 
 export default function SubmitEstimate({ embedded = false }: { embedded?: boolean }) {
@@ -86,7 +113,7 @@ export default function SubmitEstimate({ embedded = false }: { embedded?: boolea
       if (!response.ok) throw new Error("Failed to fetch submitted estimates");
 
       const data = await response.json();
-      setEstimates(data);
+      setEstimates(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Fetch submitted estimates error:", error);
       setEstimates([]);
@@ -118,14 +145,6 @@ export default function SubmitEstimate({ embedded = false }: { embedded?: boolea
     }
   }
 
-  function formatReviewStatus(status?: string | null) {
-    if (!status) return "Awaiting review";
-    if (status === "changes_requested") return "Changes requested";
-    if (status === "approved") return "Approved";
-    if (status === "commented") return "Commented";
-    return status;
-  }
-
   function parseSnapshot(snapshot: any) {
     if (!snapshot) return [];
     if (Array.isArray(snapshot)) return snapshot;
@@ -146,525 +165,540 @@ export default function SubmitEstimate({ embedded = false }: { embedded?: boolea
     const timePart = formatTime(value);
     if (datePart === "-" || timePart === "-") return "-";
     return (
-      <span>
-        <span style={pageStyles.dateLine}>{datePart}</span>
-        <span style={pageStyles.timeLine}>{timePart}</span>
-      </span>
+      <div className="leading-snug whitespace-nowrap">
+        <div className="font-semibold text-[#1e293b]">{datePart}</div>
+        <div className="text-xs text-[#64748b]">{timePart}</div>
+      </div>
     );
   }
-
-  const noWrapHeaderStyle = { ...pageStyles.th, whiteSpace: "nowrap" };
-  const noWrapCellStyle = { ...pageStyles.td, whiteSpace: "nowrap" };
-  const wrapCellStyle = {
-    ...pageStyles.td,
-    whiteSpace: "normal" as const,
-    wordBreak: "break-word" as const,
-    overflowWrap: "anywhere" as const,
-    maxWidth: "260px",
-  };
-
-  const outerStyle = embedded ? { display: "block" as const } : pageStyles.page;
-  const shellStyle = {
-    ...(embedded ? { ...pageStyles.card } : pageStyles.card),
-    padding: 0,
-    borderRadius: 14,
-    overflow: "hidden" as const,
-  };
-  const heroStyle = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "1rem",
-    padding: "1.1rem 1.35rem",
-    background: "linear-gradient(120deg, rgba(229, 246, 245, 0.95), rgba(248, 252, 255, 0.9))",
-    borderBottom: "1px solid #d9e2ec",
-  };
-  const insightsBandStyle = {
-    padding: "0.75rem 1.35rem",
-    borderBottom: "1px solid #d9e2ec",
-    background: "#f8fafc",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: "0.75rem",
-    flexWrap: "wrap" as const,
-  };
-  const metricCardStyle = {
-    border: "1px solid #d9e2ec",
-    borderRadius: 10,
-    background: "#ffffff",
-    padding: "0.55rem 0.75rem",
-    minWidth: 138,
-  };
-  const panelStyle = {
-    border: "1px solid #d9e2ec",
-    borderRadius: 12,
-    background: "#ffffff",
-    padding: "0.9rem",
-  };
-  const actionPrimaryBtnStyle = {
-    ...pageStyles.primaryBtn,
-    borderRadius: 8,
-    height: 40,
-    boxShadow: "0 1px 4px rgba(15, 23, 42, 0.12)",
-  };
-
-  const totalEstimates = estimates.length;
-  const pendingCount = estimates.filter((estimate) => !estimate.latest_review_status).length;
-  const changeRequestedCount = estimates.filter((estimate) => estimate.latest_review_status === "changes_requested").length;
-  const selectedEstimate = estimates.find((estimate) => estimate.estimate_id === selectedEstimateId) || null;
 
   function renderNotesCell(note: string | null | undefined, title: string) {
     const text = String(note || "").trim();
     if (!text) {
-      return <span>-</span>;
+      return <span className="text-[#64748b]">-</span>;
     }
 
     return (
-      <div style={{ display: "grid", gap: 6 }}>
-        <span
-          style={{
-            display: "-webkit-box",
-            WebkitLineClamp: 4,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-            lineHeight: 1.35,
-            maxHeight: "5.4em",
-          }}
-        >
+      <div className="space-y-1.5 min-w-[200px]">
+        <p className="text-[13.5px] leading-relaxed text-[#1e293b] whitespace-pre-wrap break-words">
           {text}
-        </span>
-        <button
-          type="button"
-          onClick={() => setSelectedNoteOverlay({ title, note: text })}
-          style={{
-            border: "none",
-            background: "transparent",
-            color: "#0f766e",
-            textDecoration: "underline",
-            cursor: "pointer",
-            padding: 0,
-            font: "inherit",
-            fontWeight: 600,
-            justifySelf: "start",
-          }}
-        >
-          More
-        </button>
+        </p>
+        {text.length > 140 ? (
+          <button
+            type="button"
+            onClick={() => setSelectedNoteOverlay({ title, note: text })}
+            className="text-xs font-semibold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 hover:text-[#788054]"
+          >
+            Open in reader view
+          </button>
+        ) : null}
       </div>
     );
   }
 
-  return (
-    <div className="builder-theme builder-page" style={outerStyle}>
-      <div className="builder-surface" style={shellStyle}>
-        <div style={heroStyle}>
-          <h2 style={{ margin: 0, fontSize: "clamp(27px, 3.3vw, 34px)", fontWeight: 700, color: "#102a43", letterSpacing: "-0.3px" }}>
-            View Submission
-          </h2>
-          <div style={{ width: "340px", maxWidth: "100%", opacity: 0.34, filter: "grayscale(100%)", marginRight: "0.2rem" }}>
-            <ConstructionIllustration type="tools" />
-          </div>
-        </div>
+  const totalEstimates = estimates.length;
+  const pendingCount = estimates.filter((estimate) => !estimate.latest_review_status).length;
+  const changeRequestedCount = estimates.filter(
+    (estimate) => estimate.latest_review_status === "changes_requested"
+  ).length;
+  const approvedCount = estimates.filter(
+    (estimate) => estimate.latest_review_status === "approved"
+  ).length;
+  const selectedEstimate =
+    estimates.find((estimate) => estimate.estimate_id === selectedEstimateId) || null;
 
-        <div style={insightsBandStyle}>
-          <div>
-            <p style={{ margin: 0, color: "#334e68", fontSize: 12, fontWeight: 800, letterSpacing: "0.08em" }}>INSIGHTS</p>
+  return (
+    <div className={`builder-theme space-y-4 ${embedded ? "" : "w-full"}`}>
+      {/* Workspace Hero Panel */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · Builder Workspace
           </div>
-          <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
-            <div style={metricCardStyle}>
-              <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Total Submissions</p>
-              <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#227c9d", lineHeight: 1 }}>{totalEstimates}</p>
-            </div>
-            <div style={metricCardStyle}>
-              <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Awaiting Review</p>
-              <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#2f855a", lineHeight: 1 }}>{pendingCount}</p>
-            </div>
-            <div style={metricCardStyle}>
-              <p style={{ margin: 0, color: "#486581", fontSize: 12, fontWeight: 600 }}>Changes Requested</p>
-              <p style={{ margin: "0.1rem 0 0", fontWeight: 700, fontSize: "1.9rem", color: "#b7791f", lineHeight: 1 }}>{changeRequestedCount}</p>
-            </div>
-          </div>
-          <button type="button" style={actionPrimaryBtnStyle} onClick={fetchSubmittedEstimates}>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Submitted Estimates
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+            Track architect feedback, compare revision history, and reopen any project to submit an updated tender.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            onClick={fetchSubmittedEstimates}
+          >
+            <RefreshCw size={15} />
             Refresh
           </button>
+          <button
+            type="button"
+            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+            onClick={() => navigate("/builder/apply-pricing")}
+          >
+            <ClipboardCheck size={15} />
+            Estimate Project
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          label="Total Submissions"
+          value={totalEstimates}
+          icon={<FileSpreadsheet size={16} />}
+        />
+        <KpiCard
+          label="Awaiting Review"
+          value={pendingCount}
+          accent="orange"
+          icon={<Clock size={16} />}
+        />
+        <KpiCard
+          label="Changes Requested"
+          value={changeRequestedCount}
+          accent="warning"
+          icon={<AlertCircle size={16} />}
+        />
+        <KpiCard
+          label="Approved"
+          value={approvedCount}
+          accent="success"
+          icon={<CheckCircle2 size={16} />}
+        />
+      </div>
+
+      {/* Submissions Table Panel */}
+      <div className="panel p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+            Tender Submission Log ({estimates.length})
+          </h2>
+          <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+            Full project names, architect comments, and builder notes are shown without truncation.
+          </p>
         </div>
 
-        <div style={{ padding: "0.85rem 1.35rem 1.15rem" }}>
-          <div style={panelStyle}>
-            {loading ? (
-              <p>Loading submitted estimates...</p>
-            ) : estimates.length === 0 ? (
-              <div>
-                <p>No submitted estimates found.</p>
-                <button
-                  style={{ ...pageStyles.primaryBtn, marginTop: "1rem" }}
-                  onClick={() => navigate("/builder/apply-pricing")}
-                >
-                  Estimate Project
-                </button>
-              </div>
-            ) : (
-              <TableWrapper>
-                <table style={{ ...pageStyles.table, minWidth: "1640px" }}>
-                  <thead>
-                    <tr>
-                      <th style={noWrapHeaderStyle}>Project</th>
-                      <th style={noWrapHeaderStyle}>Architect/Designer Org</th>
-                      <th style={noWrapHeaderStyle}>Review Status</th>
-                      <th style={noWrapHeaderStyle}>Latest Architect Comment</th>
-                      <th className="num-header" style={noWrapHeaderStyle}>Margin %</th>
-                      <th className="amount-header" style={noWrapHeaderStyle}>Grand Total</th>
-                      <th style={noWrapHeaderStyle}>Submitted At</th>
-                      <th style={noWrapHeaderStyle}>Notes</th>
-                      <th style={noWrapHeaderStyle}>Submitted Estimate</th>
-                      <th style={noWrapHeaderStyle}>History</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {estimates.map((estimate, idx) => (
-                      <tr key={estimate.revision_id || estimate.estimate_id} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                        <td style={noWrapCellStyle}>{estimateProjectLabel(estimate)}</td>
-                        <td style={noWrapCellStyle}>{estimate.architect_designer_org_name || "-"}</td>
-                        <td style={noWrapCellStyle}>{formatReviewStatus(estimate.latest_review_status)}</td>
-                        <td style={wrapCellStyle}>{estimate.latest_review_comment || "-"}</td>
-                        <td className="num-cell" style={{ ...noWrapCellStyle, ...pageStyles.tdPercent }}>{Number(estimate.margin_percent || 0)}%</td>
-                        <td className="amount-cell" style={noWrapCellStyle}>{formatINR(estimate.grand_total || 0, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
-                        <td style={{ ...noWrapCellStyle, ...pageStyles.tdDateTime }}>{renderDateTime(estimate.submitted_at)}</td>
-                        <td style={wrapCellStyle}>{renderNotesCell(estimate.notes, `${estimateProjectLabel(estimate)} - Notes`)}</td>
-                        <td style={{ ...noWrapCellStyle, ...pageStyles.tdCenter }}>
-                          <button
-                            style={pageStyles.secondaryBtn}
-                            onClick={() => navigate(`/builder/apply-pricing?projectId=${encodeURIComponent(estimate.project_id)}`)}
-                          >
-                            View
-                          </button>
-                        </td>
-                        <td style={{ ...noWrapCellStyle, ...pageStyles.tdCenter }}>
-                          <button
-                            style={pageStyles.secondaryBtn}
-                            onClick={() => fetchEstimateHistory(estimate.estimate_id)}
-                          >
-                            View History
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </TableWrapper>
-            )}
+        {loading ? (
+          <div className="py-8 text-center text-sm font-medium text-[#64748b]">
+            Loading submitted estimates...
           </div>
-        </div>
+        ) : estimates.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#1e293b]/15 bg-[#f8fafc] p-8 text-center space-y-3">
+            <p className="text-sm font-medium text-[#64748b]">
+              No submitted estimates found yet.
+            </p>
+            <button
+              type="button"
+              className="posh-btn-olive text-sm"
+              onClick={() => navigate("/builder/apply-pricing")}
+            >
+              <ClipboardCheck size={15} />
+              Estimate Project
+            </button>
+          </div>
+        ) : (
+          <TableWrapper freezeHeader freezeFirstColumn={false} stickyHeaderTop={0} style={{ marginBottom: 0 }}>
+            <table className="w-full min-w-[1160px] text-sm">
+              <thead>
+                <tr>
+                  <th className="px-4 py-3 min-w-[200px]">Project</th>
+                  <th className="px-4 py-3 min-w-[160px]">Architect / Org</th>
+                  <th className="px-4 py-3 min-w-[150px]">Review Status</th>
+                  <th className="px-4 py-3 min-w-[200px]">Latest Architect Comment</th>
+                  <th className="num-header px-4 py-3 min-w-[96px]">Margin %</th>
+                  <th className="amount-header px-4 py-3 min-w-[140px]">Grand Total</th>
+                  <th className="px-4 py-3 min-w-[130px]">Submitted At</th>
+                  <th className="px-4 py-3 min-w-[210px]">Notes</th>
+                  <th className="px-4 py-3 min-w-[190px]">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {estimates.map((estimate, idx) => (
+                  <tr
+                    key={estimate.revision_id || estimate.estimate_id}
+                    className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}
+                  >
+                    <td className="px-4 py-3 text-[13.5px] font-semibold leading-relaxed text-[#1e293b]">
+                      {estimateProjectLabel(estimate)}
+                    </td>
+                    <td className="px-4 py-3 text-[13.5px] leading-relaxed text-[#1e293b]">
+                      {estimate.architect_designer_org_name || "-"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill variant={reviewStatusVariant(estimate.latest_review_status)}>
+                        {formatReviewStatus(estimate.latest_review_status)}
+                      </StatusPill>
+                    </td>
+                    <td className="px-4 py-3 text-[13.5px] leading-relaxed text-[#1e293b]">
+                      {estimate.latest_review_comment || "-"}
+                    </td>
+                    <td className="num-cell px-4 py-3 text-[13.5px] text-[#1e293b] whitespace-nowrap">
+                      {Number(estimate.margin_percent || 0)}%
+                    </td>
+                    <td className="amount-cell px-4 py-3 text-[13.5px] font-bold text-[#1e293b] whitespace-nowrap">
+                      {formatINR(estimate.grand_total || 0, {
+                        minimumFractionDigits: 0,
+                        maximumFractionDigits: 2,
+                      })}
+                    </td>
+                    <td className="px-4 py-3 text-[13.5px]">
+                      {renderDateTime(estimate.submitted_at)}
+                    </td>
+                    <td className="px-4 py-3">
+                      {renderNotesCell(
+                        estimate.notes,
+                        `${estimateProjectLabel(estimate)} - Notes`
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="posh-btn-olive !min-h-[34px] !px-3 text-xs"
+                          onClick={() =>
+                            navigate(
+                              `/builder/apply-pricing?projectId=${encodeURIComponent(estimate.project_id)}${
+                                estimate.boq_version_number
+                                  ? `&version=${estimate.boq_version_number}`
+                                  : ""
+                              }`
+                            )
+                          }
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          className="posh-btn-charcoal !min-h-[34px] !px-3 text-xs"
+                          onClick={() => fetchEstimateHistory(estimate.estimate_id)}
+                        >
+                          <History size={13} />
+                          History
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrapper>
+        )}
+      </div>
 
-        {selectedEstimateId && (
-          <div style={{ margin: "0 1.35rem 1.15rem", border: "1px solid #ccfbf1", borderRadius: "12px", padding: "1rem", background: "#f0fdfa" }}>
-            <h3 style={{ ...pageStyles.subtitle, marginTop: 0 }}>Resubmission History</h3>
-            {selectedEstimate?.architect_designer_org_name && (
-              <p style={{ marginTop: 0, color: "#0f172a", fontWeight: 600 }}>
-                Architect/Designer Org: {selectedEstimate.architect_designer_org_name}
-              </p>
-            )}
-            {historyLoading ? (
-              <p>Loading history...</p>
-            ) : !selectedHistory ? (
-              <p>No history available.</p>
-            ) : (
-              <>
-                <p>Total revisions: {selectedHistory.revisionCount || 0}</p>
-                <TableWrapper>
-                <table style={{ ...pageStyles.table, minWidth: "760px" }}>
+      {/* Resubmission History Panel */}
+      {selectedEstimateId && (
+        <div className="panel border-l-4 border-l-[#A8AE8A] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between border-b border-[#1e293b]/10 pb-3.5">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                Revision Audit Trail
+              </div>
+              <h2 className="mt-1 text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                Resubmission History
+                {selectedEstimate ? ` — ${estimateProjectLabel(selectedEstimate)}` : ""}
+              </h2>
+              {selectedEstimate?.architect_designer_org_name ? (
+                <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                  Architect / Designer Org: {selectedEstimate.architect_designer_org_name}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedEstimateId("");
+                setSelectedHistory(null);
+              }}
+              className="posh-btn-ghost !min-h-[36px] !px-3 text-xs w-fit"
+            >
+              <X size={14} />
+              Close History
+            </button>
+          </div>
+
+          {historyLoading ? (
+            <p className="text-sm font-medium text-[#64748b]">Loading history...</p>
+          ) : !selectedHistory ? (
+            <p className="text-sm font-medium text-[#64748b]">No history available.</p>
+          ) : (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusPill variant="neutral">
+                  Total revisions: {selectedHistory.revisionCount || 0}
+                </StatusPill>
+              </div>
+
+              <TableWrapper freezeHeader freezeFirstColumn={false} stickyHeaderTop={0} style={{ marginBottom: 0 }}>
+                <table className="w-full min-w-[680px] text-sm">
                   <thead>
                     <tr>
-                      <th style={noWrapHeaderStyle}>Revision</th>
-                      <th className="amount-header" style={noWrapHeaderStyle}>Grand Total</th>
-                      <th style={noWrapHeaderStyle}>Submitted At</th>
-                      <th style={noWrapHeaderStyle}>Notes</th>
+                      <th className="px-4 py-3">Revision</th>
+                      <th className="amount-header px-4 py-3">Grand Total</th>
+                      <th className="px-4 py-3">Submitted At</th>
+                      <th className="px-4 py-3">Notes</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(selectedHistory.revisions || []).map((revision: any, idx: number) => (
-                      <tr key={revision.revision_id} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                        <td style={noWrapCellStyle}>
+                      <tr key={revision.revision_id} className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}>
+                        <td className="px-4 py-3">
                           <button
                             type="button"
                             onClick={() => setSelectedRevision(revision)}
-                            style={{
-                              border: "none",
-                              background: "transparent",
-                              color: "#0f766e",
-                              textDecoration: "underline",
-                              cursor: "pointer",
-                              padding: 0,
-                              font: "inherit",
-                            }}
+                            className="font-semibold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 hover:text-[#788054]"
                           >
                             Rev {revision.revision_number}
                           </button>
                         </td>
-                        <td className="amount-cell" style={noWrapCellStyle}>{formatINR(revision.grand_total || 0, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
-                        <td style={{ ...noWrapCellStyle, ...pageStyles.tdDateTime }}>{renderDateTime(revision.submitted_at)}</td>
-                        <td style={pageStyles.td}>{revision.notes || "-"}</td>
+                        <td className="amount-cell px-4 py-3 font-semibold text-[#1e293b] whitespace-nowrap">
+                          {formatINR(revision.grand_total || 0, {
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                          })}
+                        </td>
+                        <td className="px-4 py-3">{renderDateTime(revision.submitted_at)}</td>
+                        <td className="px-4 py-3 text-[13.5px] leading-relaxed text-[#1e293b] whitespace-pre-wrap break-words">
+                          {revision.notes || "-"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                </TableWrapper>
+              </TableWrapper>
 
-                {(selectedHistory.reviews || []).length > 0 && (
-                  <>
-                    <h4 style={{ marginTop: "1rem" }}>Architect Feedback Trail</h4>
-                    <TableWrapper>
-                    <table style={{ ...pageStyles.table, minWidth: "760px" }}>
+              {(selectedHistory.reviews || []).length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-base font-bold text-[#1e293b]">Architect Feedback Trail</h3>
+                  <TableWrapper freezeHeader freezeFirstColumn={false} stickyHeaderTop={0} style={{ marginBottom: 0 }}>
+                    <table className="w-full min-w-[680px] text-sm">
                       <thead>
                         <tr>
-                          <th style={noWrapHeaderStyle}>Status</th>
-                          <th style={noWrapHeaderStyle}>Comment</th>
-                          <th style={noWrapHeaderStyle}>Revision Ref</th>
-                          <th style={noWrapHeaderStyle}>At</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">Comment</th>
+                          <th className="px-4 py-3">Revision Ref</th>
+                          <th className="px-4 py-3">At</th>
                         </tr>
                       </thead>
                       <tbody>
                         {selectedHistory.reviews.map((review: any, idx: number) => (
-                          <tr key={review.id} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                            <td style={noWrapCellStyle}>{formatReviewStatus(review.status)}</td>
-                            <td style={pageStyles.td}>{review.comment || "-"}</td>
-                            <td style={noWrapCellStyle}>{review.revision_id || "-"}</td>
-                            <td style={{ ...noWrapCellStyle, ...pageStyles.tdDateTime }}>{renderDateTime(review.created_at)}</td>
+                          <tr key={review.id} className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}>
+                            <td className="px-4 py-3">
+                              <StatusPill variant={reviewStatusVariant(review.status)}>
+                                {formatReviewStatus(review.status)}
+                              </StatusPill>
+                            </td>
+                            <td className="px-4 py-3 text-[13.5px] leading-relaxed text-[#1e293b]">
+                              {review.comment || "-"}
+                            </td>
+                            <td className="px-4 py-3 text-[13px] font-mono text-[#64748b] break-all">
+                              {review.revision_id || "-"}
+                            </td>
+                            <td className="px-4 py-3">{renderDateTime(review.created_at)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                    </TableWrapper>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        )}
+                  </TableWrapper>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
-        {selectedRevision && (
+      {/* Revision Details Modal */}
+      {selectedRevision && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSelectedRevision(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+        >
           <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setSelectedRevision(null)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(2, 6, 23, 0.45)",
-              zIndex: 1000,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "1rem",
-            }}
+            onClick={(e) => e.stopPropagation()}
+            className="panel max-h-[90vh] w-full max-w-6xl overflow-auto p-5 sm:p-6 shadow-elevated space-y-4"
           >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: "min(1200px, 96vw)",
-                maxHeight: "90vh",
-                overflow: "auto",
-                background: "#ffffff",
-                borderRadius: "12px",
-                border: "1px solid #cbd5e1",
-                padding: "1rem",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                <h3 style={{ margin: 0, color: "#0f172a" }}>Revision Details - Rev {selectedRevision.revision_number}</h3>
-                <button
-                  aria-label="Close revision details"
-                  style={{
-                    ...pageStyles.secondaryBtn,
-                    minWidth: 34,
-                    width: 34,
-                    height: 34,
-                    padding: 0,
-                    borderRadius: 999,
-                    fontSize: 18,
-                    lineHeight: 1,
-                  }}
-                  onClick={() => setSelectedRevision(null)}
-                >
-                  ×
-                </button>
+            <div className="flex items-start justify-between gap-3 border-b border-[#1e293b]/10 pb-3.5">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                  Submitted Snapshot
+                </div>
+                <h3 className="mt-1 text-xl font-bold text-[#1e293b]">
+                  Revision Details — Rev {selectedRevision.revision_number}
+                </h3>
               </div>
+              <button
+                type="button"
+                aria-label="Close revision details"
+                onClick={() => setSelectedRevision(null)}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] hover:bg-slate-50"
+              >
+                <X size={18} />
+              </button>
+            </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.75rem", marginBottom: "1rem" }}>
-                <div><strong>Grand Total:</strong> {formatINR(selectedRevision.grand_total || 0, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
-                <div><strong>Submitted At:</strong> {renderDateTime(selectedRevision.submitted_at)}</div>
-                <div><strong>Notes:</strong> {selectedRevision.notes || "-"}</div>
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 sm:grid-cols-3 text-sm">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Grand Total</div>
+                <div className="mt-1 text-lg font-extrabold tabular-mono text-[#1e293b]">
+                  {formatINR(selectedRevision.grand_total || 0, {
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 2,
+                  })}
+                </div>
               </div>
-
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-                <span style={{ fontSize: 12, color: "#64748b", fontWeight: 600 }}>BOQ source:</span>
-                <span
-                  style={{
-                    fontSize: 12,
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    background: boqSourceLegend.architectAdditional.badgeBg,
-                    color: boqSourceLegend.architectAdditional.badgeText,
-                    fontWeight: 600,
-                  }}
-                >
-                  {boqSourceLegend.architectAdditional.label}
-                </span>
-                <span
-                  style={{
-                    fontSize: 12,
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    background: boqSourceLegend.builderAdditional.badgeBg,
-                    color: boqSourceLegend.builderAdditional.badgeText,
-                    fontWeight: 600,
-                  }}
-                >
-                  {boqSourceLegend.builderAdditional.label}
-                </span>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Submitted At</div>
+                <div className="mt-1">{renderDateTime(selectedRevision.submitted_at)}</div>
               </div>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">Notes</div>
+                <div className="mt-1 text-[13.5px] leading-relaxed text-[#1e293b] whitespace-pre-wrap break-words">
+                  {selectedRevision.notes || "-"}
+                </div>
+              </div>
+            </div>
 
-              <TableWrapper
-                stickyHeaderTop={0}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#64748b]">
+                BOQ Source:
+              </span>
+              <span
+                className="rounded-full px-2.5 py-1 text-xs font-semibold"
                 style={{
-                  maxHeight: "calc(100vh - 320px)",
-                  overflowY: "auto",
-                  overscrollBehavior: "contain",
+                  background: boqSourceLegend.architectAdditional.badgeBg,
+                  color: boqSourceLegend.architectAdditional.badgeText,
                 }}
               >
-                <table style={{ ...pageStyles.table, minWidth: "980px" }}>
-                  <thead>
+                {boqSourceLegend.architectAdditional.label}
+              </span>
+              <span
+                className="rounded-full px-2.5 py-1 text-xs font-semibold"
+                style={{
+                  background: boqSourceLegend.builderAdditional.badgeBg,
+                  color: boqSourceLegend.builderAdditional.badgeText,
+                }}
+              >
+                {boqSourceLegend.builderAdditional.label}
+              </span>
+            </div>
+
+            <TableWrapper
+              freezeHeader
+              freezeFirstColumn={false}
+              stickyHeaderTop={0}
+              style={{
+                maxHeight: "calc(100vh - 340px)",
+                overflowY: "auto",
+                overscrollBehavior: "contain",
+                marginBottom: 0,
+              }}
+            >
+              <table className="w-full min-w-[820px] text-sm">
+                <thead>
+                  <tr>
+                    <th className="num-header px-4 py-3 w-[64px]">#</th>
+                    <th className="px-4 py-3 min-w-[300px]">Item Description</th>
+                    <th className="num-header px-4 py-3">Qty</th>
+                    <th className="px-4 py-3">UOM</th>
+                    <th className="amount-header px-4 py-3">Rate</th>
+                    <th className="amount-header px-4 py-3">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parseSnapshot(selectedRevision.pricing_snapshot).length === 0 ? (
                     <tr>
-                      <th style={pageStyles.th}>#</th>
-                      <th style={pageStyles.th}>Item</th>
-                      <th className="num-header" style={pageStyles.th}>Qty</th>
-                      <th style={pageStyles.th}>UOM</th>
-                      <th className="amount-header" style={pageStyles.th}>Rate</th>
-                      <th className="amount-header" style={pageStyles.th}>Total</th>
+                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-[#64748b]">
+                        No line-item snapshot found for this revision.
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {parseSnapshot(selectedRevision.pricing_snapshot).length === 0 ? (
-                      <tr>
-                        <td colSpan={6} style={pageStyles.empty}>No line-item snapshot found for this revision.</td>
-                      </tr>
-                    ) : (
-                      parseSnapshot(selectedRevision.pricing_snapshot).map((item: any, idx: number) => {
-                        const qty = Number(item.qty ?? item.Qty ?? 0);
-                        const rate = Number(item.rate ?? item.Rate ?? 0);
-                        const total = Number(item.total ?? qty * rate);
-                        const name = item.item ?? item.Item ?? item.description ?? "-";
-                        const uom = item.uom ?? item.UOM ?? item.unit ?? "-";
-                        const source = String(item.lineItemOrigin ?? item.line_item_origin ?? item.source ?? "").trim().toLowerCase();
-                        const sourceTone = getBoqSourceTone(source);
+                  ) : (
+                    parseSnapshot(selectedRevision.pricing_snapshot).map((item: any, idx: number) => {
+                      const qty = Number(item.qty ?? item.Qty ?? 0);
+                      const rate = Number(item.rate ?? item.Rate ?? 0);
+                      const total = Number(item.total ?? qty * rate);
+                      const name = item.item ?? item.Item ?? item.description ?? "-";
+                      const uom = item.uom ?? item.UOM ?? item.unit ?? "-";
+                      const source = String(
+                        item.lineItemOrigin ?? item.line_item_origin ?? item.source ?? ""
+                      )
+                        .trim()
+                        .toLowerCase();
+                      const sourceTone = getBoqSourceTone(source);
 
-                        return (
-                          <tr key={`${name}-${idx}`} style={sourceTone ? { backgroundColor: sourceTone.rowBg } : (idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd)}>
-                            <td className="num-cell" style={pageStyles.td}>{idx + 1}</td>
-                            <td style={pageStyles.td}>
-                              <span>{name}</span>
-                              {sourceTone ? (
-                                <span
-                                  style={{
-                                    display: "inline-block",
-                                    marginLeft: 8,
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    borderRadius: 999,
-                                    padding: "1px 8px",
-                                    background: sourceTone.badgeBg,
-                                    color: sourceTone.badgeText,
-                                  }}
-                                >
-                                  {sourceTone.label}
-                                </span>
-                              ) : null}
-                            </td>
-                            <td className="num-cell" style={pageStyles.td}>{qty}</td>
-                            <td style={pageStyles.td}>{uom}</td>
-                            <td className="amount-cell" style={pageStyles.td}>{formatINR(rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
-                            <td className="amount-cell" style={pageStyles.td}>{formatINR(total, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </TableWrapper>
-            </div>
+                      return (
+                        <tr
+                          key={`${name}-${idx}`}
+                          style={sourceTone ? { backgroundColor: sourceTone.rowBg } : undefined}
+                          className={!sourceTone ? (idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]") : undefined}
+                        >
+                          <td className="num-cell px-4 py-3 text-[13.5px] text-[#64748b]">{idx + 1}</td>
+                          <td className="px-4 py-3 text-[13.5px] leading-relaxed text-[#1e293b]">
+                            <span>{name}</span>
+                            {sourceTone ? (
+                              <span
+                                className="ml-2 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                style={{
+                                  background: sourceTone.badgeBg,
+                                  color: sourceTone.badgeText,
+                                }}
+                              >
+                                {sourceTone.label}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="num-cell px-4 py-3 text-[13.5px] text-[#1e293b] whitespace-nowrap">
+                            {qty}
+                          </td>
+                          <td className="px-4 py-3 text-[13.5px] text-[#64748b]">{uom}</td>
+                          <td className="amount-cell px-4 py-3 text-[13.5px] text-[#1e293b] whitespace-nowrap">
+                            {formatINR(rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="amount-cell px-4 py-3 text-[13.5px] font-semibold text-[#1e293b] whitespace-nowrap">
+                            {formatINR(total, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </TableWrapper>
           </div>
-        )}
+        </div>
+      )}
 
-        {selectedNoteOverlay && (
+      {/* Full Notes Modal */}
+      {selectedNoteOverlay && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSelectedNoteOverlay(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+        >
           <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setSelectedNoteOverlay(null)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(2, 6, 23, 0.45)",
-              zIndex: 1100,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "1rem",
-            }}
+            onClick={(e) => e.stopPropagation()}
+            className="panel max-h-[85vh] w-full max-w-2xl overflow-auto p-5 sm:p-6 shadow-elevated space-y-4"
           >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: "min(760px, 96vw)",
-                maxHeight: "85vh",
-                overflow: "auto",
-                background: "#ffffff",
-                borderRadius: "12px",
-                border: "1px solid #cbd5e1",
-                padding: "1rem",
-                display: "grid",
-                gap: "0.75rem",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
-                <h3 style={{ margin: 0, color: "#0f172a" }}>{selectedNoteOverlay.title}</h3>
-                <button
-                  type="button"
-                  aria-label="Close notes overlay"
-                  onClick={() => setSelectedNoteOverlay(null)}
-                  style={{
-                    ...pageStyles.secondaryBtn,
-                    minWidth: 34,
-                    width: 34,
-                    height: 34,
-                    padding: 0,
-                    borderRadius: 999,
-                    fontSize: 18,
-                    lineHeight: 1,
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-              <div
-                style={{
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "8px",
-                  padding: "0.85rem",
-                  color: "#0f172a",
-                  lineHeight: 1.5,
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-word",
-                }}
+            <div className="flex items-start justify-between gap-3 border-b border-[#1e293b]/10 pb-3">
+              <h3 className="text-lg font-bold text-[#1e293b]">{selectedNoteOverlay.title}</h3>
+              <button
+                type="button"
+                aria-label="Close notes overlay"
+                onClick={() => setSelectedNoteOverlay(null)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] hover:bg-slate-50"
               >
-                {selectedNoteOverlay.note}
-              </div>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 text-sm leading-relaxed text-[#1e293b] whitespace-pre-wrap break-words">
+              {selectedNoteOverlay.note}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
-
-// remove local styles object
