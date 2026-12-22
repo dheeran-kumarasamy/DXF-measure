@@ -262,7 +262,8 @@ async def check_existing_boq(project_id: str) -> dict[str, Any] | None:
 async def get_boq_by_project(
     project_id: str, version_number: int | None = None
 ) -> dict[str, Any] | None:
-    params: list[Any] = [project_id]
+    canonical_id = await resolve_canonical_project_id(project_id)
+    params: list[Any] = [canonical_id]
     ver_filter = ""
     if version_number and version_number > 0:
         ver_filter = "AND b.version_number = %s"
@@ -298,7 +299,18 @@ async def get_boq_by_project(
     if not row:
         return None
     res = serialize_row(row) or {}
-    items = res.get("parsed_data") if isinstance(res.get("parsed_data"), list) else []
+    raw_pd = res.get("parsed_data")
+    if isinstance(raw_pd, str):
+        try:
+            raw_pd = json.loads(raw_pd)
+        except Exception:
+            raw_pd = []
+    if isinstance(raw_pd, dict) and isinstance(raw_pd.get("items"), list):
+        items = raw_pd["items"]
+    elif isinstance(raw_pd, list):
+        items = raw_pd
+    else:
+        items = []
     if not items and res.get("file_path") and res.get("column_mapping"):
         try:
             fp = Path(res["file_path"])

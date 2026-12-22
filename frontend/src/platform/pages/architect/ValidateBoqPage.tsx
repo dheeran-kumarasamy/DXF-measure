@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { pageStyles } from "../../layouts/pageStyles";
 import TableWrapper from "../../components/TableWrapper";
@@ -49,6 +49,124 @@ export default function ValidateBoqPage() {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [showMaterialRates, setShowMaterialRates] = useState(false);
+  const [activeGroupIdx, setActiveGroupIdx] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const groupRowRefs = useRef<Record<number, HTMLTableSectionElement | null>>({});
+
+  // Group BOQ items consecutively by Stage + Heading while preserving original `items` indices.
+  const boqGroups = useMemo(() => {
+    const groups: Array<{
+      stageName: string;
+      heading1: string;
+      heading2: string;
+      displayHeading: string;
+      entries: Array<{ row: BoqLineItem; idx: number }>;
+    }> = [];
+
+    items.forEach((row, idx) => {
+      const stageName = String(row.stageName || "").trim();
+      const heading1 = String(row.heading1 || "").trim();
+      const heading2 = String(row.heading2 || "").trim();
+      const prev = groups[groups.length - 1];
+      if (
+        prev &&
+        prev.stageName === stageName &&
+        prev.heading1 === heading1 &&
+        prev.heading2 === heading2
+      ) {
+        prev.entries.push({ row, idx });
+      } else {
+        const displayHeading =
+          heading1 && heading2 && heading1 !== heading2 && heading1 !== stageName
+            ? `${heading1} · ${heading2}`
+            : heading2 || heading1 || "General";
+        groups.push({
+          stageName,
+          heading1,
+          heading2,
+          displayHeading,
+          entries: [{ row, idx }],
+        });
+      }
+    });
+    return groups;
+  }, [items]);
+
+  const distinctStages = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ stage: string; firstGroupIdx: number }> = [];
+    boqGroups.forEach((g, gIdx) => {
+      const label = g.stageName || "General";
+      if (!seen.has(label)) {
+        seen.add(label);
+        out.push({ stage: label, firstGroupIdx: gIdx });
+      }
+    });
+    return out;
+  }, [boqGroups]);
+
+  useEffect(() => {
+    if (activeGroupIdx >= boqGroups.length) {
+      setActiveGroupIdx(Math.max(0, boqGroups.length - 1));
+    }
+  }, [boqGroups.length, activeGroupIdx]);
+
+  function handleTableScroll() {
+    const container = scrollContainerRef.current;
+    if (!container || boqGroups.length === 0) return;
+    const containerTop = container.getBoundingClientRect().top;
+    // Account for sticky <thead> height (~32px) inside the scroll box
+    const threshold = containerTop + 42;
+    let current = 0;
+    for (let i = 0; i < boqGroups.length; i += 1) {
+      const el = groupRowRefs.current[i];
+      if (!el) continue;
+      if (el.getBoundingClientRect().top <= threshold) {
+        current = i;
+      } else {
+        break;
+      }
+    }
+    setActiveGroupIdx((prev) => (prev === current ? prev : current));
+  }
+
+  function jumpToGroup(groupIdx: number) {
+    const container = scrollContainerRef.current;
+    const target = groupRowRefs.current[groupIdx];
+    if (!container || !target) return;
+    const containerTop = container.getBoundingClientRect().top;
+    const targetTop = target.getBoundingClientRect().top;
+    const delta = targetTop - containerTop - 32; // leave room for sticky <thead>
+    container.scrollTo({ top: Math.max(0, container.scrollTop + delta), behavior: "smooth" });
+    setActiveGroupIdx(groupIdx);
+  }
+
+  function updateGroupMeta(
+    indices: number[],
+    patch: Partial<Pick<BoqLineItem, "stageName" | "heading1" | "heading2">>
+  ) {
+    const idxSet = new Set(indices);
+    setItems((prev) => prev.map((row, idx) => (idxSet.has(idx) ? { ...row, ...patch } : row)));
+    setSuccessMsg("");
+  }
+
+  function addItemRowToGroup(template: { stageName: string; heading1: string; heading2: string }, insertAfterIdx: number) {
+    setItems((prev) => {
+      const nextRow: BoqLineItem = {
+        item: "",
+        qty: "",
+        uom: "cft",
+        source: "architect_additional",
+        stageName: template.stageName || "Ground Floor",
+        heading1: template.heading1 || "Additional Work",
+        heading2: template.heading2 || "",
+      };
+      const copy = [...prev];
+      copy.splice(insertAfterIdx + 1, 0, nextRow);
+      return copy;
+    });
+    setSuccessMsg("");
+  }
 
   async function loadAll(targetVersion?: string) {
     if (!projectId) return;
@@ -92,7 +210,20 @@ export default function ValidateBoqPage() {
       }
       const boqData = await boqRes.json();
       setBoqRecord(boqData);
-      const rawItems = Array.isArray(boqData.items) ? boqData.items : [];
+      let rawItems: any = boqData.items ?? boqData.parsed_data ?? [];
+      if (typeof rawItems === "string") {
+        try {
+          rawItems = JSON.parse(rawItems);
+        } catch {
+          rawItems = [];
+        }
+      }
+      if (rawItems && !Array.isArray(rawItems) && Array.isArray(rawItems.items)) {
+        rawItems = rawItems.items;
+      }
+      if (!Array.isArray(rawItems)) {
+        rawItems = [];
+      }
       setItems(
         rawItems.map((row: any) => ({
           slNo: row.slNo || row.sl_no || "",
@@ -120,10 +251,11 @@ export default function ValidateBoqPage() {
     }
   }
 
+  const urlVersion = searchParams.get("version") || "";
   useEffect(() => {
-    void loadAll(searchParams.get("version") || undefined);
+    void loadAll(urlVersion || undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+  }, [projectId, urlVersion]);
 
   function updateItem(index: number, patch: Partial<BoqLineItem>) {
     setItems((prev) => prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));
@@ -294,6 +426,7 @@ export default function ValidateBoqPage() {
             <div style={{ color: "#64748b" }}>Loading BOQ for validation…</div>
           ) : !boqRecord ? (
             <div style={{ padding: "1.5rem", border: "1px dashed rgba(30, 41, 59, 0.2)", borderRadius: 12, background: "#f8fafc", display: "grid", gap: 10 }}>
+              {error && <div style={pageStyles.error}>{error}</div>}
               <strong>No BOQ has been generated for this project yet.</strong>
               <span style={{ color: "#64748b", fontSize: 13 }}>
                 Upload a DXF floor plan first so the application can run geometry takeoff and generate the BOQ.
@@ -369,134 +502,387 @@ export default function ValidateBoqPage() {
                 </div>
               )}
 
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong style={{ color: "#1e293b", fontSize: 14 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <strong style={{ color: "#1e293b", fontSize: 13 }}>
                   BOQ Line Items ({items.length})
                 </strong>
-                <button type="button" style={pageStyles.secondaryBtn} onClick={addItemRow}>
-                  + Add Line Item
-                </button>
-              </div>
-
-              <TableWrapper>
-                <table style={{ ...pageStyles.table, width: "100%" }}>
-                  <thead>
-                    <tr>
-                      <th style={pageStyles.th}>Sl.No</th>
-                      <th style={pageStyles.th}>Item Description</th>
-                      <th style={pageStyles.th}>Stage</th>
-                      <th style={pageStyles.th}>Heading</th>
-                      <th style={pageStyles.th}>Qty</th>
-                      <th style={pageStyles.th}>UOM</th>
-                      <th style={pageStyles.th}>Rate</th>
-                      <th style={pageStyles.th}>Amount</th>
-                      <th style={pageStyles.th}>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((row, idx) => {
-                      const qNum = Number(row.qty);
-                      const rNum = Number(row.rate);
-                      const amt =
-                        row.qty !== "" && row.rate !== "" && Number.isFinite(qNum) && Number.isFinite(rNum)
-                          ? (qNum * rNum).toFixed(2)
-                          : "—";
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                  {distinctStages.length > 1 &&
+                    distinctStages.map((st) => {
+                      const activeStageLabel = (boqGroups[activeGroupIdx]?.stageName || "General");
+                      const isActive = activeStageLabel === st.stage;
                       return (
-                        <tr key={idx} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                          <td style={{ ...pageStyles.td, fontSize: 12, color: "#64748b", whiteSpace: "nowrap" }}>
-                            {row.slNo || idx + 1}
-                            {row.populatedFromDxf ? (
-                              <span
-                                style={{
-                                  marginLeft: 6,
-                                  padding: "1px 6px",
-                                  borderRadius: 999,
-                                  fontSize: 10,
-                                  fontWeight: 700,
-                                  background: "#dcfce7",
-                                  color: "#166534",
-                                }}
-                              >
-                                DXF
-                              </span>
-                            ) : null}
-                          </td>
-                          <td style={{ ...pageStyles.td, minWidth: 260 }}>
-                            <input
-                              type="text"
-                              value={row.item}
-                              onChange={(e) => updateItem(idx, { item: e.target.value })}
-                              style={pageStyles.input}
-                              placeholder="BOQ work item"
-                            />
-                          </td>
-                          <td style={{ ...pageStyles.td, minWidth: 130 }}>
-                            <input
-                              type="text"
-                              value={row.stageName || ""}
-                              onChange={(e) => updateItem(idx, { stageName: e.target.value })}
-                              style={pageStyles.input}
-                              placeholder="Ground Floor"
-                            />
-                          </td>
-                          <td style={{ ...pageStyles.td, minWidth: 140 }}>
-                            <input
-                              type="text"
-                              value={row.heading1 || ""}
-                              onChange={(e) => updateItem(idx, { heading1: e.target.value })}
-                              style={pageStyles.input}
-                              placeholder="Masonry / RCC"
-                            />
-                          </td>
-                          <td style={{ ...pageStyles.td, width: 105 }}>
-                            <input
-                              type="number"
-                              step="any"
-                              min={0}
-                              value={row.qty}
-                              onChange={(e) => updateItem(idx, { qty: e.target.value })}
-                              style={pageStyles.input}
-                              placeholder="blank"
-                            />
-                          </td>
-                          <td style={{ ...pageStyles.td, width: 85 }}>
-                            <input
-                              type="text"
-                              value={row.uom}
-                              onChange={(e) => updateItem(idx, { uom: e.target.value })}
-                              style={pageStyles.input}
-                              placeholder="cft/sft"
-                            />
-                          </td>
-                          <td style={{ ...pageStyles.td, width: 100 }}>
-                            <input
-                              type="number"
-                              step="any"
-                              min={0}
-                              value={row.rate ?? ""}
-                              onChange={(e) => updateItem(idx, { rate: e.target.value })}
-                              style={pageStyles.input}
-                              placeholder="blank"
-                            />
-                          </td>
-                          <td style={{ ...pageStyles.td, fontSize: 12, textAlign: "right", color: "#475569", whiteSpace: "nowrap" }}>
-                            {amt}
-                          </td>
-                          <td style={pageStyles.td}>
-                            <button
-                              type="button"
-                              onClick={() => removeItemRow(idx)}
-                              style={{ ...pageStyles.secondaryBtn, padding: "0 10px", height: 32, fontSize: 12 }}
-                            >
-                              Remove
-                            </button>
-                          </td>
-                        </tr>
+                        <button
+                          key={st.stage}
+                          type="button"
+                          onClick={() => jumpToGroup(st.firstGroupIdx)}
+                          style={{
+                            border: `1px solid ${isActive ? "#f97316" : "rgba(30, 41, 59, 0.16)"}`,
+                            background: isActive ? "#fff7ed" : "#ffffff",
+                            color: isActive ? "#c2410c" : "#475569",
+                            borderRadius: 999,
+                            padding: "2px 9px",
+                            fontSize: 10.5,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {st.stage}
+                        </button>
                       );
                     })}
-                  </tbody>
-                </table>
-              </TableWrapper>
+                  <button type="button" style={{ ...pageStyles.secondaryBtn, height: 30, fontSize: 11.5, padding: "0 10px" }} onClick={addItemRow}>
+                    + Add Line Item
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable BOQ Container with Pinned Active Stage / Heading Banner */}
+              <div
+                style={{
+                  border: "1px solid var(--border, #e2e8f0)",
+                  borderRadius: 10,
+                  overflow: "hidden",
+                  background: "#ffffff",
+                }}
+              >
+                {boqGroups.length > 0 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      padding: "7px 12px",
+                      background: "#1e293b",
+                      color: "#f8fafc",
+                      fontSize: 11.5,
+                      borderBottom: "2px solid #f97316",
+                    }}
+                  >
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.1em",
+                          color: "#fdba74",
+                        }}
+                      >
+                        Current Stage
+                      </span>
+                      <strong style={{ fontSize: 12, color: "#ffffff" }}>
+                        {boqGroups[activeGroupIdx]?.stageName || "General"}
+                      </strong>
+                      <span style={{ color: "rgba(248, 250, 252, 0.35)" }}>•</span>
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.1em",
+                          color: "#cbd5e1",
+                        }}
+                      >
+                        Heading
+                      </span>
+                      <strong style={{ fontSize: 11.5, color: "#e2e8f0" }}>
+                        {boqGroups[activeGroupIdx]?.displayHeading || "General"}
+                      </strong>
+                    </div>
+                    <span style={{ fontSize: 10.5, color: "#cbd5e1" }}>
+                      Section {activeGroupIdx + 1} of {boqGroups.length} ·{" "}
+                      {boqGroups[activeGroupIdx]?.entries.length || 0} item(s)
+                    </span>
+                  </div>
+                )}
+
+                <div
+                  ref={scrollContainerRef}
+                  onScroll={handleTableScroll}
+                  style={{
+                    width: "100%",
+                    maxHeight: "65vh",
+                    overflow: "auto",
+                    WebkitOverflowScrolling: "touch",
+                  }}
+                >
+                  <table
+                    style={{
+                      ...pageStyles.table,
+                      width: "100%",
+                      minWidth: 1180,
+                      borderCollapse: "separate",
+                      borderSpacing: 0,
+                      fontSize: 11,
+                    }}
+                  >
+                    <thead>
+                      <tr>
+                        {[
+                          { label: "Sl.No", width: 115, align: "left" as const },
+                          { label: "Item Description", width: 490, align: "left" as const },
+                          { label: "Qty", width: 130, align: "right" as const },
+                          { label: "UOM", width: 95, align: "left" as const },
+                          { label: "Rate", width: 130, align: "right" as const },
+                          { label: "Amount", width: 130, align: "right" as const },
+                          { label: "Action", width: 90, align: "center" as const },
+                        ].map((col) => (
+                          <th
+                            key={col.label}
+                            style={{
+                              ...pageStyles.th,
+                              position: "sticky",
+                              top: 0,
+                              zIndex: 6,
+                              background: "#f1f5f9",
+                              fontSize: 10,
+                              letterSpacing: "0.06em",
+                              padding: "7px 8px",
+                              minWidth: col.width,
+                              width: col.width,
+                              textAlign: col.align,
+                              whiteSpace: "nowrap",
+                              borderBottom: "1px solid #cbd5e1",
+                            }}
+                          >
+                            {col.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    {boqGroups.map((group, gIdx) => {
+                      const groupIndices = group.entries.map((e) => e.idx);
+                      const lastIdx = groupIndices[groupIndices.length - 1];
+                      const compactInput: React.CSSProperties = {
+                        ...pageStyles.input,
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        fontSize: 11,
+                        lineHeight: 1.35,
+                        padding: "4px 7px",
+                        height: 28,
+                      };
+                      const groupInput: React.CSSProperties = {
+                        background: "#ffffff",
+                        border: "1px solid rgba(30, 41, 59, 0.18)",
+                        borderRadius: 5,
+                        padding: "2px 6px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: "#1e293b",
+                        height: 24,
+                        boxSizing: "border-box",
+                      };
+                      return (
+                        <tbody
+                          key={gIdx}
+                          ref={(el) => {
+                            groupRowRefs.current[gIdx] = el;
+                          }}
+                          data-group-idx={gIdx}
+                        >
+                          <tr>
+                            <td
+                              colSpan={7}
+                              style={{
+                                background: "#f8fafc",
+                                borderTop: gIdx === 0 ? "none" : "2px solid #cbd5e1",
+                                borderBottom: "1px solid #e2e8f0",
+                                borderLeft: "4px solid #f97316",
+                                padding: "6px 10px",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 8,
+                                }}
+                              >
+                                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                                  <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em" }}>
+                                    Stage
+                                    <input
+                                      type="text"
+                                      value={group.stageName}
+                                      onChange={(e) => updateGroupMeta(groupIndices, { stageName: e.target.value })}
+                                      placeholder="Ground Floor"
+                                      style={{ ...groupInput, minWidth: 165 }}
+                                    />
+                                  </label>
+                                  <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em" }}>
+                                    Heading
+                                    <input
+                                      type="text"
+                                      value={group.heading1}
+                                      onChange={(e) => updateGroupMeta(groupIndices, { heading1: e.target.value })}
+                                      placeholder="Masonry / RCC"
+                                      style={{ ...groupInput, minWidth: 175 }}
+                                    />
+                                  </label>
+                                  <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em" }}>
+                                    Sub-heading
+                                    <input
+                                      type="text"
+                                      value={group.heading2}
+                                      onChange={(e) => updateGroupMeta(groupIndices, { heading2: e.target.value })}
+                                      placeholder="Section"
+                                      style={{ ...groupInput, minWidth: 185 }}
+                                    />
+                                  </label>
+                                  <span style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>
+                                    ({group.entries.length} item{group.entries.length === 1 ? "" : "s"})
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => addItemRowToGroup(group, lastIdx)}
+                                  style={{
+                                    border: "1px solid rgba(30, 41, 59, 0.2)",
+                                    background: "#ffffff",
+                                    color: "#1e293b",
+                                    borderRadius: 5,
+                                    padding: "2px 8px",
+                                    fontSize: 10.5,
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  + Add Item
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {group.entries.map(({ row, idx }, localIdx) => {
+                            const qNum = Number(row.qty);
+                            const rNum = Number(row.rate);
+                            const amt =
+                              row.qty !== "" && row.rate !== "" && Number.isFinite(qNum) && Number.isFinite(rNum)
+                                ? (qNum * rNum).toFixed(2)
+                                : "—";
+                            const descRows = Math.max(1, Math.min(4, Math.ceil((row.item || "").length / 78)));
+                            return (
+                              <tr key={idx} style={localIdx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
+                                <td
+                                  style={{
+                                    ...pageStyles.td,
+                                    fontSize: 10.5,
+                                    color: "#475569",
+                                    whiteSpace: "nowrap",
+                                    padding: "5px 8px",
+                                    verticalAlign: "middle",
+                                  }}
+                                >
+                                  <span>{row.slNo || idx + 1}</span>
+                                  {row.populatedFromDxf ? (
+                                    <span
+                                      style={{
+                                        marginLeft: 5,
+                                        padding: "1px 5px",
+                                        borderRadius: 999,
+                                        fontSize: 9,
+                                        fontWeight: 700,
+                                        background: "#dcfce7",
+                                        color: "#166534",
+                                      }}
+                                    >
+                                      DXF
+                                    </span>
+                                  ) : null}
+                                </td>
+                                <td style={{ ...pageStyles.td, minWidth: 490, padding: "5px 8px", verticalAlign: "middle" }}>
+                                  <textarea
+                                    rows={descRows}
+                                    value={row.item}
+                                    onChange={(e) => updateItem(idx, { item: e.target.value })}
+                                    style={{
+                                      ...compactInput,
+                                      height: "auto",
+                                      minHeight: 28,
+                                      resize: "vertical",
+                                      fontFamily: "inherit",
+                                      whiteSpace: "pre-wrap",
+                                      overflowWrap: "anywhere",
+                                    }}
+                                    placeholder="BOQ work item"
+                                  />
+                                </td>
+                                <td style={{ ...pageStyles.td, minWidth: 130, padding: "5px 8px", verticalAlign: "middle" }}>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    min={0}
+                                    value={row.qty}
+                                    onChange={(e) => updateItem(idx, { qty: e.target.value })}
+                                    style={{ ...compactInput, textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}
+                                    placeholder="blank"
+                                  />
+                                </td>
+                                <td style={{ ...pageStyles.td, minWidth: 95, padding: "5px 8px", verticalAlign: "middle" }}>
+                                  <input
+                                    type="text"
+                                    value={row.uom}
+                                    onChange={(e) => updateItem(idx, { uom: e.target.value })}
+                                    style={compactInput}
+                                    placeholder="cft/sft"
+                                  />
+                                </td>
+                                <td style={{ ...pageStyles.td, minWidth: 130, padding: "5px 8px", verticalAlign: "middle" }}>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    min={0}
+                                    value={row.rate ?? ""}
+                                    onChange={(e) => updateItem(idx, { rate: e.target.value })}
+                                    style={{ ...compactInput, textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}
+                                    placeholder="blank"
+                                  />
+                                </td>
+                                <td
+                                  style={{
+                                    ...pageStyles.td,
+                                    fontSize: 11,
+                                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                                    textAlign: "right",
+                                    color: "#334155",
+                                    whiteSpace: "nowrap",
+                                    padding: "5px 8px",
+                                    verticalAlign: "middle",
+                                  }}
+                                >
+                                  {amt}
+                                </td>
+                                <td style={{ ...pageStyles.td, padding: "5px 8px", textAlign: "center", verticalAlign: "middle" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeItemRow(idx)}
+                                    style={{
+                                      ...pageStyles.secondaryBtn,
+                                      padding: "0 8px",
+                                      height: 26,
+                                      fontSize: 10.5,
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    Remove
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      );
+                    })}
+                  </table>
+                </div>
+              </div>
 
               <div style={{ border: "1px solid rgba(30, 41, 59, 0.12)", borderRadius: 10, overflow: "hidden" }}>
                 <button
