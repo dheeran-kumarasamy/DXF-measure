@@ -13,6 +13,7 @@ All writes use temp-file + `os.replace` for atomic updates.
 """
 from __future__ import annotations
 
+import gc
 import json
 import os
 import re
@@ -102,6 +103,11 @@ def _atomic_write_json(target: Path, payload: dict[str, Any]) -> None:
         raise
 
 
+def _atomic_write_model_json(target: Path, model: Any) -> None:
+    """Serialize a Pydantic model directly via pydantic-core without a model_dump() dict copy."""
+    _atomic_write_bytes(target, model.model_dump_json().encode("utf-8"))
+
+
 def create_project(
     *,
     raw_bytes: bytes,
@@ -180,12 +186,13 @@ def create_project(
     )
 
     _atomic_write_bytes(pdir / "source.dxf", raw_bytes)
-    _atomic_write_json(pdir / "inventory.json", inventory.model_dump())
+    _atomic_write_model_json(pdir / "inventory.json", inventory)
     if extraction is not None:
-        _atomic_write_json(pdir / "extraction.json", extraction.model_dump())
+        _atomic_write_model_json(pdir / "extraction.json", extraction)
     if classification is not None:
-        _atomic_write_json(pdir / "classification.json", classification.model_dump())
-    _atomic_write_json(pdir / "project.json", project.model_dump())
+        _atomic_write_model_json(pdir / "classification.json", classification)
+    _atomic_write_model_json(pdir / "project.json", project)
+    gc.collect()
     return project
 
 
@@ -195,7 +202,7 @@ def load_project(project_id: str) -> BBSProject:
     if not meta_path.is_file():
         raise BBSError(404, "bbs_project_not_found", f"BBS project '{project_id}' not found.")
     try:
-        return BBSProject.model_validate_json(meta_path.read_text(encoding="utf-8"))
+        return BBSProject.model_validate_json(meta_path.read_bytes())
     except Exception as exc:
         raise BBSError(
             500,
@@ -214,7 +221,7 @@ def load_inventory(project_id: str) -> DXFInventory:
             f"Inventory for BBS project '{project_id}' not found.",
         )
     try:
-        return DXFInventory.model_validate_json(inv_path.read_text(encoding="utf-8"))
+        return DXFInventory.model_validate_json(inv_path.read_bytes())
     except Exception as exc:
         raise BBSError(
             500,
@@ -229,9 +236,7 @@ def load_extraction(project_id: str) -> ReinforcementExtractionReport | None:
     if not ext_path.is_file():
         return None
     try:
-        return ReinforcementExtractionReport.model_validate_json(
-            ext_path.read_text(encoding="utf-8")
-        )
+        return ReinforcementExtractionReport.model_validate_json(ext_path.read_bytes())
     except Exception as exc:
         raise BBSError(
             500,
@@ -246,9 +251,7 @@ def load_classification(project_id: str) -> ClassificationReport | None:
     if not cls_path.is_file():
         return None
     try:
-        return ClassificationReport.model_validate_json(
-            cls_path.read_text(encoding="utf-8")
-        )
+        return ClassificationReport.model_validate_json(cls_path.read_bytes())
     except Exception as exc:
         raise BBSError(
             500,
@@ -544,9 +547,9 @@ def update_project(
                 },
             )
         )
-        _atomic_write_json(pdir / "inventory.json", inventory.model_dump())
-        _atomic_write_json(pdir / "extraction.json", extraction.model_dump())
-        _atomic_write_json(pdir / "classification.json", classification.model_dump())
+        _atomic_write_model_json(pdir / "inventory.json", inventory)
+        _atomic_write_model_json(pdir / "extraction.json", extraction)
+        _atomic_write_model_json(pdir / "classification.json", classification)
 
     ext_changed, cls_changed = apply_verification_patch(
         project=project,

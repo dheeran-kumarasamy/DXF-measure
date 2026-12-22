@@ -201,18 +201,75 @@ def _reconcile_text_and_geometry(
     other_cands = [c for c in candidates if c.representation not in ("text", "geometry")]
     leader_links = _extract_leader_links(inventory)
 
+    # Spatial index for leader endpoints (exact 250 mm tolerance -> 3x3 cell lookup)
+    leader_cell = _LEADER_END_TOL_MM
+    leader_end_grid: dict[tuple[int, int], list[tuple[list[float], list[float]]]] = {}
+    for p0, p1 in leader_links:
+        if len(p0) >= 2 and len(p1) >= 2 and all(math.isfinite(v) for v in (p0[0], p0[1], p1[0], p1[1])):
+            leader_end_grid.setdefault((math.floor(p0[0] / leader_cell), math.floor(p0[1] / leader_cell)), []).append((p0, p1))
+            leader_end_grid.setdefault((math.floor(p1[0] / leader_cell), math.floor(p1[1] / leader_cell)), []).append((p1, p0))
+
+    # Spatial indices for geometry candidates (proximity <= 1200 mm and leader end <= 250 mm)
+    prox_cell = _PAIR_MAX_DIST_MM
+    geo_prox_grid: dict[tuple[int, int], list[int]] = {}
+    geo_leader_grid: dict[tuple[int, int], list[int]] = {}
+    for gi, gc in enumerate(geo_cands):
+        ga = gc.anchor_xy_mm
+        if ga and len(ga) >= 2 and math.isfinite(ga[0]) and math.isfinite(ga[1]):
+            geo_prox_grid.setdefault((math.floor(ga[0] / prox_cell), math.floor(ga[1] / prox_cell)), []).append(gi)
+            geo_leader_grid.setdefault((math.floor(ga[0] / leader_cell), math.floor(ga[1] / leader_cell)), []).append(gi)
+
     # Build scored candidate pairs: (leader_penalty, layer_penalty, distance_mm, t_idx, g_idx)
     pairs: list[tuple[int, int, float, int, int]] = []
     for ti, tc in enumerate(text_cands):
-        for gi, gc in enumerate(geo_cands):
-            if not _is_pair_compatible(tc, gc):
-                continue
-            linked = _are_leader_linked(tc.anchor_xy_mm, gc.anchor_xy_mm, leader_links)
-            d = _dist(tc.anchor_xy_mm, gc.anchor_xy_mm)
-            if not linked and d > _PAIR_MAX_DIST_MM:
-                continue
+        ta = tc.anchor_xy_mm
+        if not ta or len(ta) < 2 or not (math.isfinite(ta[0]) and math.isfinite(ta[1])):
+            continue
+
+        # 1. Leader-linked geometry candidates (exact O(1) cell lookup)
+        linked_geo: set[int] = set()
+        if leader_end_grid:
+            tx, ty = math.floor(ta[0] / leader_cell), math.floor(ta[1] / leader_cell)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for p_near, p_far in leader_end_grid.get((tx + dx, ty + dy), ()):
+                        if _dist(ta, p_near) > _LEADER_END_TOL_MM:
+                            continue
+                        fx, fy = math.floor(p_far[0] / leader_cell), math.floor(p_far[1] / leader_cell)
+                        for fdx in (-1, 0, 1):
+                            for fdy in (-1, 0, 1):
+                                for gi in geo_leader_grid.get((fx + fdx, fy + fdy), ()):
+                                    if gi in linked_geo:
+                                        continue
+                                    gc = geo_cands[gi]
+                                    if not _is_pair_compatible(tc, gc):
+                                        continue
+                                    if _dist(gc.anchor_xy_mm, p_far) <= _LEADER_END_TOL_MM:
+                                        linked_geo.add(gi)
+
+        # 2. Proximity geometry candidates within _PAIR_MAX_DIST_MM
+        px, py = math.floor(ta[0] / prox_cell), math.floor(ta[1] / prox_cell)
+        seen_geo: set[int] = set(linked_geo)
+        for gi in linked_geo:
+            gc = geo_cands[gi]
+            d = _dist(ta, gc.anchor_xy_mm)
             same_layer = 0 if tc.layer == gc.layer else 1
-            pairs.append((0 if linked else 1, same_layer, d, ti, gi))
+            pairs.append((0, same_layer, d, ti, gi))
+
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for gi in geo_prox_grid.get((px + dx, py + dy), ()):
+                    if gi in seen_geo:
+                        continue
+                    gc = geo_cands[gi]
+                    if not _is_pair_compatible(tc, gc):
+                        continue
+                    d = _dist(ta, gc.anchor_xy_mm)
+                    if d > _PAIR_MAX_DIST_MM:
+                        continue
+                    seen_geo.add(gi)
+                    same_layer = 0 if tc.layer == gc.layer else 1
+                    pairs.append((1, same_layer, d, ti, gi))
 
     pairs.sort(key=lambda p: (p[0], p[1], p[2]))
     used_text: set[int] = set()

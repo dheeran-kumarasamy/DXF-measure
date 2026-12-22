@@ -24,6 +24,7 @@ a clear 422 `bbs_binary_dxf_unsupported` error is raised.
 from __future__ import annotations
 
 import hashlib
+import io
 import math
 import re
 import tempfile
@@ -1407,6 +1408,235 @@ def _detect_repeated_patterns(entities: list[EntityRecord]) -> list[RepeatedPatt
     return patterns
 
 
+def _iter_dxf_pairs_from_bytes(raw_bytes: bytes) -> tuple[Any, dict[str, str]]:
+    """Stream (code, value) pairs line-by-line without materializing the full file in RAM."""
+    state = {"encoding": "utf-8-sig" if raw_bytes.startswith(b"\xef\xbb\xbf") else "utf-8"}
+
+    def _decode_line(raw_line: bytes, first: bool) -> str:
+        if first and state["encoding"] == "utf-8-sig":
+            raw_line = raw_line.removeprefix(b"\xef\xbb\xbf")
+        line = raw_line.rstrip(b"\r\n")
+        try:
+            return line.decode("utf-8")
+        except UnicodeDecodeError:
+            state["encoding"] = "cp1252"
+            return line.decode("cp1252", errors="replace")
+
+    def _gen():
+        buf = io.BytesIO(raw_bytes)
+        first = True
+        while True:
+            code_raw = buf.readline()
+            if not code_raw:
+                break
+            val_raw = buf.readline()
+            if not val_raw:
+                break
+            code_str = _decode_line(code_raw, first).strip()
+            first = False
+            val_str = _decode_line(val_raw, False)
+            if not code_str:
+                continue
+            try:
+                code = int(code_str)
+            except ValueError:
+                continue
+            yield (code, val_str)
+
+    return _gen(), state
+
+
+def _parse_single_block_records(
+    block_rec: list[tuple[int, str]],
+    inner_records: list[list[tuple[int, str]]],
+    blocks: dict[str, dict[str, Any]],
+) -> None:
+    name = ""
+    bx = by = bz = 0.0
+    flags = 0
+    for c, v in block_rec[1:]:
+        if c == 2 and not name:
+            name = v.strip()
+        elif c == 10:
+            bx = _safe_float(v, 0.0) or 0.0
+        elif c == 20:
+            by = _safe_float(v, 0.0) or 0.0
+        elif c == 30:
+            bz = _safe_float(v, 0.0) or 0.0
+        elif c == 70:
+            flags = _safe_int(v, 0) or 0
+    if not name:
+        return
+
+    parsed_entities: list[dict[str, Any]] = []
+    k = 0
+    while k < len(inner_records):
+        ent, k = _parse_raw_entity(inner_records, k)
+        if ent is not None:
+            parsed_entities.append(ent)
+
+    blocks[name] = {
+        "name": name,
+        "base_point": [bx, by, bz],
+        "flags": flags,
+        "is_anonymous": name.startswith("*"),
+        "is_dimension_block": bool(re.match(r"^\*D\d+$", name, re.I)),
+        "is_xref": bool(flags & 4) or bool(flags & 8),
+        "is_layout": name.lower().startswith("*model_space") or name.lower().startswith("*paper_space"),
+        "entities": parsed_entities,
+    }
+
+
+def _flush_pending_entity(
+    pending: list[list[tuple[int, str]]],
+    raw_entities: list[dict[str, Any]],
+) -> None:
+    if not pending:
+        return
+    ent, _ = _parse_raw_entity(pending, 0)
+    if ent is not None:
+        raw_entities.append(ent)
+    pending.clear()
+
+
+def _parse_dxf_sections_streaming(
+    raw_bytes: bytes,
+    *,
+    is_binary: bool,
+) -> tuple[bool, str, DrawingHeaderInfo | None, dict[str, LayerInfo], dict[str, dict[str, Any]], dict[str, dict[str, Any]], list[dict[str, Any]], bool]:
+    """Stream DXF sections one at a time, skipping unused sections to minimize peak RAM."""
+    pair_iter, enc_state = _iter_dxf_pairs_from_bytes(raw_bytes)
+    seen_any_pair = False
+    has_entities_or_blocks = False
+    header_pairs: list[tuple[int, str]] = []
+    tables_pairs: list[tuple[int, str]] = []
+    blocks_raw: dict[str, dict[str, Any]] = {}
+    raw_entities: list[dict[str, Any]] = []
+
+    _WANTED = {"HEADER", "TABLES", "BLOCKS", "ENTITIES"}
+    in_section = False
+    waiting_name = False
+    sec_name = ""
+
+    # BLOCKS streaming state
+    cur_block_rec: list[tuple[int, str]] | None = None
+    cur_block_inner: list[list[tuple[int, str]]] = []
+    cur_rec: list[tuple[int, str]] | None = None
+
+    # ENTITIES streaming state
+    pending_entity: list[list[tuple[int, str]]] = []
+
+    def _finish_block_record(rec: list[tuple[int, str]]) -> None:
+        nonlocal cur_block_rec
+        rtype = rec[0][1].strip().upper()
+        if rtype == "BLOCK":
+            cur_block_rec = rec
+            cur_block_inner.clear()
+        elif rtype == "ENDBLK":
+            if cur_block_rec is not None:
+                _parse_single_block_records(cur_block_rec, cur_block_inner, blocks_raw)
+                cur_block_rec = None
+                cur_block_inner.clear()
+        elif cur_block_rec is not None:
+            cur_block_inner.append(rec)
+
+    def _finish_entity_record(rec: list[tuple[int, str]]) -> None:
+        rtype = rec[0][1].strip().upper()
+        if pending_entity:
+            head_type = pending_entity[0][0][1].strip().upper()
+            if rtype == "SEQEND":
+                pending_entity.append(rec)
+                _flush_pending_entity(pending_entity, raw_entities)
+                return
+            if (head_type == "POLYLINE" and rtype == "VERTEX") or (
+                head_type == "INSERT" and rtype == "ATTRIB"
+            ):
+                pending_entity.append(rec)
+                return
+            _flush_pending_entity(pending_entity, raw_entities)
+        if rtype in ("POLYLINE", "INSERT"):
+            pending_entity.append(rec)
+        else:
+            ent, _ = _parse_raw_entity([rec], 0)
+            if ent is not None:
+                raw_entities.append(ent)
+
+    for c, v in pair_iter:
+        seen_any_pair = True
+        if not in_section:
+            if c == 0 and v.strip().upper() == "SECTION":
+                in_section = True
+                waiting_name = True
+                sec_name = ""
+            continue
+        if waiting_name:
+            if c == 2:
+                sec_name = v.strip().upper()
+                waiting_name = False
+                if sec_name in ("ENTITIES", "BLOCKS"):
+                    has_entities_or_blocks = True
+                cur_rec = None
+                cur_block_rec = None
+                cur_block_inner.clear()
+                pending_entity.clear()
+            elif c == 0 and v.strip().upper() == "ENDSEC":
+                in_section = False
+                waiting_name = False
+            continue
+
+        if c == 0 and v.strip().upper() == "ENDSEC":
+            if sec_name == "BLOCKS":
+                if cur_rec is not None:
+                    _finish_block_record(cur_rec)
+                    cur_rec = None
+                cur_block_rec = None
+                cur_block_inner.clear()
+            elif sec_name == "ENTITIES":
+                if cur_rec is not None:
+                    _finish_entity_record(cur_rec)
+                    cur_rec = None
+                _flush_pending_entity(pending_entity, raw_entities)
+            in_section = False
+            sec_name = ""
+            continue
+
+        if sec_name not in _WANTED:
+            continue
+        if sec_name == "HEADER":
+            header_pairs.append((c, v))
+        elif sec_name == "TABLES":
+            tables_pairs.append((c, v))
+        elif sec_name == "BLOCKS":
+            if c == 0:
+                if cur_rec is not None:
+                    _finish_block_record(cur_rec)
+                cur_rec = [(c, v)]
+            elif cur_rec is not None:
+                cur_rec.append((c, v))
+        elif sec_name == "ENTITIES":
+            if c == 0:
+                if cur_rec is not None:
+                    _finish_entity_record(cur_rec)
+                cur_rec = [(c, v)]
+            elif cur_rec is not None:
+                cur_rec.append((c, v))
+
+    # Flush trailing unclosed section if file truncated before ENDSEC
+    if in_section and sec_name == "BLOCKS" and cur_rec is not None:
+        _finish_block_record(cur_rec)
+    elif in_section and sec_name == "ENTITIES":
+        if cur_rec is not None:
+            _finish_entity_record(cur_rec)
+        _flush_pending_entity(pending_entity, raw_entities)
+
+    encoding = enc_state["encoding"]
+    header = _parse_header(header_pairs, is_binary=is_binary, encoding=encoding) if seen_any_pair else None
+    header_pairs.clear()
+    layer_map, dimstyles = _parse_tables(tables_pairs)
+    tables_pairs.clear()
+    return seen_any_pair, encoding, header, layer_map, dimstyles, blocks_raw, raw_entities, has_entities_or_blocks
+
+
 def build_dxf_inventory(
     raw_bytes: bytes,
     file_name: str,
@@ -1428,30 +1658,26 @@ def build_dxf_inventory(
         working_bytes = _convert_binary_dxf_to_ascii_bytes(raw_bytes)
         parser_used = "bbs_ascii_parser_via_ezdxf_binary"
 
-    text, encoding = _decode_dxf_bytes(working_bytes)
-    pairs = _tokenize_pairs(text)
-    if not pairs:
+    (
+        seen_any_pair,
+        _encoding,
+        header,
+        layer_map,
+        dimstyles,
+        blocks_raw,
+        raw_entities,
+        has_entities_or_blocks,
+    ) = _parse_dxf_sections_streaming(working_bytes, is_binary=is_binary)
+    if is_binary:
+        del working_bytes
+    if not seen_any_pair or header is None:
         raise BBSError(422, "bbs_dxf_parse_error", "No valid DXF group-code pairs found in file.")
-
-    sections = _extract_sections(pairs)
-    if "ENTITIES" not in sections and "BLOCKS" not in sections:
+    if not has_entities_or_blocks:
         raise BBSError(
             422,
             "bbs_dxf_parse_error",
             "DXF file is missing both ENTITIES and BLOCKS sections.",
         )
-
-    header = _parse_header(sections.get("HEADER", []), is_binary=is_binary, encoding=encoding)
-    layer_map, dimstyles = _parse_tables(sections.get("TABLES", []))
-    blocks_raw = _parse_blocks(sections.get("BLOCKS", []))
-
-    ent_records_raw = _split_records(sections.get("ENTITIES", []))
-    raw_entities: list[dict[str, Any]] = []
-    idx = 0
-    while idx < len(ent_records_raw):
-        ent, idx = _parse_raw_entity(ent_records_raw, idx)
-        if ent is not None:
-            raw_entities.append(ent)
 
     native_span = _compute_native_span(header, raw_entities)
     try:
@@ -1660,6 +1886,11 @@ def build_dxf_inventory(
                 bbox_native=_round_bbox(blk_bbox),
             )
         )
+
+    # Release parsed raw entity/block trees before downstream aggregation
+    blocks_raw.clear()
+    raw_entities.clear()
+    del blocks_raw, raw_entities
 
     # Aggregate layer statistics & counts
     entity_type_counts: Counter[str] = Counter()

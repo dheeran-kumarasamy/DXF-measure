@@ -15,6 +15,7 @@ Upcoming endpoints (added in later phases without altering Phase 1 contracts):
 from __future__ import annotations
 
 import asyncio
+import gc
 import math
 import os
 import re
@@ -183,19 +184,31 @@ def build_bbs_router(auth_dependency: Callable[..., Any] | None = None) -> APIRo
                 {"reason": str(exc)},
             ) from exc
 
+        inv_summary = inventory.to_summary()
+        readiness = compute_approval_readiness(inventory, extraction, classification)
+        layers = inventory.layers
+        blocks = inventory.blocks
+        repeated_patterns = inventory.repeated_patterns
+        text_preview = inventory.text_preview
+        entities_out = inventory.entities if include_entities else None
+        if not include_entities:
+            inventory.entities.clear()
+        del inventory, raw_bytes
+        gc.collect()
+
         return BBSAnalyzeResponse(
             project=project,
-            inventory_summary=inventory.to_summary(),
-            layers=inventory.layers,
-            blocks=inventory.blocks,
-            repeated_patterns=inventory.repeated_patterns,
-            text_preview=inventory.text_preview,
+            inventory_summary=inv_summary,
+            layers=layers,
+            blocks=blocks,
+            repeated_patterns=repeated_patterns,
+            text_preview=text_preview,
             extraction_summary=extraction.to_summary(),
             extraction=extraction if include_extraction else None,
             classification_summary=classification.to_summary(),
             classification=classification if include_classification else None,
-            approval_readiness=compute_approval_readiness(inventory, extraction, classification),
-            entities=inventory.entities if include_entities else None,
+            approval_readiness=readiness,
+            entities=entities_out,
         )
 
     @router.get("/projects", response_model=BBSProjectListResponse, dependencies=deps)

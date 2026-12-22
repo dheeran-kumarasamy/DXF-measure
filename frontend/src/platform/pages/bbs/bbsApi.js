@@ -15,7 +15,9 @@ export async function analyzeBbsDxf({
     form.append('scale_override', String(scaleOverride))
   }
   if (notes) form.append('notes', notes)
-  form.append('include_entities', 'true')
+  // Avoid returning tens of thousands of raw entities from POST /bbs/analyze;
+  // BbsVerificationPage immediately navigates and loads the capped viewer slice via GET /bbs/projects/:id.
+  form.append('include_entities', 'false')
   form.append('include_extraction', 'true')
   form.append('include_classification', 'true')
 
