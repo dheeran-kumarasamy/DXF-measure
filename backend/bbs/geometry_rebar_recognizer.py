@@ -164,7 +164,7 @@ def _rect_cover_inset(inner: list[float], outer: list[float]) -> float | None:
 
 def _has_stirrup_evidence_closed(
     ent: EntityRecord,
-    all_closed_rects: list[EntityRecord],
+    rect_origin_grid: dict[tuple[int, int], list[EntityRecord]],
 ) -> tuple[bool, float | None, str, float]:
     """Return (is_stirrup, cover_mm, reason, confidence)."""
     bbox = ent.bbox_mm
@@ -176,14 +176,21 @@ def _has_stirrup_evidence_closed(
     if not (_STIRRUP_MIN_SIDE_MM <= short_s <= _STIRRUP_MAX_SIDE_MM and long_s <= 2500.0):
         return False, None, "", 0.0
 
-    # Evidence 1: concentric inset inside a larger closed rectangle (cover band)
+    # Evidence 1: concentric inset inside a larger closed rectangle (cover band).
+    # Valid outer min-corners lie within [bbox[0]-120, bbox[0]-12] x [bbox[1]-120, bbox[1]-12].
     best_cover: float | None = None
-    for other in all_closed_rects:
-        if other.uid == ent.uid or not other.bbox_mm:
-            continue
-        cov = _rect_cover_inset(bbox, other.bbox_mm)
-        if cov is not None and (best_cover is None or cov < best_cover):
-            best_cover = cov
+    if math.isfinite(bbox[0]) and math.isfinite(bbox[1]):
+        cell = _COVER_INSET_MAX_MM
+        ix = math.floor(bbox[0] / cell)
+        iy = math.floor(bbox[1] / cell)
+        for gx in (ix - 1, ix):
+            for gy in (iy - 1, iy):
+                for other in rect_origin_grid.get((gx, gy), ()):
+                    if other.uid == ent.uid or not other.bbox_mm:
+                        continue
+                    cov = _rect_cover_inset(bbox, other.bbox_mm)
+                    if cov is not None and (best_cover is None or cov < best_cover):
+                        best_cover = cov
     if best_cover is not None:
         return True, best_cover, f"Concentric inside outer boundary (~{best_cover:g} mm inset)", 0.88
 
@@ -390,10 +397,18 @@ def recognize_inventory_geometry_reinforcement(
         elif ent.entity_type == "CIRCLE":
             circles.append(ent)
 
-    # 1. Closed rectangular stirrups / ties
+    # 1. Closed rectangular stirrups / ties (spatial index avoids O(N^2) scans)
+    rect_origin_grid: dict[tuple[int, int], list[EntityRecord]] = defaultdict(list)
+    for ent in closed_rects:
+        bb = ent.bbox_mm
+        if bb and math.isfinite(bb[0]) and math.isfinite(bb[1]):
+            rect_origin_grid[
+                (math.floor(bb[0] / _COVER_INSET_MAX_MM), math.floor(bb[1] / _COVER_INSET_MAX_MM))
+            ].append(ent)
+
     stirrup_boxes: list[tuple[EntityRecord, list[float]]] = []
     for ent in closed_rects:
-        is_st, cover_mm, reason, conf = _has_stirrup_evidence_closed(ent, closed_rects)
+        is_st, cover_mm, reason, conf = _has_stirrup_evidence_closed(ent, rect_origin_grid)
         if not is_st or not ent.bbox_mm:
             continue
         bb = ent.bbox_mm
@@ -443,26 +458,38 @@ def recognize_inventory_geometry_reinforcement(
         )
 
     # 2. Circular stirrups / helical ties (concentric inner circle inside outer circle)
+    circ_cell = 20.0
+    circle_grid: dict[tuple[int, int], list[EntityRecord]] = defaultdict(list)
+    for ent in circles:
+        cx = float(ent.geometry.get("cx_mm") or 0.0)
+        cy = float(ent.geometry.get("cy_mm") or 0.0)
+        if math.isfinite(cx) and math.isfinite(cy):
+            circle_grid[(math.floor(cx / circ_cell), math.floor(cy / circ_cell))].append(ent)
+
     circ_boxes: list[tuple[EntityRecord, float, float, float]] = []
     for ent in circles:
         d = float(ent.geometry.get("diameter_mm") or 0.0)
         cx = float(ent.geometry.get("cx_mm") or 0.0)
         cy = float(ent.geometry.get("cy_mm") or 0.0)
-        if not (120.0 <= d <= 2000.0):
+        if not (120.0 <= d <= 2000.0) or not (math.isfinite(cx) and math.isfinite(cy)):
             continue
+        ix = math.floor(cx / circ_cell)
+        iy = math.floor(cy / circ_cell)
         best_cov: float | None = None
-        for other in circles:
-            if other.uid == ent.uid:
-                continue
-            od = float(other.geometry.get("diameter_mm") or 0.0)
-            ocx = float(other.geometry.get("cx_mm") or 0.0)
-            ocy = float(other.geometry.get("cy_mm") or 0.0)
-            if od <= d or math.hypot(ocx - cx, ocy - cy) > 20.0:
-                continue
-            radial_gap = (od - d) / 2.0
-            if _COVER_INSET_MIN_MM <= radial_gap <= _COVER_INSET_MAX_MM:
-                if best_cov is None or radial_gap < best_cov:
-                    best_cov = round(radial_gap, 2)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for other in circle_grid.get((ix + dx, iy + dy), ()):
+                    if other.uid == ent.uid:
+                        continue
+                    od = float(other.geometry.get("diameter_mm") or 0.0)
+                    ocx = float(other.geometry.get("cx_mm") or 0.0)
+                    ocy = float(other.geometry.get("cy_mm") or 0.0)
+                    if od <= d or math.hypot(ocx - cx, ocy - cy) > 20.0:
+                        continue
+                    radial_gap = (od - d) / 2.0
+                    if _COVER_INSET_MIN_MM <= radial_gap <= _COVER_INSET_MAX_MM:
+                        if best_cov is None or radial_gap < best_cov:
+                            best_cov = round(radial_gap, 2)
         if best_cov is None:
             continue
         circ_boxes.append((ent, cx, cy, d / 2.0))
@@ -516,15 +543,45 @@ def recognize_inventory_geometry_reinforcement(
         if _STIRRUP_MIN_SIDE_MM <= min(w, h) <= 2000.0 and max(w, h) <= 3000.0:
             container_rects.append((ent, ent.bbox_mm))
 
-    # Group dots by smallest enclosing container (avoids double-grouping in outer concrete box)
+    # Group dots by smallest enclosing container using a spatial grid (avoids O(N*M) scans)
+    box_cell = 1000.0
+    rect_grid: dict[tuple[int, int], list[tuple[EntityRecord, list[float], float]]] = defaultdict(list)
+    oversized_rects: list[tuple[EntityRecord, list[float], float]] = []
+    for ent, bb in container_rects:
+        if not all(math.isfinite(v) for v in bb):
+            continue
+        entry = (ent, bb, (bb[2] - bb[0]) * (bb[3] - bb[1]))
+        gx0, gx1 = math.floor(bb[0] / box_cell), math.floor(bb[2] / box_cell)
+        gy0, gy1 = math.floor(bb[1] / box_cell), math.floor(bb[3] / box_cell)
+        if (gx1 - gx0 + 1) * (gy1 - gy0 + 1) <= 25:
+            for gx in range(gx0, gx1 + 1):
+                for gy in range(gy0, gy1 + 1):
+                    rect_grid[(gx, gy)].append(entry)
+        else:
+            oversized_rects.append(entry)
+
+    circ_box_grid: dict[tuple[int, int], list[tuple[EntityRecord, float, float, float]]] = defaultdict(list)
+    for ent, ocx, ocy, rad in circ_boxes:
+        if not (math.isfinite(ocx) and math.isfinite(ocy) and math.isfinite(rad)):
+            continue
+        gx0, gx1 = math.floor((ocx - rad) / box_cell), math.floor((ocx + rad) / box_cell)
+        gy0, gy1 = math.floor((ocy - rad) / box_cell), math.floor((ocy + rad) / box_cell)
+        for gx in range(gx0, gx1 + 1):
+            for gy in range(gy0, gy1 + 1):
+                circ_box_grid[(gx, gy)].append((ent, ocx, ocy, rad))
+
     container_dots: dict[str, tuple[EntityRecord, list[float], list[EntityRecord]]] = {}
     for dot in dot_circles:
         cx = float(dot.geometry.get("cx_mm") or 0.0)
         cy = float(dot.geometry.get("cy_mm") or 0.0)
+        if not (math.isfinite(cx) and math.isfinite(cy)):
+            continue
+        key = (math.floor(cx / box_cell), math.floor(cy / box_cell))
+        candidates_rect = rect_grid.get(key, ())
         matches = [
-            (ent, bb, (bb[2] - bb[0]) * (bb[3] - bb[1]))
-            for ent, bb in container_rects
-            if bb[0] <= cx <= bb[2] and bb[1] <= cy <= bb[3]
+            entry
+            for entry in (*candidates_rect, *oversized_rects)
+            if entry[1][0] <= cx <= entry[1][2] and entry[1][1] <= cy <= entry[1][3]
         ]
         if matches:
             matches.sort(key=lambda m: m[2])
@@ -536,7 +593,7 @@ def recognize_inventory_geometry_reinforcement(
         # Check enclosing circular stirrups
         c_matches = [
             (ent, ocx, ocy, rad)
-            for ent, ocx, ocy, rad in circ_boxes
+            for ent, ocx, ocy, rad in circ_box_grid.get(key, ())
             if math.hypot(cx - ocx, cy - ocy) <= rad
         ]
         if c_matches:

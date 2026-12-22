@@ -351,16 +351,25 @@ export default function BbsVerificationPage() {
       setUnitEdit(data?.project?.unit_override || '')
       const els = data?.classification?.elements || []
       setSelectedElementId((prev) => (prev && els.some((e) => e.id === prev) ? prev : els[0]?.id || null))
-      try {
-        const sch = await getBbsSchedule(pid)
-        setSchedule(sch)
+      if (data?.project?.schedule_summary) {
         try {
-          const opt = await getBbsOptimization(pid)
-          setOptimization(opt)
+          const sch = await getBbsSchedule(pid)
+          setSchedule(sch)
+          if (data?.project?.optimization_summary) {
+            try {
+              const opt = await getBbsOptimization(pid)
+              setOptimization(opt)
+            } catch {
+              setOptimization(null)
+            }
+          } else {
+            setOptimization(null)
+          }
         } catch {
+          setSchedule(null)
           setOptimization(null)
         }
-      } catch {
+      } else {
         setSchedule(null)
         setOptimization(null)
       }

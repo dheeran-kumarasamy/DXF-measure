@@ -139,25 +139,28 @@ export default function BbsDrawingViewer({
     [entities]
   )
 
-  function toSvg(e) {
-    const box = svgRef.current.getBoundingClientRect()
-    return {
-      x: vb.x + ((e.clientX - box.left) / box.width) * vb.w,
-      y: vb.y + ((e.clientY - box.top) / box.height) * vb.h,
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return undefined
+    function handleWheel(e) {
+      e.preventDefault()
+      const box = el.getBoundingClientRect()
+      if (!box.width || !box.height) return
+      const f = e.deltaY < 0 ? 0.85 : 1 / 0.85
+      setVb((v) => {
+        const px = v.x + ((e.clientX - box.left) / box.width) * v.w
+        const py = v.y + ((e.clientY - box.top) / box.height) * v.h
+        return {
+          x: px - (px - v.x) * f,
+          y: py - (py - v.y) * f,
+          w: v.w * f,
+          h: v.h * f,
+        }
+      })
     }
-  }
-
-  function onWheel(e) {
-    e.preventDefault()
-    const f = e.deltaY < 0 ? 0.85 : 1 / 0.85
-    const p = toSvg(e)
-    setVb((v) => ({
-      x: p.x - (p.x - v.x) * f,
-      y: p.y - (p.y - v.y) * f,
-      w: v.w * f,
-      h: v.h * f,
-    }))
-  }
+    el.addEventListener('wheel', handleWheel, { passive: false })
+    return () => el.removeEventListener('wheel', handleWheel)
+  }, [bounds, renderableEntities.length])
 
   function onDown(e) {
     drag.current = { cx: e.clientX, cy: e.clientY, vb }
@@ -301,7 +304,6 @@ export default function BbsDrawingViewer({
           viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
           className="block h-[460px] w-full cursor-grab bg-[#f8fafc] active:cursor-grabbing"
           preserveAspectRatio="xMidYMid meet"
-          onWheel={onWheel}
           onMouseDown={onDown}
           onMouseMove={onMove}
           onMouseUp={onUp}

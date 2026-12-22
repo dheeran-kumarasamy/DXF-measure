@@ -89,8 +89,17 @@ def _atomic_write_bytes(target: Path, data: bytes) -> None:
 
 
 def _atomic_write_json(target: Path, payload: dict[str, Any]) -> None:
-    encoded = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
-    _atomic_write_bytes(target, encoded)
+    """Stream compact JSON directly to disk to avoid holding duplicate large buffers in RAM."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=f".{target.name}.")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp_path, target)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def create_project(

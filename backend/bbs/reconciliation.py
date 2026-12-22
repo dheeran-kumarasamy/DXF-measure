@@ -56,14 +56,33 @@ def _deduplicate_candidates(
     kept: list[ReinforcementCandidate] = []
     conflicts: list[ReconciliationConflict] = []
     merged_count = 0
+    cell = 20.0
+    spatial: dict[tuple[str, str, int, int], list[tuple[int, ReinforcementCandidate]]] = {}
+    no_anchor: dict[tuple[str, str], list[tuple[int, ReinforcementCandidate]]] = {}
 
     for cand in candidates:
         matched_idx: int | None = None
-        for idx, existing in enumerate(kept):
-            if existing.representation != cand.representation:
-                continue
-            if existing.layer != cand.layer:
-                continue
+        anchor = cand.anchor_xy_mm
+        has_anchor = (
+            anchor is not None
+            and len(anchor) >= 2
+            and math.isfinite(anchor[0])
+            and math.isfinite(anchor[1])
+        )
+        if has_anchor:
+            assert anchor is not None
+            ix = math.floor(anchor[0] / cell)
+            iy = math.floor(anchor[1] / cell)
+            pool: list[tuple[int, ReinforcementCandidate]] = []
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    pool.extend(spatial.get((cand.representation, cand.layer, ix + dx, iy + dy), ()))
+            if len(pool) > 1:
+                pool.sort(key=lambda pair: pair[0])
+        else:
+            pool = no_anchor.get((cand.representation, cand.layer), [])
+
+        for idx, existing in pool:
             if _dist(existing.anchor_xy_mm, cand.anchor_xy_mm) > _DUP_POS_TOL_MM:
                 continue
 
@@ -90,7 +109,14 @@ def _deduplicate_candidates(
                     break
 
         if matched_idx is None:
+            new_idx = len(kept)
             kept.append(cand)
+            if has_anchor:
+                assert anchor is not None
+                key = (cand.representation, cand.layer, math.floor(anchor[0] / cell), math.floor(anchor[1] / cell))
+                spatial.setdefault(key, []).append((new_idx, cand))
+            else:
+                no_anchor.setdefault((cand.representation, cand.layer), []).append((new_idx, cand))
             continue
 
         existing = kept[matched_idx]
