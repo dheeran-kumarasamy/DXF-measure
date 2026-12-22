@@ -25,7 +25,9 @@ ALLOWED_MIME_TYPES = {
 ALLOWED_EXTENSIONS = {".pdf", ".csv", ".xls", ".xlsx"}
 
 
-def _clean_items(raw_items: Any, include_headings: bool = False) -> list[dict[str, Any]]:
+def _clean_items(
+    raw_items: Any, include_headings: bool = False, allow_blank_qty: bool = False
+) -> list[dict[str, Any]]:
     if not isinstance(raw_items, list):
         return []
     out = []
@@ -35,16 +37,32 @@ def _clean_items(raw_items: Any, include_headings: bool = False) -> list[dict[st
         item = str(r.get("item") or "").strip()
         qty = r.get("qty")
         uom = str(r.get("uom") or "").strip()
-        if not item or not uom or not str(qty if qty is not None else "").strip():
+        qty_str = str(qty if qty is not None else "").strip()
+        if not item or not uom:
+            continue
+        if not qty_str and not allow_blank_qty:
             continue
         src = str(r.get("source") or "architect_standard").strip().lower()
         if src not in {"architect_additional", "architect_standard", "builder_additional"}:
             src = "architect_standard"
-        entry: dict[str, Any] = {"item": item, "qty": qty, "uom": uom, "source": src}
+        entry: dict[str, Any] = {
+            "item": item,
+            "qty": qty if qty_str else "",
+            "uom": uom,
+            "source": src,
+        }
         if include_headings:
             entry["stageName"] = str(r.get("stageName") or r.get("stage_name") or "").strip() or None
             entry["heading1"] = str(r.get("heading1") or r.get("heading_1") or "").strip() or None
             entry["heading2"] = str(r.get("heading2") or r.get("heading_2") or "").strip() or None
+            sl_no = str(r.get("slNo") or r.get("sl_no") or "").strip()
+            if sl_no:
+                entry["slNo"] = sl_no
+            if "rate" in r:
+                rate_val = r.get("rate")
+                entry["rate"] = rate_val if rate_val not in (None, "") else ""
+            if "populatedFromDxf" in r:
+                entry["populatedFromDxf"] = bool(r.get("populatedFromDxf"))
         out.append(entry)
     return out
 
@@ -146,9 +164,9 @@ def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: boo
         if not uid:
             raise PlatformError(401, "Unauthorized user")
         canonical_id = await service.check_project_ownership(project_id, str(uid))
-        items = _clean_items(body.get("items"), include_headings=True)
+        items = _clean_items(body.get("items"), include_headings=True, allow_blank_qty=True)
         if not items:
-            raise PlatformError(400, "At least one BOQ item with quantity is required")
+            raise PlatformError(400, "At least one BOQ item is required")
         guidance = _extract_guidance(body)
         raw_status = str(body.get("validationStatus") or "").strip().lower()
         val_status = raw_status if raw_status in {"pending_validation", "validated"} else None
@@ -175,7 +193,7 @@ def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: boo
         if not uid:
             raise PlatformError(401, "Unauthorized user")
         canonical_id = await service.check_project_ownership(project_id, str(uid))
-        items = _clean_items(body.get("items"), include_headings=True)
+        items = _clean_items(body.get("items"), include_headings=True, allow_blank_qty=True)
         if not items:
             raise PlatformError(400, "At least one BOQ item is required")
 
@@ -224,7 +242,7 @@ def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: boo
 
         items: list[dict[str, Any]] | None = None
         if "items" in body:
-            items = _clean_items(body.get("items"), include_headings=True)
+            items = _clean_items(body.get("items"), include_headings=True, allow_blank_qty=True)
             if not items:
                 raise PlatformError(400, "At least one BOQ item is required")
 

@@ -9,6 +9,7 @@ import {
   mapDxfAnalysisToPlanRequirements,
   savePlanRequirementsRecord,
 } from './dxfToBoqMapper.js'
+import { buildAbstractEstimateBoqItems } from './abstractEstimateTemplate.js'
 
 const STAGE_OPTIONS = [
   'Ground Floor',
@@ -34,7 +35,7 @@ export default function PushToBoqPanel({
     logoutPlatform,
   } = useAuth()
 
-  const [targetSystem, setTargetSystem] = useState('imperial_builder')
+  const [targetSystem, setTargetSystem] = useState('abstract_estimate')
   const [stageName, setStageName] = useState('Ground Floor')
   const [includeColumns, setIncludeColumns] = useState(true)
   const [includeOpenings, setIncludeOpenings] = useState(true)
@@ -63,16 +64,21 @@ export default function PushToBoqPanel({
   const [pushError, setPushError] = useState('')
   const [pushResult, setPushResult] = useState(null)
 
-  const mapped = useMemo(
-    () =>
-      mapDxfAnalysisToBoq(result, {
-        targetSystem,
+  const mapped = useMemo(() => {
+    if (targetSystem === 'abstract_estimate') {
+      return buildAbstractEstimateBoqItems(result, {
         stageName,
         includeColumns,
         includeOpenings,
-      }),
-    [result, targetSystem, stageName, includeColumns, includeOpenings],
-  )
+      })
+    }
+    return mapDxfAnalysisToBoq(result, {
+      targetSystem,
+      stageName,
+      includeColumns,
+      includeOpenings,
+    })
+  }, [result, targetSystem, stageName, includeColumns, includeOpenings])
 
   useEffect(() => {
     const defaultTitle = String(mapped.file || 'DXF Plan').replace(/\.dxf$/i, '')
@@ -257,7 +263,16 @@ export default function PushToBoqPanel({
           </p>
         </div>
 
-        <div className="inline-flex rounded-md border border-border bg-paper p-0.5 text-xs">
+        <div className="inline-flex flex-wrap rounded-md border border-border bg-paper p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setTargetSystem('abstract_estimate')}
+            className={`rounded px-2.5 py-1 font-medium transition-colors ${
+              targetSystem === 'abstract_estimate' ? 'bg-blueprint text-white' : 'text-ink/70 hover:text-ink'
+            }`}
+          >
+            Abstract Estimate Format
+          </button>
           <button
             type="button"
             onClick={() => setTargetSystem('imperial_builder')}
@@ -328,33 +343,82 @@ export default function PushToBoqPanel({
           No wall, column, or opening quantities available to map into BOQ rows.
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-border bg-paper/70 uppercase tracking-wide text-ink/50">
-                <th className="px-3 py-2">BOQ Item</th>
-                <th className="px-3 py-2">Heading</th>
-                <th className="px-3 py-2 text-right">Converted Qty</th>
-                <th className="px-3 py-2">UOM</th>
-                <th className="px-3 py-2">Metric Ref</th>
-                <th className="px-3 py-2">Imperial Ref</th>
-              </tr>
-            </thead>
-            <tbody>
-              {mapped.previewRows.map((row, idx) => (
-                <tr key={`${row.item}-${idx}`} className="border-b border-border/60 last:border-0">
-                  <td className="px-3 py-2 font-medium text-ink">{row.item}</td>
-                  <td className="px-3 py-2 text-ink/60">
-                    {row.heading1} · {row.heading2}
-                  </td>
-                  <td className="num px-3 py-2 text-right font-semibold text-blueprint">{row.qty}</td>
-                  <td className="num px-3 py-2 uppercase text-ink/70">{row.uom}</td>
-                  <td className="num px-3 py-2 text-ink/55">{row.metricReference}</td>
-                  <td className="num px-3 py-2 text-ink/55">{row.imperialReference}</td>
+        <div className="mt-4 space-y-2">
+          {targetSystem === 'abstract_estimate' && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink/70">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-700">
+                {mapped.populatedCount} populated from DXF
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
+                {mapped.blankCount} blank template fields (for architect)
+              </span>
+            </div>
+          )}
+          <div className="max-h-96 overflow-auto rounded-lg border border-border">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-paper">
+                <tr className="border-b border-border bg-paper/95 uppercase tracking-wide text-ink/50">
+                  {targetSystem === 'abstract_estimate' && <th className="px-3 py-2">Sl.No</th>}
+                  <th className="px-3 py-2">BOQ Item</th>
+                  <th className="px-3 py-2">Heading</th>
+                  <th className="px-3 py-2 text-right">Qty</th>
+                  <th className="px-3 py-2">UOM</th>
+                  {targetSystem === 'abstract_estimate' ? (
+                    <th className="px-3 py-2">Source</th>
+                  ) : (
+                    <>
+                      <th className="px-3 py-2">Metric Ref</th>
+                      <th className="px-3 py-2">Imperial Ref</th>
+                    </>
+                  )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {mapped.previewRows.map((row, idx) => (
+                  <tr
+                    key={`${row.slNo || row.item}-${idx}`}
+                    className={`border-b border-border/60 last:border-0 ${
+                      targetSystem === 'abstract_estimate' && !row.populatedFromDxf ? 'bg-slate-50/40' : ''
+                    }`}
+                  >
+                    {targetSystem === 'abstract_estimate' && (
+                      <td className="num px-3 py-2 font-mono text-[11px] text-ink/55">{row.slNo || idx + 1}</td>
+                    )}
+                    <td className="px-3 py-2 font-medium text-ink">{row.item}</td>
+                    <td className="px-3 py-2 text-ink/60">
+                      {row.heading1} · {row.heading2}
+                    </td>
+                    <td className="num px-3 py-2 text-right font-semibold text-blueprint">
+                      {row.qty === '' || row.qty == null ? (
+                        <span className="font-normal text-ink/30">—</span>
+                      ) : (
+                        row.qty
+                      )}
+                    </td>
+                    <td className="num px-3 py-2 uppercase text-ink/70">{row.uom}</td>
+                    {targetSystem === 'abstract_estimate' ? (
+                      <td className="px-3 py-2">
+                        {row.populatedFromDxf ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            DXF
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                            Blank
+                          </span>
+                        )}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="num px-3 py-2 text-ink/55">{row.metricReference}</td>
+                        <td className="num px-3 py-2 text-ink/55">{row.imperialReference}</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

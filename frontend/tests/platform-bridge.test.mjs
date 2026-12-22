@@ -7,6 +7,10 @@ import {
   mapDxfAnalysisToBoq,
   mapDxfAnalysisToPlanRequirements,
 } from '../src/platform/bridge/dxfToBoqMapper.js'
+import {
+  BASIC_MATERIAL_RATES,
+  buildAbstractEstimateBoqItems,
+} from '../src/platform/bridge/abstractEstimateTemplate.js'
 import { authenticatePlatformWithGoogle } from '../src/platform/services/googleOAuth.js'
 import { getPlatformApiBaseUrl, safeReadJson } from '../src/platform/services/platformApi.js'
 import { getRoleHomePath } from '../src/platform/rolePaths.js'
@@ -255,4 +259,53 @@ test('getPlatformApiBaseUrl routes hosted Vercel / planohub.in domains away from
     code: 'internal_error',
     message: 'Database unavailable',
   })
+})
+
+test('buildAbstractEstimateBoqItems populates DXF-applicable fields and leaves all other template fields blank', () => {
+  const gf = buildAbstractEstimateBoqItems(SAMPLE_ANALYSIS, { stageName: 'Ground Floor' })
+  assert.equal(gf.targetSystem, 'abstract_estimate')
+  assert.ok(gf.populatedCount >= 5)
+  assert.ok(gf.blankCount > 20)
+  assert.equal(gf.basicMaterialRates.length, 18)
+  assert.equal(BASIC_MATERIAL_RATES.every((m) => m.rate === '' && m.sourceBrand === ''), true)
+
+  const col = gf.items.find((r) => r.slNo === 'C.1.a')
+  assert.equal(col?.populatedFromDxf, true)
+  assert.equal(col?.uom, 'cft')
+  assert.ok(Number(col?.qty) > 0)
+
+  const brick9 = gf.items.find((r) => r.slNo === 'C.2.a')
+  assert.equal(brick9?.populatedFromDxf, true)
+  assert.equal(brick9?.uom, 'sft')
+  assert.ok(Number(brick9?.qty) > 0)
+
+  const brick45 = gf.items.find((r) => r.slNo === 'C.2.b')
+  assert.equal(brick45?.populatedFromDxf, true)
+  assert.equal(brick45?.uom, 'sft')
+  assert.ok(Number(brick45?.qty) > 0)
+
+  const door = gf.items.find((r) => r.slNo === 'C.10')
+  assert.equal(door?.populatedFromDxf, true)
+  assert.equal(door?.uom, 'sft')
+  assert.ok(Number(door?.qty) > 0)
+
+  const win = gf.items.find((r) => r.slNo === 'C.11')
+  assert.equal(win?.populatedFromDxf, true)
+  assert.equal(win?.uom, 'sft')
+  assert.ok(Number(win?.qty) > 0)
+
+  // Non-DXF template items must remain blank for the architect
+  for (const slNo of ['C.1.b', 'C.1.c', 'C.4.a', 'C.6', 'C.13.a', 'G.UG.1.a', 'G.ST.1.a', 'G.OHT.1.a', 'G.EL.1']) {
+    const row = gf.items.find((r) => r.slNo === slNo)
+    assert.ok(row, `Expected template row ${slNo}`)
+    assert.equal(row.populatedFromDxf, false)
+    assert.equal(row.qty, '')
+    assert.equal(row.rate, '')
+  }
+
+  // Basement stage includes Sections A & B
+  const bsmt = buildAbstractEstimateBoqItems(SAMPLE_ANALYSIS, { stageName: 'Basement' })
+  assert.ok(bsmt.items.some((r) => r.slNo === 'A.1.a.i' && r.qty === ''))
+  assert.ok(bsmt.items.some((r) => r.slNo === 'B.2.a' && r.populatedFromDxf === true && r.uom === 'cft'))
+  assert.ok(bsmt.items.some((r) => r.slNo === 'B.3.a' && r.populatedFromDxf === true && r.uom === 'cft'))
 })
