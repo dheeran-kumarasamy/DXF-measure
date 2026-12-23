@@ -16,7 +16,7 @@ GET  /profiles — lists saved profiles.
 POST /profiles — saves a new profile.
 """
 from __future__ import annotations
-import os, asyncio, tempfile, json, time
+import os, asyncio, tempfile, json, time, threading
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -134,9 +134,11 @@ async def _main_lifespan(_app: FastAPI):
         return
 
     load_env_once()
+    print("[startup] env loaded", flush=True)
     if not (os.environ.get("JWT_SECRET") or "").strip() and (os.environ.get("AUTH_SECRET") or "").strip():
         os.environ["JWT_SECRET"] = os.environ["AUTH_SECRET"].strip()
     get_jwt_secret()
+    print("[startup] jwt secret verified", flush=True)
     allow_start_without_db = parse_bool(
         os.environ.get("ALLOW_START_WITHOUT_DB"), False
     )
@@ -144,13 +146,38 @@ async def _main_lifespan(_app: FastAPI):
     seed_task: asyncio.Task[Any] | None = None
     try:
         try:
-            run_migrations()
+            print("[startup] starting DB migrations (timeout=20s)...", flush=True)
+            loop = asyncio.get_running_loop()
+            mig_future: asyncio.Future[Any] = loop.create_future()
+
+            def _resolve_mig(fn, val) -> None:
+                try:
+                    if not loop.is_closed():
+                        loop.call_soon_threadsafe(lambda: None if mig_future.done() else fn(val))
+                except RuntimeError:
+                    pass
+
+            def _run_mig_worker() -> None:
+                try:
+                    res = run_migrations()
+                    _resolve_mig(mig_future.set_result, res)
+                except BaseException as worker_exc:
+                    _resolve_mig(mig_future.set_exception, worker_exc)
+
+            threading.Thread(target=_run_mig_worker, name="db-migrations", daemon=True).start()
+            applied = await asyncio.wait_for(mig_future, timeout=20.0)
+            print(f"[startup] DB migrations done (applied={len(applied or [])})", flush=True)
         except Exception as mig_exc:
-            print(f"[DB Migrations] Non-fatal migration notice: {mig_exc}")
+            print(f"[DB Migrations] Non-fatal migration notice: {type(mig_exc).__name__}: {mig_exc}", flush=True)
+        print("[startup] initializing DB pool...", flush=True)
         await init_db_pool()
-        await test_db_connection()
-        await log_critical_schema_health()
-        await ensure_boq_validation_schema()
+        print("[startup] testing DB connection...", flush=True)
+        await asyncio.wait_for(test_db_connection(), timeout=15.0)
+        print("[startup] checking critical schema health...", flush=True)
+        await asyncio.wait_for(log_critical_schema_health(), timeout=15.0)
+        print("[startup] ensuring BOQ validation schema...", flush=True)
+        await asyncio.wait_for(ensure_boq_validation_schema(), timeout=15.0)
+        print("[startup] startup complete — ready to bind port", flush=True)
         if not os.environ.get("PYTEST_CURRENT_TEST"):
             async def _warm_price_catalog():
                 try:

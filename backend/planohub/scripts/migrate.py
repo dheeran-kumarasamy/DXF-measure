@@ -25,15 +25,18 @@ def run_migrations(
     db_url = conninfo or resolve_database_url()
     mig_dir = migrations_dir or get_migrations_dir()
     kwargs = resolve_connect_kwargs(db_url)
-    kwargs.setdefault("connect_timeout", 15)
+    kwargs.setdefault("connect_timeout", 10)
     applied_now: list[str] = []
 
+    print("[migrate] connecting to database...", flush=True)
     with psycopg.connect(db_url, autocommit=True, **kwargs) as conn:
+        print("[migrate] connected", flush=True)
         with conn.cursor() as cur:
-            try:
-                cur.execute("SET lock_timeout = '10s'")
-            except psycopg.Error:
-                pass
+            for stmt in ("SET lock_timeout = '5s'", "SET statement_timeout = '15s'"):
+                try:
+                    cur.execute(stmt)
+                except psycopg.Error:
+                    pass
             cur.execute(
                 f"""
                 CREATE TABLE IF NOT EXISTS {MIGRATION_TABLE} (
@@ -47,9 +50,11 @@ def run_migrations(
             applied = {row[0] for row in cur.fetchall()}
 
         sql_files = sorted(p for p in mig_dir.iterdir() if p.is_file() and p.suffix == ".sql")
+        print(f"[migrate] {len(applied)} already applied, {len(sql_files)} total files", flush=True)
         for path in sql_files:
             if path.name in applied:
                 continue
+            print(f"[migrate] applying {path.name}...", flush=True)
             sql = path.read_text(encoding="utf-8")
             try:
                 with conn.transaction():
