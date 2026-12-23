@@ -13,7 +13,6 @@ import {
   LogOut,
   Menu,
   Package,
-  Ruler,
   Scale,
   ShieldCheck,
   TrendingUp,
@@ -63,8 +62,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       id: "arch-workflow",
       label: "Architect Workflow",
       items: [
-        { label: "Projects", path: "/architect", icon: <FolderKanban size={16} />, matchPrefixes: ["/architect/projects", "/architect/project/", "/architect/create"] },
-        { label: "DXF Takeoff & BOQ", path: "/architect/takeoff", icon: <Ruler size={16} /> },
+        { label: "Projects", path: "/architect", icon: <FolderKanban size={16} />, matchPrefixes: ["/architect/projects", "/architect/project/", "/architect/create", "/architect/takeoff"] },
         { label: "BBS Schedule (DXF)", path: "/architect/bbs", icon: <FileSpreadsheet size={16} />, matchPrefixes: ["/architect/bbs/"] },
         { label: "Invitations", path: "/architect/invite", icon: <UserPlus size={16} /> },
         { label: "Received Estimates", path: "/architect/received", icon: <FileSpreadsheet size={16} /> },
@@ -77,7 +75,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       items: [
         { label: "TN Material Prices", path: "/architect/prices", icon: <TrendingUp size={16} /> },
         { label: "Builder Directory", path: "/architect/builders", icon: <Users size={16} /> },
-        { label: "Audit Trail", path: "/architect/audit", icon: <ClipboardCheck size={16} /> },
+        { label: "Team Approval", path: "/architect/audit", icon: <ClipboardCheck size={16} /> },
         { label: "PWD SOR Estimation", path: "/architect/estimation", icon: <Calculator size={16} /> },
       ],
     },
