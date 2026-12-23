@@ -80,6 +80,23 @@ def _is_likely_smtp_connectivity_error(exc: Exception) -> bool:
     return any(k in msg for k in keywords)
 
 
+def _resolve_from_addr_and_source() -> tuple[str, str]:
+    """Return (sender_value, env_var_name) for the highest-priority configured sender."""
+    for key in (
+        "SES_FROM_EMAIL",
+        "EMAIL_FROM",
+        "SMTP_FROM",
+        "BREVO_SMTP_FROM",
+        "SMTP_USERNAME",
+        "SMTP_USER",
+        "BREVO_SMTP_LOGIN",
+    ):
+        val = (os.environ.get(key) or "").strip()
+        if val:
+            return val, key
+    return "", "default"
+
+
 def get_email_delivery_health() -> dict[str, Any]:
     host = _normalize_smtp_host(
         os.environ.get("SMTP_HOST")
@@ -100,14 +117,7 @@ def get_email_delivery_health() -> dict[str, Any]:
         or ""
     ).strip()
     secure = parse_bool(os.environ.get("SMTP_SECURE"), port == 465)
-    from_addr = (
-        os.environ.get("SES_FROM_EMAIL")
-        or os.environ.get("EMAIL_FROM")
-        or os.environ.get("SMTP_FROM")
-        or os.environ.get("BREVO_SMTP_FROM")
-        or user
-        or ""
-    ).strip()
+    from_addr, from_source = _resolve_from_addr_and_source()
 
     brevo_api_url = _get_brevo_api_url()
     has_brevo_api_key = bool(_get_brevo_api_key())
@@ -130,6 +140,7 @@ def get_email_delivery_health() -> dict[str, Any]:
             "hasUser": has_smtp_user,
             "hasPass": has_smtp_pass,
             "from": from_addr,
+            "fromSource": from_source,
         },
         "brevoApi": {
             "configured": has_brevo_api_key,

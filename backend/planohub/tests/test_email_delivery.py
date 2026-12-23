@@ -41,6 +41,7 @@ def test_email_health_supports_buildohub_env_vars(monkeypatch):
     assert health["smtp"]["port"] == 587
     assert health["smtp"]["secure"] is False
     assert health["smtp"]["from"] == "noreply@planohub.in"
+    assert health["smtp"]["fromSource"] == "SES_FROM_EMAIL"
 
 
 def test_non_prod_suppresses_external_smtp_sends(monkeypatch, capsys):
