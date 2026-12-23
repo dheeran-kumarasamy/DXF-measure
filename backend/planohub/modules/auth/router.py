@@ -68,6 +68,11 @@ async def reset_password(body: ResetPasswordRequest):
     return await service.reset_password(body.email, body.newPassword)
 
 
+@router.get("/invite-info")
+async def get_invite_info(token: str = ""):
+    return await service.get_invite_info(token)
+
+
 @router.post("/accept-invite")
 async def accept_invite(body: AcceptInviteRequest):
     return await service.accept_invite(body.token, body.password)

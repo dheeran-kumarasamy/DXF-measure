@@ -287,20 +287,27 @@ export default function InviteBuilders() {
       }
 
       const persistedInviteId = String(body.inviteId || body.id || "").trim();
+      const isAutoAccepted = Boolean(body.autoAccepted || body.status === "accepted");
       setInvites((prev) =>
         prev.map((inv) =>
           inv.id === temporaryInviteId
             ? {
                 ...inv,
                 id: persistedInviteId || inv.id,
-                status: "open",
-                inviteLink: body.inviteLink,
+                status: isAutoAccepted ? "accepted" : "open",
+                inviteLink: isAutoAccepted ? undefined : body.inviteLink,
                 emailSent: Boolean(body.emailSent),
               }
             : inv
         )
       );
-      if (!body.emailSent) {
+      if (isAutoAccepted) {
+        if (!body.emailSent) {
+          alert(
+            "Builder already has an account, so the project is now visible on their dashboard. Email notification could not be sent from server."
+          );
+        }
+      } else if (!body.emailSent) {
         alert("Invite created, but email could not be sent from server. Share the invite link manually.");
       }
       setEmail("");

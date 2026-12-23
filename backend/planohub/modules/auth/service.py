@@ -362,6 +362,65 @@ async def register_user(payload: RegisterRequest) -> dict[str, Any]:
     }
 
 
+async def _is_builder_profile_complete(user_id: Any) -> bool:
+    try:
+        bp = await query_one(
+            """
+            SELECT company_name, contact_phone, service_locations, specialties
+            FROM builder_profiles WHERE user_id = %s LIMIT 1
+            """,
+            (user_id,),
+        )
+        return bool(
+            bp
+            and str(bp.get("company_name") or "").strip()
+            and str(bp.get("contact_phone") or "").strip()
+            and str(bp.get("service_locations") or "").strip()
+            and str(bp.get("specialties") or "").strip()
+        )
+    except Exception:
+        return False
+
+
+async def link_open_builder_invites_for_user(user_id: Any, email: str | None) -> int:
+    """Auto-accept valid open builder invites matching an already-registered builder email."""
+    normalized_email = str(email or "").strip().lower()
+    if not user_id or not normalized_email:
+        return 0
+
+    try:
+        rows = await query_all(
+            """
+            UPDATE user_invites
+            SET accepted_at = NOW(), user_id = %s
+            WHERE role = 'builder'
+              AND accepted_at IS NULL
+              AND cancelled_at IS NULL
+              AND expires_at > NOW()
+              AND LOWER(TRIM(email)) = %s
+            RETURNING id
+            """,
+            (user_id, normalized_email),
+        )
+        return len(rows)
+    except psycopg.Error as err:
+        if err.sqlstate != "42703":
+            raise
+        rows = await query_all(
+            """
+            UPDATE user_invites
+            SET accepted_at = NOW(), user_id = %s
+            WHERE role = 'builder'
+              AND accepted_at IS NULL
+              AND expires_at > NOW()
+              AND LOWER(TRIM(email)) = %s
+            RETURNING id
+            """,
+            (user_id, normalized_email),
+        )
+        return len(rows)
+
+
 async def login_user(email: str, password: str) -> dict[str, Any]:
     normalized = str(email or "").strip().lower()
     if not normalized or not password:
@@ -420,25 +479,14 @@ async def login_user(email: str, password: str) -> dict[str, Any]:
     profile_complete: bool | None = None
     if user["role"] == "builder":
         try:
-            bp = await query_one(
-                """
-                SELECT company_name, contact_phone, service_locations, specialties
-                FROM builder_profiles WHERE user_id = %s LIMIT 1
-                """,
-                (user["id"],),
-            )
-            profile_complete = bool(
-                bp
-                and str(bp.get("company_name") or "").strip()
-                and str(bp.get("contact_phone") or "").strip()
-                and str(bp.get("service_locations") or "").strip()
-                and str(bp.get("specialties") or "").strip()
-            )
-        except Exception:
-            profile_complete = False
+            await link_open_builder_invites_for_user(user["id"], normalized)
+        except Exception as exc:
+            print(f"[Auth Service] Non-fatal invite auto-link error during login: {exc}")
+        profile_complete = await _is_builder_profile_complete(user["id"])
 
     resp: dict[str, Any] = {
         "token": token,
+        "email": normalized,
         "role": user["role"],
         "organizationId": str(user["organization_id"]) if user.get("organization_id") else None,
         "orgRole": user.get("org_role"),
@@ -470,9 +518,117 @@ async def reset_password(email: str, new_password: str) -> dict[str, bool]:
     return {"ok": True}
 
 
+async def get_invite_info(token: str) -> dict[str, Any]:
+    cleaned_token = str(token or "").strip()
+    if not cleaned_token:
+        return {
+            "valid": False,
+            "status": "not_found",
+            "error": "Invitation token is missing.",
+        }
+
+    try:
+        invite = await query_one(
+            """
+            SELECT ui.id, ui.email, ui.role, ui.project_id, ui.boq_version_number,
+                   ui.expires_at, ui.accepted_at, ui.cancelled_at,
+                   p.name AS project_name, p.block_name AS project_block_name
+            FROM user_invites ui
+            LEFT JOIN projects p ON p.id = ui.project_id
+            WHERE ui.token = %s
+            LIMIT 1
+            """,
+            (cleaned_token,),
+        )
+    except psycopg.Error as err:
+        if err.sqlstate != "42703":
+            raise
+        invite = await query_one(
+            """
+            SELECT ui.id, ui.email, ui.role, ui.project_id,
+                   NULL::int AS boq_version_number,
+                   ui.expires_at, ui.accepted_at,
+                   NULL::timestamp AS cancelled_at,
+                   p.name AS project_name, p.block_name AS project_block_name
+            FROM user_invites ui
+            LEFT JOIN projects p ON p.id = ui.project_id
+            WHERE ui.token = %s
+            LIMIT 1
+            """,
+            (cleaned_token,),
+        )
+
+    if not invite:
+        return {
+            "valid": False,
+            "status": "not_found",
+            "error": "Invalid invitation link.",
+        }
+
+    if invite.get("cancelled_at") is not None:
+        return {
+            "valid": False,
+            "status": "canceled",
+            "error": "This invitation has been canceled by the architect.",
+        }
+
+    expires_at = invite.get("expires_at")
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    is_expired = bool(expires_at and expires_at <= datetime.now(timezone.utc))
+
+    normalized_email = str(invite.get("email") or "").strip().lower()
+    invite_role = str(invite.get("role") or "").strip().lower()
+    existing = await query_one(
+        """
+        SELECT id, role, (password_hash IS NOT NULL AND password_hash <> '') AS has_password
+        FROM users
+        WHERE LOWER(TRIM(email)) = %s
+        LIMIT 1
+        """,
+        (normalized_email,),
+    )
+
+    already_accepted = invite.get("accepted_at") is not None
+    if already_accepted and not existing:
+        return {
+            "valid": False,
+            "status": "accepted",
+            "error": "This invitation has already been used.",
+        }
+
+    if not already_accepted and is_expired:
+        return {
+            "valid": False,
+            "status": "expired",
+            "error": "This invitation has expired. Please ask the architect to send a new invite.",
+        }
+
+    return {
+        "valid": True,
+        "status": "accepted" if already_accepted else "open",
+        "alreadyAccepted": already_accepted,
+        "email": invite["email"],
+        "role": invite_role,
+        "existingUser": bool(existing),
+        "hasPassword": bool(existing.get("has_password")) if existing else False,
+        "projectId": str(invite["project_id"]) if invite.get("project_id") else None,
+        "projectName": invite.get("project_name"),
+        "projectBlockName": invite.get("project_block_name"),
+        "boqVersionNumber": invite.get("boq_version_number"),
+    }
+
+
 async def accept_invite(token: str, password: str) -> dict[str, Any]:
-    if not token or not password:
+    cleaned_token = str(token or "").strip()
+    if not cleaned_token or not password:
         raise PlatformError(400, "token and password are required")
+
+    existing_user_accepted = False
+    invite_project_id: str | None = None
+    invite_boq_version: int | None = None
+    resolved_email = ""
+    admin_role: str | None = None
 
     async with transaction() as conn:
         try:
@@ -480,9 +636,10 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
                 await conn.execute(
                     """
                     SELECT * FROM user_invites
-                    WHERE token = %s AND accepted_at IS NULL AND cancelled_at IS NULL AND expires_at > NOW()
+                    WHERE token = %s AND cancelled_at IS NULL
+                    LIMIT 1
                     """,
-                    (token,),
+                    (cleaned_token,),
                 )
             ).fetchone()
         except psycopg.Error as err:
@@ -490,50 +647,113 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
                 raise
             invite = await (
                 await conn.execute(
-                    "SELECT * FROM user_invites WHERE token = %s AND accepted_at IS NULL AND expires_at > NOW()",
-                    (token,),
+                    "SELECT * FROM user_invites WHERE token = %s LIMIT 1",
+                    (cleaned_token,),
                 )
             ).fetchone()
 
         if not invite:
             raise PlatformError(400, "Invalid or expired invite")
 
-        pw_hash = hash_password(password)
+        expires_at = invite.get("expires_at")
+        if expires_at is not None and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        is_expired = bool(expires_at and expires_at <= datetime.now(timezone.utc))
+        already_accepted = invite.get("accepted_at") is not None
+
+        resolved_email = str(invite.get("email") or "").strip().lower()
         invite_org_role = _normalize_org_role(invite.get("org_role"))
         invite_role = str(invite.get("role") or "").strip().lower()
+        invite_project_id = str(invite["project_id"]) if invite.get("project_id") else None
+        raw_boq_ver = invite.get("boq_version_number")
+        invite_boq_version = int(raw_boq_ver) if raw_boq_ver not in (None, "") else None
 
-        existing = await (
-            await conn.execute(
-                "SELECT id, role, organization_id, org_role FROM users WHERE email = %s",
-                (invite["email"],),
-            )
-        ).fetchone()
+        try:
+            existing = await (
+                await conn.execute(
+                    """
+                    SELECT id, email, password_hash, role, organization_id, org_role, admin_role
+                    FROM users
+                    WHERE LOWER(TRIM(email)) = %s
+                    LIMIT 1
+                    """,
+                    (resolved_email,),
+                )
+            ).fetchone()
+        except psycopg.Error as err:
+            if err.sqlstate != "42703":
+                raise
+            existing = await (
+                await conn.execute(
+                    """
+                    SELECT id, email, password_hash, role, organization_id, org_role
+                    FROM users
+                    WHERE LOWER(TRIM(email)) = %s
+                    LIMIT 1
+                    """,
+                    (resolved_email,),
+                )
+            ).fetchone()
+
+        if not already_accepted and is_expired:
+            raise PlatformError(400, "Invalid or expired invite")
+
+        if already_accepted and not existing:
+            raise PlatformError(400, "Invalid or expired invite")
 
         if existing:
-            user_id = existing["id"]
-            if invite_role == "builder":
-                next_org_id = existing.get("organization_id") or await _create_builder_organization(
-                    conn, invite["email"], None, str(user_id)
+            existing_user_accepted = True
+            existing_pw_hash = existing.get("password_hash")
+            if not existing_pw_hash:
+                raise PlatformError(
+                    400,
+                    "An account already exists for this email using Google Sign-In. Please continue with Google to access this project.",
                 )
-            else:
-                next_org_id = invite.get("organization_id") or existing.get("organization_id")
-            next_org_role = (invite_org_role or "member") if invite_role == "architect" else None
+            if not verify_password(password, existing_pw_hash):
+                raise PlatformError(
+                    401,
+                    "Incorrect password for your existing account.",
+                )
+
+            user_id = existing["id"]
+            existing_role = str(existing.get("role") or "").strip().lower()
+            next_org_id = existing.get("organization_id")
+            if not next_org_id:
+                if existing_role == "builder" or invite_role == "builder":
+                    next_org_id = await _create_builder_organization(
+                        conn, invite["email"], None, str(user_id)
+                    )
+                else:
+                    next_org_id = invite.get("organization_id")
+
+            next_role = existing.get("role") or invite.get("role")
+            next_org_role = existing.get("org_role")
+            if str(next_role or "").lower() == "architect" and not next_org_role and invite_role == "architect":
+                next_org_role = invite_org_role or "member"
 
             user_row = await (
                 await conn.execute(
                     """
                     UPDATE users
-                    SET password_hash = %s,
-                        role = COALESCE(%s, role),
-                        organization_id = COALESCE(%s, organization_id),
+                    SET organization_id = COALESCE(%s, organization_id),
                         org_role = %s
                     WHERE id = %s
-                    RETURNING id, role, organization_id, org_role
+                    RETURNING id, email, role, organization_id, org_role
                     """,
-                    (pw_hash, invite.get("role"), next_org_id, next_org_role, user_id),
+                    (next_org_id, next_org_role, user_id),
                 )
             ).fetchone()
+            admin_role = (
+                (existing.get("admin_role") or "super_admin")
+                if user_row["role"] == "admin"
+                else None
+            )
+            try:
+                await conn.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (user_id,))
+            except Exception:
+                pass
         else:
+            pw_hash = hash_password(password)
             org_id = (
                 await _create_builder_organization(conn, invite["email"])
                 if invite_role == "builder"
@@ -544,7 +764,7 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
                     """
                     INSERT INTO users (email, password_hash, role, organization_id, org_role)
                     VALUES (%s, %s, %s, %s, %s)
-                    RETURNING id, role, organization_id, org_role
+                    RETURNING id, email, role, organization_id, org_role
                     """,
                     (
                         invite["email"],
@@ -557,10 +777,11 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
             ).fetchone()
             user_id = user_row["id"]
 
-        await conn.execute(
-            "UPDATE user_invites SET accepted_at = NOW(), user_id = %s WHERE id = %s",
-            (user_id, invite["id"]),
-        )
+        if not already_accepted:
+            await conn.execute(
+                "UPDATE user_invites SET accepted_at = NOW(), user_id = %s WHERE id = %s",
+                (user_id, invite["id"]),
+            )
 
         if user_row["role"] == "builder":
             try:
@@ -571,19 +792,36 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
             except Exception:
                 pass
 
+    profile_complete = False
+    if user_row["role"] == "builder":
+        if existing_user_accepted:
+            try:
+                await link_open_builder_invites_for_user(user_row["id"], resolved_email)
+            except Exception as exc:
+                print(f"[Auth Service] Non-fatal invite auto-link error on accept: {exc}")
+            profile_complete = await _is_builder_profile_complete(user_row["id"])
+
     jwt_token = sign_auth_token(
         user_id=str(user_row["id"]),
         role=user_row["role"],
         organization_id=str(user_row["organization_id"]) if user_row.get("organization_id") else None,
         org_role=user_row.get("org_role"),
+        admin_role=admin_role,
     )
-    return {
+    resp: dict[str, Any] = {
         "token": jwt_token,
+        "email": user_row.get("email") or resolved_email,
         "role": user_row["role"],
         "organizationId": str(user_row["organization_id"]) if user_row.get("organization_id") else None,
         "orgRole": user_row.get("org_role"),
-        "profileComplete": False,
+        "profileComplete": profile_complete,
+        "existingUser": existing_user_accepted,
+        "projectId": invite_project_id,
+        "boqVersionNumber": invite_boq_version,
     }
+    if admin_role is not None:
+        resp["adminRole"] = admin_role
+    return resp
 
 
 async def create_invite(
@@ -599,17 +837,58 @@ async def create_invite(
 ) -> dict[str, Any]:
     token = secrets.token_hex(32)
     expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    normalized_email = str(email or "").strip().lower()
+
+    existing_builder_id: Any = None
+    if role == "builder" and normalized_email:
+        try:
+            existing_user = await query_one(
+                """
+                SELECT id, role, organization_id
+                FROM users
+                WHERE LOWER(TRIM(email)) = %s
+                  AND COALESCE(is_active, true) = true
+                LIMIT 1
+                """,
+                (normalized_email,),
+            )
+        except psycopg.Error as err:
+            if err.sqlstate != "42703":
+                raise
+            existing_user = await query_one(
+                """
+                SELECT id, role, organization_id
+                FROM users
+                WHERE LOWER(TRIM(email)) = %s
+                LIMIT 1
+                """,
+                (normalized_email,),
+            )
+        if existing_user and str(existing_user.get("role") or "").strip().lower() == "builder":
+            existing_builder_id = existing_user["id"]
+            if not existing_user.get("organization_id"):
+                async with transaction() as conn:
+                    new_org_id = await _create_builder_organization(
+                        conn, normalized_email, None, str(existing_builder_id)
+                    )
+                    await conn.execute(
+                        "UPDATE users SET organization_id = %s WHERE id = %s AND organization_id IS NULL",
+                        (new_org_id, existing_builder_id),
+                    )
+
+    auto_accepted = existing_builder_id is not None
+    accepted_at_expr = "NOW()" if auto_accepted else "NULL"
 
     try:
         row = await query_one(
-            """
+            f"""
             INSERT INTO user_invites
-                (email, role, organization_id, project_id, org_role, token, expires_at, boq_version_number)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                (email, role, organization_id, project_id, org_role, token, expires_at, boq_version_number, user_id, accepted_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, {accepted_at_expr})
             RETURNING id
             """,
             (
-                email,
+                normalized_email or email,
                 role,
                 organization_id or None,
                 project_id or None,
@@ -617,26 +896,28 @@ async def create_invite(
                 token,
                 expires_at,
                 boq_version_number,
+                existing_builder_id,
             ),
         )
     except psycopg.Error as err:
         if err.sqlstate != "42703":
             raise
         row = await query_one(
-            """
+            f"""
             INSERT INTO user_invites
-                (email, role, organization_id, project_id, org_role, token, expires_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                (email, role, organization_id, project_id, org_role, token, expires_at, user_id, accepted_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, {accepted_at_expr})
             RETURNING id
             """,
             (
-                email,
+                normalized_email or email,
                 role,
                 organization_id or None,
                 project_id or None,
                 org_role or None,
                 token,
                 expires_at,
+                existing_builder_id,
             ),
         )
 
@@ -647,15 +928,23 @@ async def create_invite(
     try:
         if role in {"builder", "architect"}:
             email_sent = await send_invite_email(
-                to=email,
+                to=normalized_email or email,
                 invite_link=invite_link,
                 invitee_role=role,
                 invited_by_email=invited_by_email,
+                is_existing_user=auto_accepted,
             )
     except Exception as exc:
         print(f"Failed to send invite email ({email}, {role}): {exc}")
 
-    return {"inviteId": invite_id, "inviteLink": invite_link, "emailSent": email_sent}
+    return {
+        "inviteId": invite_id,
+        "inviteLink": invite_link,
+        "emailSent": email_sent,
+        "existingUser": auto_accepted,
+        "autoAccepted": auto_accepted,
+        "status": "accepted" if auto_accepted else "open",
+    }
 
 
 async def list_invites(

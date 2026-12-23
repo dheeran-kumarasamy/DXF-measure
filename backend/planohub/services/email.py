@@ -323,24 +323,51 @@ async def send_invite_email(
     invite_link: str,
     invitee_role: str,
     invited_by_email: str | None = None,
+    is_existing_user: bool = False,
 ) -> bool:
     app_name = os.environ.get("APP_NAME") or "Construction App"
     from_header, from_email, from_name = _resolve_sender()
     role_label = "Builder" if invitee_role == "builder" else "Architect Team"
     invited_by = f" from {invited_by_email}" if invited_by_email else ""
 
-    subject = f"{app_name}: {role_label} invite"
-    text = "\n".join(
-        [
-            f"You have been invited as {role_label}{invited_by}.",
-            "",
-            "Use the link below to sign up and accept your invite:",
-            invite_link,
-            "",
-            "This invite expires in 7 days.",
-        ]
-    )
-    html = f"""
+    if is_existing_user and invitee_role == "builder":
+        subject = f"{app_name}: New project shared with you"
+        text = "\n".join(
+            [
+                f"A project has been shared with you as {role_label}{invited_by}.",
+                "",
+                "Since you already have an account, this project is now available on your dashboard. Log in using the link below to view the BOQ and submit your estimate:",
+                invite_link,
+                "",
+                "You can keep using your existing password to sign in.",
+            ]
+        )
+        html = f"""
+    <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #0f172a;">
+      <h2 style="margin: 0 0 12px;">{app_name} Project Shared</h2>
+      <p>A project has been shared with you as <strong>{role_label}</strong>{invited_by}.</p>
+      <p>Since you already have an account, the project is already visible on your dashboard. Click below to log in and open it:</p>
+      <p style="margin: 20px 0;">
+        <a href="{invite_link}" style="background:#0f766e;color:#fff;padding:10px 14px;border-radius:6px;text-decoration:none;display:inline-block;">Log In &amp; View Project</a>
+      </p>
+      <p>If the button doesn't work, use this link:</p>
+      <p><a href="{invite_link}">{invite_link}</a></p>
+      <p style="color:#64748b;">Sign in with your existing password to continue.</p>
+    </div>
+    """
+    else:
+        subject = f"{app_name}: {role_label} invite"
+        text = "\n".join(
+            [
+                f"You have been invited as {role_label}{invited_by}.",
+                "",
+                "Use the link below to sign up and accept your invite:",
+                invite_link,
+                "",
+                "This invite expires in 7 days.",
+            ]
+        )
+        html = f"""
     <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #0f172a;">
       <h2 style="margin: 0 0 12px;">{app_name} Invite</h2>
       <p>You have been invited as <strong>{role_label}</strong>{invited_by}.</p>

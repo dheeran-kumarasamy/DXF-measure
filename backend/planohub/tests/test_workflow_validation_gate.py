@@ -275,3 +275,220 @@ async def test_dxf_boq_validation_gates_builder_until_architect_validates(
     )
     assert patch_res.status_code == 200
     assert patch_res.json()["boq"]["validation_status"] == "pending_validation"
+
+
+@pytest.mark.asyncio
+async def test_existing_builder_sees_shared_project_and_logs_in_via_invite_link(
+    client: httpx.AsyncClient,
+):
+    from planohub.core.db import query_one, transaction
+    from planohub.core.security import hash_password
+
+    uid = uuid.uuid4().hex[:8]
+    builder_email = f"existing-bldr-{uid}@example.com"
+    existing_password = "ExistingBuilderPass@123"
+
+    async with transaction() as conn:
+        arch_org = await (
+            await conn.execute(
+                "INSERT INTO organizations (name, type) VALUES (%s, 'architect') RETURNING id",
+                (f"Share Arch {uid}",),
+            )
+        ).fetchone()
+        b_org = await (
+            await conn.execute(
+                "INSERT INTO organizations (name, type) VALUES (%s, 'builder') RETURNING id",
+                (f"Share Builder {uid}",),
+            )
+        ).fetchone()
+        arch = await (
+            await conn.execute(
+                "INSERT INTO users (email, role, organization_id, org_role) VALUES (%s, 'architect', %s, 'head') RETURNING id, email",
+                (f"share-arch-{uid}@example.com", arch_org["id"]),
+            )
+        ).fetchone()
+        builder = await (
+            await conn.execute(
+                "INSERT INTO users (email, password_hash, role, organization_id) VALUES (%s, %s, 'builder', %s) RETURNING id, email",
+                (builder_email, hash_password(existing_password), b_org["id"]),
+            )
+        ).fetchone()
+        await conn.execute(
+            """
+            INSERT INTO builder_profiles (user_id, company_name, contact_phone, service_locations, specialties)
+            VALUES (%s, 'Mithran Constructions', '+919876543210', 'Chennai', 'Residential')
+            """,
+            (builder["id"],),
+        )
+        proj_auto = await (
+            await conn.execute(
+                "INSERT INTO projects (name, block_name, architect_id) VALUES (%s, %s, %s) RETURNING id",
+                (f"Mithran {uid}", "Mithran Block", arch["id"]),
+            )
+        ).fetchone()
+        proj_legacy_open = await (
+            await conn.execute(
+                "INSERT INTO projects (name, block_name, architect_id) VALUES (%s, %s, %s) RETURNING id",
+                (f"Legacy Open {uid}", "Block A", arch["id"]),
+            )
+        ).fetchone()
+        proj_canceled = await (
+            await conn.execute(
+                "INSERT INTO projects (name, block_name, architect_id) VALUES (%s, %s, %s) RETURNING id",
+                (f"Canceled {uid}", "Block B", arch["id"]),
+            )
+        ).fetchone()
+        proj_expired = await (
+            await conn.execute(
+                "INSERT INTO projects (name, block_name, architect_id) VALUES (%s, %s, %s) RETURNING id",
+                (f"Expired {uid}", "Block D", arch["id"]),
+            )
+        ).fetchone()
+        proj_unvalidated = await (
+            await conn.execute(
+                "INSERT INTO projects (name, block_name, architect_id) VALUES (%s, %s, %s) RETURNING id",
+                (f"Unvalidated {uid}", "Block C", arch["id"]),
+            )
+        ).fetchone()
+        for proj, val_status in (
+            (proj_auto, "validated"),
+            (proj_legacy_open, "validated"),
+            (proj_canceled, "validated"),
+            (proj_expired, "validated"),
+            (proj_unvalidated, "pending_validation"),
+        ):
+            await conn.execute(
+                """
+                INSERT INTO boqs (project_id, uploaded_by, file_name, file_path, version_number, parsed_data, validation_status)
+                VALUES (%s, %s, 'boq.xlsx', 'uploads/boq.xlsx', 1, %s::jsonb, %s)
+                """,
+                (
+                    proj["id"],
+                    arch["id"],
+                    '[{"item":"Concrete M20","qty":10,"uom":"cum","source":"architect_standard"}]',
+                    val_status,
+                ),
+            )
+
+        # Simulate a pre-existing unaccepted open invite, a canceled invite, an expired invite, and an unvalidated BOQ invite
+        legacy_token = f"legacy-open-{uid}"
+        await conn.execute(
+            """
+            INSERT INTO user_invites (email, role, organization_id, project_id, boq_version_number, token, expires_at)
+            VALUES (%s, 'builder', %s, %s, 1, %s, NOW() + interval '7 days')
+            """,
+            (builder_email.upper(), arch_org["id"], proj_legacy_open["id"], legacy_token),
+        )
+        await conn.execute(
+            """
+            INSERT INTO user_invites (email, role, organization_id, project_id, boq_version_number, token, expires_at, cancelled_at)
+            VALUES (%s, 'builder', %s, %s, 1, %s, NOW() + interval '7 days', NOW())
+            """,
+            (builder_email, arch_org["id"], proj_canceled["id"], f"canceled-{uid}"),
+        )
+        await conn.execute(
+            """
+            INSERT INTO user_invites (email, role, organization_id, project_id, boq_version_number, token, expires_at)
+            VALUES (%s, 'builder', %s, %s, 1, %s, NOW() - interval '1 day')
+            """,
+            (builder_email, arch_org["id"], proj_expired["id"], f"expired-{uid}"),
+        )
+        await conn.execute(
+            """
+            INSERT INTO user_invites (email, role, organization_id, project_id, boq_version_number, token, expires_at)
+            VALUES (%s, 'builder', %s, %s, 1, %s, NOW() + interval '7 days')
+            """,
+            (builder_email, arch_org["id"], proj_unvalidated["id"], f"unval-{uid}"),
+        )
+
+    arch_headers = {
+        "Authorization": f"Bearer {sign_auth_token(user_id=str(arch['id']), role='architect', email=arch['email'], organization_id=str(arch_org['id']), org_role='head')}"
+    }
+    builder_headers = {
+        "Authorization": f"Bearer {sign_auth_token(user_id=str(builder['id']), role='builder', email=builder_email, organization_id=str(b_org['id']))}"
+    }
+
+    # Pre-existing open validated invite appears immediately; canceled, expired, and unvalidated stay hidden
+    avail_initial = await client.get("/api/builder/available-projects", headers=builder_headers)
+    assert avail_initial.status_code == 200
+    initial_ids = {str(p["id"]) for p in avail_initial.json()}
+    assert str(proj_legacy_open["id"]) in initial_ids
+    assert str(proj_canceled["id"]) not in initial_ids
+    assert str(proj_expired["id"]) not in initial_ids
+    assert str(proj_unvalidated["id"]) not in initial_ids
+
+    boq_items = await client.get(
+        f"/api/builder/projects/{proj_legacy_open['id']}/boq-items?version=1",
+        headers=builder_headers,
+    )
+    assert boq_items.status_code == 200
+    assert len(boq_items.json()) == 1
+
+    # Architect invites already-registered builder -> auto-accepted immediately
+    with patch("planohub.modules.auth.service.send_invite_email", new=AsyncMock(return_value=True)) as mail_mock:
+        inv_res = await client.post(
+            "/auth/invite",
+            json={
+                "email": builder_email,
+                "role": "builder",
+                "projectId": str(proj_auto["id"]),
+                "boqVersionNumber": 1,
+            },
+            headers=arch_headers,
+        )
+    assert inv_res.status_code == 200
+    inv_data = inv_res.json()
+    assert inv_data["existingUser"] is True
+    assert inv_data["autoAccepted"] is True
+    assert inv_data["status"] == "accepted"
+    assert mail_mock.call_args.kwargs["is_existing_user"] is True
+    auto_token = inv_data["inviteLink"].split("token=")[-1]
+
+    # Newly shared project appears immediately without accepting via email
+    avail_after = await client.get("/api/builder/available-projects", headers=builder_headers)
+    assert avail_after.status_code == 200
+    assert any(str(p["id"]) == str(proj_auto["id"]) for p in avail_after.json())
+
+    # Invite info identifies existing user + password presence + project metadata
+    info_auto = await client.get(f"/auth/invite-info?token={auto_token}")
+    assert info_auto.status_code == 200
+    info_body = info_auto.json()
+    assert info_body["valid"] is True
+    assert info_body["existingUser"] is True
+    assert info_body["hasPassword"] is True
+    assert info_body["alreadyAccepted"] is True
+    assert info_body["projectId"] == str(proj_auto["id"])
+    assert info_body["boqVersionNumber"] == 1
+
+    # Wrong password on invite link MUST fail (401) and never overwrite existing password
+    bad_accept = await client.post(
+        "/auth/accept-invite",
+        json={"token": auto_token, "password": "DifferentNewPassword@999"},
+    )
+    assert bad_accept.status_code == 401
+
+    # Existing password succeeds and preserves profileComplete=True
+    ok_accept = await client.post(
+        "/auth/accept-invite",
+        json={"token": auto_token, "password": existing_password},
+    )
+    assert ok_accept.status_code == 200
+    ok_body = ok_accept.json()
+    assert ok_body["existingUser"] is True
+    assert ok_body["profileComplete"] is True
+    assert ok_body["email"] == builder_email
+    assert ok_body["projectId"] == str(proj_auto["id"])
+
+    # Normal login still works with original password and auto-links the legacy open invite
+    login_res = await client.post(
+        "/auth/login",
+        json={"email": builder_email, "password": existing_password},
+    )
+    assert login_res.status_code == 200
+    linked = await query_one(
+        "SELECT user_id, accepted_at FROM user_invites WHERE token = %s",
+        (legacy_token,),
+    )
+    assert linked is not None
+    assert str(linked["user_id"]) == str(builder["id"])
+    assert linked["accepted_at"] is not None

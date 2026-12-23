@@ -119,6 +119,15 @@ async def handle_google_oauth_callback(
                 "UPDATE users SET last_login_at = now() WHERE id = %s",
                 (existing_by_gid["id"],),
             )
+        if str(existing_by_gid.get("role") or "").lower() == "builder":
+            try:
+                from planohub.modules.auth.service import link_open_builder_invites_for_user
+
+                await link_open_builder_invites_for_user(
+                    existing_by_gid["id"], existing_by_gid.get("email")
+                )
+            except Exception as exc:
+                print(f"[OAuth] Non-fatal invite auto-link error: {exc}")
         return await _build_oauth_login_response(existing_by_gid, is_new_user=False)
 
     # 2. Existing user matched by verified email — bind google_id securely
@@ -145,6 +154,15 @@ async def handle_google_oauth_callback(
                     "UPDATE users SET last_login_at = now() WHERE id = %s",
                     (existing_by_email["id"],),
                 )
+        if str(existing_by_email.get("role") or "").lower() == "builder":
+            try:
+                from planohub.modules.auth.service import link_open_builder_invites_for_user
+
+                await link_open_builder_invites_for_user(
+                    existing_by_email["id"], existing_by_email.get("email") or email
+                )
+            except Exception as exc:
+                print(f"[OAuth] Non-fatal invite auto-link error: {exc}")
         return await _build_oauth_login_response(existing_by_email, is_new_user=False)
 
     # 3. New user — provision organization cleanly for architect/builder roles

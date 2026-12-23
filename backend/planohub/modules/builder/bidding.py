@@ -71,18 +71,52 @@ async def resolve_builder_organization_id(
 
 
 async def assert_builder_project_access(user_id: str, project_id: str) -> None:
-    """Verify the builder has an accepted invitation for the target project."""
-    row = await query_one(
-        """
-        SELECT 1
-        FROM user_invites ui
-        WHERE ui.project_id = %s
-          AND ui.user_id = %s
-          AND ui.accepted_at IS NOT NULL
-        LIMIT 1
-        """,
-        (project_id, user_id),
-    )
+    """Verify the builder has an accepted invitation (or valid open email-matched invite) for the project."""
+    try:
+        row = await query_one(
+            """
+            SELECT 1
+            FROM user_invites ui
+            JOIN users u ON u.id = %s
+            WHERE ui.project_id = %s
+              AND ui.cancelled_at IS NULL
+              AND (
+                (ui.user_id = u.id AND ui.accepted_at IS NOT NULL)
+                OR (
+                  ui.role = 'builder'
+                  AND u.role = 'builder'
+                  AND LOWER(TRIM(ui.email)) = LOWER(TRIM(u.email))
+                  AND ui.accepted_at IS NULL
+                  AND ui.expires_at > NOW()
+                )
+              )
+            LIMIT 1
+            """,
+            (user_id, project_id),
+        )
+    except psycopg.Error as err:
+        if err.sqlstate != "42703":
+            raise
+        row = await query_one(
+            """
+            SELECT 1
+            FROM user_invites ui
+            JOIN users u ON u.id = %s
+            WHERE ui.project_id = %s
+              AND (
+                (ui.user_id = u.id AND ui.accepted_at IS NOT NULL)
+                OR (
+                  ui.role = 'builder'
+                  AND u.role = 'builder'
+                  AND LOWER(TRIM(ui.email)) = LOWER(TRIM(u.email))
+                  AND ui.accepted_at IS NULL
+                  AND ui.expires_at > NOW()
+                )
+              )
+            LIMIT 1
+            """,
+            (user_id, project_id),
+        )
     if not row:
         raise PlatformError(
             403, "You are not invited to this project", code="PROJECT_ACCESS_DENIED"
@@ -111,9 +145,17 @@ async def get_available_projects(user_id: str) -> list[dict[str, Any]]:
             FROM projects p
             JOIN users u ON u.id = %s
             JOIN user_invites ui ON ui.project_id = p.id
-              AND ui.user_id = %s
               AND ui.role = 'builder'
-              AND ui.accepted_at IS NOT NULL
+              AND ui.cancelled_at IS NULL
+              AND (
+                (ui.user_id = u.id AND ui.accepted_at IS NOT NULL)
+                OR (
+                  u.role = 'builder'
+                  AND LOWER(TRIM(ui.email)) = LOWER(TRIM(u.email))
+                  AND ui.accepted_at IS NULL
+                  AND ui.expires_at > NOW()
+                )
+              )
             LEFT JOIN LATERAL (
               SELECT site_address, tentative_start_date, duration_months
               FROM project_revisions
@@ -138,7 +180,7 @@ async def get_available_projects(user_id: str) -> list[dict[str, Any]]:
             WHERE boq.id IS NOT NULL
             ORDER BY p.id, boq.version_number DESC, p.created_at DESC
             """,
-            (user_id, user_id),
+            (user_id,),
         )
     except psycopg.Error as err:
         if err.sqlstate != "42703":
@@ -162,9 +204,16 @@ async def get_available_projects(user_id: str) -> list[dict[str, Any]]:
             FROM projects p
             JOIN users u ON u.id = %s
             JOIN user_invites ui ON ui.project_id = p.id
-              AND ui.user_id = %s
               AND ui.role = 'builder'
-              AND ui.accepted_at IS NOT NULL
+              AND (
+                (ui.user_id = u.id AND ui.accepted_at IS NOT NULL)
+                OR (
+                  u.role = 'builder'
+                  AND LOWER(TRIM(ui.email)) = LOWER(TRIM(u.email))
+                  AND ui.accepted_at IS NULL
+                  AND ui.expires_at > NOW()
+                )
+              )
             LEFT JOIN LATERAL (
               SELECT site_address, tentative_start_date, duration_months
               FROM project_revisions
@@ -188,7 +237,7 @@ async def get_available_projects(user_id: str) -> list[dict[str, Any]]:
             WHERE boq.id IS NOT NULL
             ORDER BY p.id, boq.version_number DESC, p.created_at DESC
             """,
-            (user_id, user_id),
+            (user_id,),
         )
     return serialize_rows(rows)
 
