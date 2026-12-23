@@ -1,9 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { pageStyles } from "../../layouts/pageStyles";
-import TableWrapper from "../../components/TableWrapper";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FolderKanban,
+  Mail,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { apiUrl } from "../../services/api";
 import { useAuth } from "../../auth/AuthContext";
+import { KpiCard } from "../../components/ui/KpiCard";
+import { StatusPill, type StatusPillVariant } from "../../components/ui/StatusPill";
 
 interface Invite {
   id: string;
@@ -55,6 +68,14 @@ function normalizeInviteStatus(invite: Invite): Invite["status"] {
     return raw;
   }
   return "open";
+}
+
+function statusPillVariant(status: Invite["status"]): StatusPillVariant {
+  if (status === "accepted") return "success";
+  if (status === "open") return "accent";
+  if (status === "pending") return "warning";
+  if (status === "failed") return "danger";
+  return "neutral";
 }
 
 function mergeInvitesForDisplay(items: Invite[]): Invite[] {
@@ -119,19 +140,24 @@ export default function InviteBuilders() {
   );
   const [projectId, setProjectId] = useState<string>("");
   const [assignProject, setAssignProject] = useState<string>("");
-  // "" = latest / any version (no pinning); otherwise stringified version_number.
   const [boqVersion, setBoqVersion] = useState<string>(versionFromQuery);
   const [availableVersions, setAvailableVersions] = useState<BoqVersion[]>([]);
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
 
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "accepted" | "expired" | "canceled">("all");
-  const [projectFilter, setProjectFilter] = useState<string>("all");
+  // Built-in column filters inside the invitations table header
   const [emailFilter, setEmailFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"all" | "builder" | "architect">("all");
+  const [projectFilter, setProjectFilter] = useState<string>("all");
+  const [versionFilter, setVersionFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "accepted" | "expired" | "canceled" | "failed">("all");
+
   const [loadingInvites, setLoadingInvites] = useState(false);
+  const [sendingInvite, setSendingInvite] = useState(false);
   const [cancellingInviteId, setCancellingInviteId] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState("");
+  const [inviteSuccess, setInviteSuccess] = useState("");
 
   const token = localStorage.getItem("token") || "";
 
@@ -169,9 +195,6 @@ export default function InviteBuilders() {
     })();
   }, [projectIdFromQuery, token]);
 
-  // Load BOQ versions whenever the targeted project changes. The selector below
-  // populates from this list so architects can pin an invite to a specific BOQ
-  // version (or leave it as "Latest").
   const targetedProjectId = inviteRole === "architect" ? assignProject : projectId;
   useEffect(() => {
     if (!token || !targetedProjectId) {
@@ -193,11 +216,10 @@ export default function InviteBuilders() {
         if (cancelled) return;
         const versions = Array.isArray(data?.versions) ? (data.versions as BoqVersion[]) : [];
         setAvailableVersions(versions);
-        // Reset selected version if it no longer exists for this project.
         if (boqVersion && !versions.some((v) => String(v.version) === boqVersion)) {
           setBoqVersion("");
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) setAvailableVersions([]);
       }
     })();
@@ -232,14 +254,25 @@ export default function InviteBuilders() {
     }
   }
 
-  async function sendInvite() {
+  const targetVersionObj = boqVersion
+    ? availableVersions.find((v) => String(v.version) === boqVersion)
+    : availableVersions[0];
+  const needsBoqValidation =
+    inviteRole === "builder" &&
+    Boolean(projectId) &&
+    (availableVersions.length === 0 || targetVersionObj?.validationStatus === "pending_validation");
+  const hasValidatedTarget = inviteRole !== "builder" || !needsBoqValidation;
+
+  async function sendInvite(e?: React.FormEvent) {
+    e?.preventDefault();
     if (!email.trim()) return;
     if (!isArchitectHead && inviteRole === "architect") return;
     if (inviteRole === "builder" && !projectId) return;
+    if (!hasValidatedTarget) return;
 
     const assignedProjectId = inviteRole === "architect" ? assignProject : projectId;
-    // Version pinning only makes sense when a specific project is selected.
     const parsedBoqVersion = assignedProjectId && boqVersion ? Number.parseInt(boqVersion, 10) : null;
+    const recipientEmail = email.trim();
 
     const optimisticProject = assignedProjectId
       ? projects.find((p) => p.id === assignedProjectId)
@@ -250,7 +283,7 @@ export default function InviteBuilders() {
     const optimisticInvite: Invite = {
       id: `tmp-${Date.now()}`,
       role: inviteRole,
-      email,
+      email: recipientEmail,
       projectId: assignedProjectId || null,
       projectName: optimisticProject?.name || (inviteRole === "architect" ? "Architect Team" : undefined),
       projectBlockName: optimisticProject?.block_name ?? null,
@@ -260,14 +293,17 @@ export default function InviteBuilders() {
     };
 
     const temporaryInviteId = optimisticInvite.id;
-    setInvites((prev) => [...prev, optimisticInvite]);
+    setSendingInvite(true);
+    setInviteError("");
+    setInviteSuccess("");
+    setInvites((prev) => [optimisticInvite, ...prev]);
 
     try {
       const payload =
         inviteRole === "builder" || !isArchitectHead
-          ? { email, role: "builder" as const, projectId, boqVersionNumber: parsedBoqVersion }
+          ? { email: recipientEmail, role: "builder" as const, projectId, boqVersionNumber: parsedBoqVersion }
           : {
-              email,
+              email: recipientEmail,
               role: "architect" as const,
               projectId: assignProject || null,
               boqVersionNumber: assignProject ? parsedBoqVersion : null,
@@ -301,17 +337,21 @@ export default function InviteBuilders() {
             : inv
         )
       );
+
       if (isAutoAccepted) {
-        if (!body.emailSent) {
-          alert(
-            "Builder already has an account, so the project is now visible on their dashboard. Email notification could not be sent from server."
-          );
-        }
-      } else if (!body.emailSent) {
-        alert("Invite created, but email could not be sent from server. Share the invite link manually.");
+        setInviteSuccess(
+          body.emailSent
+            ? `Builder already has a PlanOHub account — the project is now visible on their dashboard and notification email was sent to ${recipientEmail}.`
+            : `Builder already has a PlanOHub account — the project is now visible on their dashboard. Email notification could not be sent from server.`
+        );
+      } else if (body.emailSent) {
+        setInviteSuccess(`Invitation sent to ${recipientEmail}.`);
+      } else {
+        setInviteSuccess(
+          `Invite created for ${recipientEmail}, but email could not be sent from server. Share the invite link manually from the table below.`
+        );
       }
       setEmail("");
-      setInviteError("");
     } catch (err: any) {
       const msg = err?.message || "Invite failed";
       setInviteError(msg);
@@ -322,6 +362,8 @@ export default function InviteBuilders() {
             : inv
         )
       );
+    } finally {
+      setSendingInvite(false);
     }
   }
 
@@ -361,312 +403,534 @@ export default function InviteBuilders() {
     }
   }
 
-  const filteredInvites = invites.filter((inv) => {
-    if (statusFilter !== "all" && inv.status !== statusFilter) return false;
-    if (projectFilter !== "all" && inv.projectId !== projectFilter) return false;
-    if (emailFilter.trim() && !inv.email.toLowerCase().includes(emailFilter.toLowerCase())) return false;
-    return true;
-  });
+  function resolveInviteProjectLabel(inv: Invite): string {
+    const localMatch = projects.find((p) => p.id === inv.projectId);
+    if (localMatch) return projectLabel(localMatch);
+    if (inv.projectName) {
+      return projectLabel({ name: inv.projectName, block_name: inv.projectBlockName ?? null });
+    }
+    return "—";
+  }
+
+  const versionOptions = useMemo(() => {
+    const unique = new Set<string>();
+    invites.forEach((inv) => {
+      if (inv.boqVersionNumber) unique.add(String(inv.boqVersionNumber));
+    });
+    return Array.from(unique).sort((a, b) => Number(a) - Number(b));
+  }, [invites]);
+
+  const kpis = useMemo(() => {
+    const accepted = invites.filter((i) => i.status === "accepted").length;
+    const open = invites.filter((i) => i.status === "open").length;
+    return {
+      total: invites.length,
+      accepted,
+      open,
+      projectsCount: projects.length,
+    };
+  }, [invites, projects.length]);
+
+  const hasActiveFilters =
+    Boolean(emailFilter.trim()) ||
+    roleFilter !== "all" ||
+    projectFilter !== "all" ||
+    versionFilter !== "all" ||
+    statusFilter !== "all";
+
+  function clearFilters() {
+    setEmailFilter("");
+    setRoleFilter("all");
+    setProjectFilter("all");
+    setVersionFilter("all");
+    setStatusFilter("all");
+  }
+
+  const filteredInvites = useMemo(
+    () =>
+      invites.filter((inv) => {
+        if (emailFilter.trim() && !inv.email.toLowerCase().includes(emailFilter.trim().toLowerCase())) {
+          return false;
+        }
+        if (roleFilter !== "all" && String(inv.role || "builder").toLowerCase() !== roleFilter) {
+          return false;
+        }
+        if (projectFilter !== "all") {
+          if (projectFilter === "__none__") {
+            if (inv.projectId) return false;
+          } else if (inv.projectId !== projectFilter) {
+            return false;
+          }
+        }
+        if (versionFilter !== "all") {
+          if (versionFilter === "__latest__") {
+            if (inv.boqVersionNumber) return false;
+          } else if (String(inv.boqVersionNumber || "") !== versionFilter) {
+            return false;
+          }
+        }
+        if (statusFilter !== "all" && inv.status !== statusFilter) {
+          return false;
+        }
+        return true;
+      }),
+    [invites, emailFilter, roleFilter, projectFilter, versionFilter, statusFilter]
+  );
 
   return (
-    <div className="architect-theme architect-page" style={{ ...pageStyles.page, alignItems: "flex-start", paddingTop: 24 }}>
-      <div className="architect-surface" style={{ ...pageStyles.card, width: "min(1200px, 100%)" }}>
-        <div style={pageStyles.header}>
+    <div className="architect-theme space-y-4">
+      {/* Header Panel */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · Architect Workspace
+          </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Invitations
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+            {isArchitectHead
+              ? "Invite architect team members and share validated BOQs with builders. Team invites can be scoped to a single project or all projects."
+              : "Share validated BOQs and invite builders for projects in your architect organization."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            onClick={loadInvites}
+            disabled={loadingInvites}
+          >
+            <RefreshCw size={15} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            onClick={() => navigate("/architect/builders")}
+          >
+            <Users size={15} />
+            Builder Directory
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Total Invitations" value={kpis.total} accent="default" icon={<Mail size={16} />} />
+        <KpiCard label="Accepted" value={kpis.accepted} accent="success" icon={<CheckCircle2 size={16} />} />
+        <KpiCard label="Open / Pending" value={kpis.open} accent="orange" icon={<Clock size={16} />} />
+        <KpiCard label="Projects" value={kpis.projectsCount} accent="olive" icon={<FolderKanban size={16} />} />
+      </div>
+
+      {/* Send Invitation Form */}
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#1e293b]/10 pb-3.5">
           <div>
-            <h2 style={pageStyles.title}>{isArchitectHead ? "Invite Team & Builders" : "Invite Builders"}</h2>
-            <p style={pageStyles.subtitle}>
-              {isArchitectHead
-                ? "Invite architect team members and builders. Team invites can be scoped to one project."
-                : "Invite builders for projects in your architect organization."}
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              Send Invitation
+            </h2>
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+              Sent invite access cannot be edited. Cancel an open invite and send a new one to update access.
             </p>
           </div>
-          <div style={pageStyles.meta}>Projects: {projects.length}</div>
-        </div>
-
-        <div style={pageStyles.formRow}>
           {isArchitectHead ? (
-            <select
-              value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value as "builder" | "architect")}
-              style={pageStyles.select}
-            >
-              <option value="builder">Builder Invite</option>
-              <option value="architect">Architect Team Invite</option>
-            </select>
-          ) : (
-            <input
-              value="Builder Invite"
-              readOnly
-              style={{ ...pageStyles.input, maxWidth: "180px", backgroundColor: "#f8fafc" }}
-            />
-          )}
-
-          {inviteRole === "builder" && (
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} style={pageStyles.select}>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {projectLabel(p)}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {inviteRole === "architect" && isArchitectHead && (
-            <select value={assignProject} onChange={(e) => setAssignProject(e.target.value)} style={pageStyles.select}>
-              <option value="">All Projects</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {projectLabel(p)}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {/* BOQ version selector — only meaningful when a specific project is targeted */}
-          {targetedProjectId && (
-            <select
-              value={boqVersion}
-              onChange={(e) => setBoqVersion(e.target.value)}
-              style={pageStyles.select}
-              disabled={availableVersions.length === 0}
-              title={
-                availableVersions.length === 0
-                  ? "No BOQ versions yet for this project"
-                  : "Pin this invite to a specific BOQ version"
-              }
-            >
-              <option value="">
-                {availableVersions.length === 0 ? "No BOQ versions yet" : "Latest BOQ version"}
-              </option>
-              {availableVersions.map((v) => (
-                <option key={v.id} value={String(v.version)}>
-                  v{v.version} — {v.fileName} ({v.validationStatus === "pending_validation" ? "Pending Validation" : "Validated"})
-                </option>
-              ))}
-            </select>
-          )}
-
-          <input
-            placeholder={inviteRole === "builder" ? "Builder email" : "Architect team member email"}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={pageStyles.input}
-          />
-
-          {(() => {
-            const targetVersionObj = boqVersion
-              ? availableVersions.find((v) => String(v.version) === boqVersion)
-              : availableVersions[0];
-            const hasValidatedTarget =
-              inviteRole !== "builder" ||
-              (availableVersions.length > 0 &&
-                targetVersionObj?.validationStatus !== "pending_validation");
-            return (
+            <div className="inline-flex rounded-xl bg-[#f1f5f9] p-1 gap-1 shrink-0">
               <button
-                onClick={sendInvite}
-                disabled={!hasValidatedTarget}
-                title={
-                  hasValidatedTarget
-                    ? "Send invitation"
-                    : "Validate the BOQ first before sending to a builder"
-                }
-                style={{
-                  ...pageStyles.primaryBtn,
-                  ...(hasValidatedTarget ? {} : { opacity: 0.55, cursor: "not-allowed" }),
-                }}
+                type="button"
+                className={inviteRole === "builder" ? "posh-tab-selected !px-3.5 !py-2 text-xs" : "posh-tab-unselected !px-3.5 !py-2 text-xs"}
+                onClick={() => setInviteRole("builder")}
               >
-                {inviteRole === "builder" ? "Send BOQ to Builder" : "Send Invite"}
+                Builder Invite
               </button>
-            );
-          })()}
+              <button
+                type="button"
+                className={inviteRole === "architect" ? "posh-tab-selected !px-3.5 !py-2 text-xs" : "posh-tab-unselected !px-3.5 !py-2 text-xs"}
+                onClick={() => setInviteRole("architect")}
+              >
+                Architect Team
+              </button>
+            </div>
+          ) : (
+            <StatusPill variant="accent">Builder Invite</StatusPill>
+          )}
         </div>
 
-        {inviteRole === "builder" &&
-          projectId &&
-          (availableVersions.length === 0 ||
-            (boqVersion
-              ? availableVersions.find((v) => String(v.version) === boqVersion)?.validationStatus === "pending_validation"
-              : availableVersions[0]?.validationStatus === "pending_validation")) && (
-            <div
-              style={{
-                marginBottom: "1rem",
-                padding: "0.75rem 1rem",
-                borderRadius: 8,
-                border: "1px solid #fcd34d",
-                background: "#fffbeb",
-                color: "#92400e",
-                fontSize: 13,
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-              }}
+        <form onSubmit={sendInvite} className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
+          <div className={targetedProjectId ? "space-y-1.5 md:col-span-3" : "space-y-1.5 md:col-span-5"}>
+            <label htmlFor="invite-project" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+              {inviteRole === "builder" ? "Project" : "Project Scope"}
+            </label>
+            {inviteRole === "builder" ? (
+              <select
+                id="invite-project"
+                className="posh-input"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+              >
+                {projects.length === 0 ? (
+                  <option value="">No projects yet</option>
+                ) : (
+                  projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {projectLabel(p)}
+                    </option>
+                  ))
+                )}
+              </select>
+            ) : (
+              <select
+                id="invite-project"
+                className="posh-input"
+                value={assignProject}
+                onChange={(e) => setAssignProject(e.target.value)}
+              >
+                <option value="">All Projects</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {projectLabel(p)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {targetedProjectId ? (
+            <div className="space-y-1.5 md:col-span-3">
+              <label htmlFor="invite-boq-version" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                BOQ Version
+              </label>
+              <select
+                id="invite-boq-version"
+                className="posh-input"
+                value={boqVersion}
+                onChange={(e) => setBoqVersion(e.target.value)}
+                disabled={availableVersions.length === 0}
+                title={
+                  availableVersions.length === 0
+                    ? "No BOQ versions yet for this project"
+                    : "Pin this invite to a specific BOQ version"
+                }
+              >
+                <option value="">
+                  {availableVersions.length === 0 ? "No BOQ versions yet" : "Latest BOQ version"}
+                </option>
+                {availableVersions.map((v) => (
+                  <option key={v.id} value={String(v.version)}>
+                    v{v.version} — {v.fileName} ({v.validationStatus === "pending_validation" ? "Pending Validation" : "Validated"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div className={targetedProjectId ? "space-y-1.5 md:col-span-3" : "space-y-1.5 md:col-span-4"}>
+            <label htmlFor="invite-email" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+              {inviteRole === "builder" ? "Builder Email" : "Team Member Email"}
+            </label>
+            <input
+              id="invite-email"
+              type="email"
+              className="posh-input"
+              placeholder={inviteRole === "builder" ? "builder@company.com" : "architect@studio.com"}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <button
+              type="submit"
+              disabled={!hasValidatedTarget || sendingInvite || (inviteRole === "builder" && !projectId)}
+              title={
+                hasValidatedTarget
+                  ? "Send invitation"
+                  : "Validate the BOQ first before sending to a builder"
+              }
+              className="posh-btn-olive w-full !min-h-[42px] !px-4 text-sm disabled:opacity-55 disabled:cursor-not-allowed"
             >
+              {inviteRole === "builder" ? <Send size={15} /> : <UserPlus size={15} />}
+              {sendingInvite
+                ? "Sending..."
+                : inviteRole === "builder"
+                  ? "Send BOQ to Builder"
+                  : "Send Invite"}
+            </button>
+          </div>
+        </form>
+
+        {needsBoqValidation ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5 text-sm font-medium text-amber-900">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
               <span>
                 {availableVersions.length === 0
                   ? "This project does not have a BOQ yet. Run DXF Takeoff and validate a BOQ before inviting builders."
-                  : "The selected BOQ version has not been validated by the Architect yet. Validate it before sending to builders."}
+                  : "The selected BOQ version has not been validated yet. Validate it before sending to builders."}
               </span>
-              <button
-                type="button"
-                style={{ ...pageStyles.secondaryBtn, height: 32, padding: "0 12px", fontSize: 12 }}
-                onClick={() =>
-                  navigate(
-                    availableVersions.length === 0
-                      ? `/architect/project/${projectId}/takeoff`
-                      : `/architect/project/${projectId}/validate-boq${boqVersion ? `?version=${boqVersion}` : ""}`
-                  )
-                }
-              >
-                {availableVersions.length === 0 ? "Upload DXF & Generate BOQ →" : "Validate BOQ →"}
-              </button>
             </div>
-          )}
-
-        {inviteError && <div style={{ ...pageStyles.error, marginBottom: "0.75rem" }}>{inviteError}</div>}
-
-        <p style={{ ...pageStyles.subtext, marginTop: "-0.5rem" }}>
-          Sent invite access cannot be edited. To change architect or builder access, cancel an open invite and send a new one.
-        </p>
-
-        <div style={{ ...pageStyles.formRow, marginTop: "1rem" }}>
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              const next = e.target.value;
-              if (
-                next === "all" ||
-                next === "open" ||
-                next === "accepted" ||
-                next === "expired" ||
-                next === "canceled"
-              ) {
-                setStatusFilter(next);
+            <button
+              type="button"
+              className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs shrink-0"
+              onClick={() =>
+                navigate(
+                  availableVersions.length === 0
+                    ? `/architect/project/${projectId}/takeoff`
+                    : `/architect/project/${projectId}/validate-boq${boqVersion ? `?version=${boqVersion}` : ""}`
+                )
               }
-            }}
-            style={pageStyles.select}
-          >
-            <option value="all">All Statuses</option>
-            <option value="open">Open</option>
-            <option value="accepted">Accepted</option>
-            <option value="expired">Expired</option>
-            <option value="canceled">Canceled</option>
-          </select>
+            >
+              {availableVersions.length === 0 ? "Upload DXF & Generate BOQ →" : "Validate BOQ →"}
+            </button>
+          </div>
+        ) : null}
 
-          <select value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} style={pageStyles.select}>
-            <option value="all">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {projectLabel(p)}
-              </option>
-            ))}
-          </select>
+        {inviteError ? (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+            {inviteError}
+          </div>
+        ) : null}
 
-          <input
-            placeholder="Filter by email"
-            value={emailFilter}
-            onChange={(e) => setEmailFilter(e.target.value)}
-            style={pageStyles.input}
-          />
+        {inviteSuccess ? (
+          <div role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+            <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+            <span>{inviteSuccess}</span>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Invitations List with Built-in Column Filters */}
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              Invitation History
+            </h2>
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+              Showing <strong className="text-[#1e293b] tabular-mono">{filteredInvites.length}</strong> of{" "}
+              <strong className="text-[#1e293b] tabular-mono">{invites.length}</strong> invitations. Filter directly inside the table columns below.
+            </p>
+          </div>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs"
+              onClick={clearFilters}
+            >
+              <RotateCcw size={13} />
+              Clear Filters
+            </button>
+          ) : null}
         </div>
 
-        <TableWrapper>
-          <table style={pageStyles.table}>
-          <thead>
-            <tr>
-              <th style={pageStyles.th}>Email</th>
-              <th style={pageStyles.th}>Role</th>
-              <th style={pageStyles.th}>Project</th>
-              <th style={pageStyles.th}>BOQ Version</th>
-              <th style={pageStyles.th}>Status</th>
-              <th style={pageStyles.th}>Invite Link</th>
-              <th style={pageStyles.th}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loadingInvites ? (
-              <tr>
-                <td colSpan={7} style={pageStyles.empty}>
-                  Loading invites...
-                </td>
+        <div className="overflow-x-auto rounded-2xl border border-[#1e293b]/10 bg-white">
+          <table className="w-full min-w-[820px] border-collapse text-left">
+            <thead>
+              <tr className="bg-[#f8fafc] border-b border-[#1e293b]/10">
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Email
+                </th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Role
+                </th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Project
+                </th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  BOQ Version
+                </th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Invite Link
+                </th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Actions
+                </th>
               </tr>
-            ) : filteredInvites.length === 0 ? (
-              <tr>
-                <td colSpan={7} style={pageStyles.empty}>
-                  No invites found
-                </td>
-              </tr>
-            ) : (
-              filteredInvites.map((inv, idx) => (
-                <tr key={inv.id || idx} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                  <td style={pageStyles.td}>{inv.email}</td>
-                  <td style={pageStyles.td}>{inv.role || "builder"}</td>
-                  <td style={pageStyles.td}>
-                    {(() => {
-                      const localMatch = projects.find((p) => p.id === inv.projectId);
-                      if (localMatch) return projectLabel(localMatch);
-                      if (inv.projectName) {
-                        return projectLabel({ name: inv.projectName, block_name: inv.projectBlockName ?? null });
+
+              {/* Built-in table column filters */}
+              <tr className="bg-white border-b border-[#1e293b]/10">
+                <th className="px-3 py-2 font-normal">
+                  <input
+                    type="text"
+                    aria-label="Filter by email"
+                    placeholder="Filter email..."
+                    value={emailFilter}
+                    onChange={(e) => setEmailFilter(e.target.value)}
+                    className="posh-input !min-h-[34px] !py-1 !px-2.5 text-xs"
+                  />
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    aria-label="Filter by role"
+                    value={roleFilter}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (next === "all" || next === "builder" || next === "architect") {
+                        setRoleFilter(next);
                       }
-                      return "-";
-                    })()}
-                  </td>
-                  <td style={pageStyles.td}>
-                    {inv.boqVersionNumber ? `v${inv.boqVersionNumber}` : "Latest"}
-                  </td>
-                  <td style={pageStyles.td}>
-                    <span
-                      style={
-                        inv.status === "accepted" || inv.status === "open"
-                          ? pageStyles.success
-                          : inv.status === "canceled"
-                          ? pageStyles.subtext
-                          : inv.status === "failed"
-                          ? pageStyles.error
-                          : pageStyles.subtext
+                    }}
+                    className="posh-input !min-h-[34px] !py-1 !px-2 text-xs"
+                  >
+                    <option value="all">All Roles</option>
+                    <option value="builder">Builder</option>
+                    <option value="architect">Architect</option>
+                  </select>
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    aria-label="Filter by project"
+                    value={projectFilter}
+                    onChange={(e) => setProjectFilter(e.target.value)}
+                    className="posh-input !min-h-[34px] !py-1 !px-2 text-xs"
+                  >
+                    <option value="all">All Projects</option>
+                    <option value="__none__">All Projects Scope</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {projectLabel(p)}
+                      </option>
+                    ))}
+                  </select>
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    aria-label="Filter by BOQ version"
+                    value={versionFilter}
+                    onChange={(e) => setVersionFilter(e.target.value)}
+                    className="posh-input !min-h-[34px] !py-1 !px-2 text-xs"
+                  >
+                    <option value="all">All</option>
+                    <option value="__latest__">Latest</option>
+                    {versionOptions.map((ver) => (
+                      <option key={ver} value={ver}>
+                        v{ver}
+                      </option>
+                    ))}
+                  </select>
+                </th>
+                <th className="px-3 py-2 font-normal">
+                  <select
+                    aria-label="Filter by status"
+                    value={statusFilter}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (
+                        next === "all" ||
+                        next === "open" ||
+                        next === "accepted" ||
+                        next === "expired" ||
+                        next === "canceled" ||
+                        next === "failed"
+                      ) {
+                        setStatusFilter(next);
                       }
+                    }}
+                    className="posh-input !min-h-[34px] !py-1 !px-2 text-xs"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="open">Open</option>
+                    <option value="accepted">Accepted</option>
+                    <option value="expired">Expired</option>
+                    <option value="canceled">Canceled</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </th>
+                <th className="px-3 py-2" />
+                <th className="px-3 py-2 text-right font-normal">
+                  {hasActiveFilters ? (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="text-xs font-semibold text-[#788054] hover:text-[#1e293b] underline underline-offset-2 whitespace-nowrap"
                     >
-                      {inv.status}
-                    </span>
-                  </td>
-                  <td style={pageStyles.td}>
-                    {inv.status === "open" && inv.inviteLink ? (
-                      <a href={inv.inviteLink} target="_blank" rel="noreferrer" style={pageStyles.link}>
-                        Open
-                      </a>
-                    ) : inv.error ? (
-                      <span style={pageStyles.error}>{inv.error}</span>
-                    ) : (
-                      "-"
-                    )}
-                  </td>
-                  <td style={pageStyles.td}>
-                    {inv.status === "open" ? (
-                      <button
-                        type="button"
-                        onClick={() => cancelOpenInvite(inv.id)}
-                        disabled={cancellingInviteId === inv.id}
-                        style={{
-                          ...pageStyles.secondaryBtn,
-                          height: "34px",
-                          padding: "0 12px",
-                          fontSize: "13px",
-                        }}
-                      >
-                        {cancellingInviteId === inv.id ? "Canceling..." : "Cancel Invite"}
-                      </button>
-                    ) : (
-                      "-"
-                    )}
+                      Reset
+                    </button>
+                  ) : null}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#1e293b]/10">
+              {loadingInvites ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm font-medium text-[#64748b]">
+                    Loading invitations...
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-        </TableWrapper>
-      </div>
+              ) : filteredInvites.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm font-medium text-[#64748b]">
+                    No invitations found{hasActiveFilters ? " matching these column filters." : " yet."}
+                  </td>
+                </tr>
+              ) : (
+                filteredInvites.map((inv, idx) => (
+                  <tr
+                    key={inv.id || idx}
+                    className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]/60"}
+                  >
+                    <td className="px-4 py-3 text-sm font-semibold text-[#1e293b] break-all">
+                      {inv.email}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill variant={inv.role === "architect" ? "neutral" : "accent"}>
+                        {inv.role || "builder"}
+                      </StatusPill>
+                    </td>
+                    <td className="px-4 py-3 text-sm font-medium text-[#334155] break-words">
+                      {resolveInviteProjectLabel(inv)}
+                    </td>
+                    <td className="px-4 py-3 text-sm font-medium text-[#475569] tabular-mono">
+                      {inv.boqVersionNumber ? `v${inv.boqVersionNumber}` : "Latest"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill variant={statusPillVariant(inv.status)}>
+                        {inv.status}
+                      </StatusPill>
+                    </td>
+                    <td className="px-4 py-3 text-sm">
+                      {inv.status === "open" && inv.inviteLink ? (
+                        <a
+                          href={inv.inviteLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#1e293b] underline underline-offset-2 hover:text-[#788054]"
+                        >
+                          Open
+                          <ExternalLink size={12} />
+                        </a>
+                      ) : inv.error ? (
+                        <span className="text-xs font-semibold text-red-700 break-words">
+                          {inv.error}
+                        </span>
+                      ) : (
+                        <span className="text-[#94a3b8]">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {inv.status === "open" ? (
+                        <button
+                          type="button"
+                          onClick={() => cancelOpenInvite(inv.id)}
+                          disabled={cancellingInviteId === inv.id}
+                          className="posh-btn-ghost !min-h-[34px] !px-3 text-xs whitespace-nowrap"
+                        >
+                          {cancellingInviteId === inv.id ? "Canceling..." : "Cancel Invite"}
+                        </button>
+                      ) : (
+                        <span className="text-sm text-[#94a3b8]">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
