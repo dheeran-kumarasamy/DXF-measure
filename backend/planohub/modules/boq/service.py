@@ -21,16 +21,23 @@ async def ensure_boq_validation_schema() -> None:
     """Idempotently add BOQ validation tracking columns to existing databases."""
     global _has_validation_cache
     try:
-        await execute(
-            """
-            ALTER TABLE boqs
-              ADD COLUMN IF NOT EXISTS validation_status VARCHAR(32) NOT NULL DEFAULT 'validated',
-              ADD COLUMN IF NOT EXISTS validated_by UUID REFERENCES users(id),
-              ADD COLUMN IF NOT EXISTS validated_at TIMESTAMP WITH TIME ZONE,
-              ADD COLUMN IF NOT EXISTS validation_notes TEXT,
-              ADD COLUMN IF NOT EXISTS source_type VARCHAR(40) NOT NULL DEFAULT 'manual'
-            """
-        )
+        # Check non-blocking metadata first so we don't take an ACCESS EXCLUSIVE
+        # lock on `boqs` on every restart once the columns already exist.
+        if await _has_boq_validation_columns():
+            return
+        async with transaction() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("SET LOCAL lock_timeout = '10s'")
+                await cur.execute(
+                    """
+                    ALTER TABLE boqs
+                      ADD COLUMN IF NOT EXISTS validation_status VARCHAR(32) NOT NULL DEFAULT 'validated',
+                      ADD COLUMN IF NOT EXISTS validated_by UUID REFERENCES users(id),
+                      ADD COLUMN IF NOT EXISTS validated_at TIMESTAMP WITH TIME ZONE,
+                      ADD COLUMN IF NOT EXISTS validation_notes TEXT,
+                      ADD COLUMN IF NOT EXISTS source_type VARCHAR(40) NOT NULL DEFAULT 'manual'
+                    """
+                )
         _has_validation_cache = True
     except Exception as exc:
         print(f"[BOQ Schema] Validation column migration skipped: {exc}")

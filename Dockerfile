@@ -4,6 +4,8 @@ WORKDIR /app/backend
 COPY backend/requirements.txt ./requirements.txt
 COPY backend/requirements-platform.txt ./requirements-platform.txt
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-platform.txt
+# Pre-warm Matplotlib font cache during build so container startup doesn't stall
+RUN python -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot" || true
 
 FROM node:20-slim AS frontend-build
 WORKDIR /app/frontend
@@ -19,6 +21,7 @@ COPY backend/ ./backend/
 COPY profiles/ ./profiles/
 COPY platform-backend/migrations/ ./platform-backend/migrations/
 
+ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app/backend
 ENV PROFILES_DIR=/app/profiles
 ENV MIGRATIONS_DIR=/app/platform-backend/migrations

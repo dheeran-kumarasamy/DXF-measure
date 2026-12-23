@@ -25,10 +25,15 @@ def run_migrations(
     db_url = conninfo or resolve_database_url()
     mig_dir = migrations_dir or get_migrations_dir()
     kwargs = resolve_connect_kwargs(db_url)
+    kwargs.setdefault("connect_timeout", 15)
     applied_now: list[str] = []
 
     with psycopg.connect(db_url, autocommit=True, **kwargs) as conn:
         with conn.cursor() as cur:
+            try:
+                cur.execute("SET lock_timeout = '10s'")
+            except psycopg.Error:
+                pass
             cur.execute(
                 f"""
                 CREATE TABLE IF NOT EXISTS {MIGRATION_TABLE} (
