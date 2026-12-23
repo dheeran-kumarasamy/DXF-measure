@@ -43,6 +43,7 @@ async def fetch_comparison(project_id: str) -> list[dict[str, Any]]:
         SELECT
           e.builder_org_id,
           e.id AS estimate_id,
+          e.boq_version_number,
           e.status AS estimate_status,
           COALESCE(bp.company_name, o.name) AS builder_name,
           o.name AS org_name,
@@ -61,8 +62,15 @@ async def fetch_comparison(project_id: str) -> list[dict[str, Any]]:
           award.approved_at AS awarded_at
         FROM estimates e
         JOIN organizations o ON o.id = e.builder_org_id
-        LEFT JOIN users u ON u.organization_id = o.id AND u.role = 'builder'
-        LEFT JOIN builder_profiles bp ON bp.user_id = u.id
+        LEFT JOIN LATERAL (
+          SELECT bp_inner.company_name
+          FROM users u_inner
+          LEFT JOIN builder_profiles bp_inner ON bp_inner.user_id = u_inner.id
+          WHERE u_inner.organization_id = o.id
+            AND u_inner.role = 'builder'
+          ORDER BY bp_inner.updated_at DESC NULLS LAST, u_inner.created_at ASC
+          LIMIT 1
+        ) bp ON true
         JOIN LATERAL (
           SELECT id, revision_number, margin_config, grand_total, submitted_at
           FROM estimate_revisions

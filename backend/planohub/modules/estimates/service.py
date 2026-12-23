@@ -277,8 +277,15 @@ async def get_all_project_estimates(
           review.created_at AS latest_review_at
         FROM estimates e
         JOIN organizations o ON o.id = e.builder_org_id
-        LEFT JOIN users u ON u.organization_id = o.id AND u.role = 'builder'
-        LEFT JOIN builder_profiles bp ON bp.user_id = u.id
+        LEFT JOIN LATERAL (
+          SELECT bp_inner.company_name
+          FROM users u_inner
+          LEFT JOIN builder_profiles bp_inner ON bp_inner.user_id = u_inner.id
+          WHERE u_inner.organization_id = o.id
+            AND u_inner.role = 'builder'
+          ORDER BY bp_inner.updated_at DESC NULLS LAST, u_inner.created_at ASC
+          LIMIT 1
+        ) bp ON true
         LEFT JOIN LATERAL (
           SELECT id, revision_number, pricing_snapshot, grand_total, notes, submitted_at, margin_config
           FROM estimate_revisions
@@ -301,11 +308,24 @@ async def get_all_project_estimates(
           LIMIT 1
         ) review ON true
         WHERE e.project_id = %s
-          AND (%s::int IS NULL OR e.boq_version_number = %s::int)
-          AND e.status = 'submitted'
+          AND (
+            %s::int IS NULL
+            OR e.boq_version_number = %s::int
+            OR (
+              e.boq_version_number IS NULL
+              AND %s::int = COALESCE((SELECT MAX(b.version_number) FROM boqs b WHERE b.project_id = e.project_id), %s::int)
+            )
+          )
+          AND e.status IN ('submitted', 'awarded')
         ORDER BY er.submitted_at DESC NULLS LAST, e.created_at DESC
         """,
-        (project_id, boq_version_number, boq_version_number),
+        (
+            project_id,
+            boq_version_number,
+            boq_version_number,
+            boq_version_number,
+            boq_version_number,
+        ),
     )
     out = []
     for row in serialize_rows(rows):

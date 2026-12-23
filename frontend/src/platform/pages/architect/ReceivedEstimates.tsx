@@ -11,6 +11,7 @@ import { boqSourceLegend, getBoqSourceTone } from "../../styles/boqSourceColors"
 interface Estimate {
   estimate_id: string;
   boq_version_number?: number | null;
+  status?: string | null;
   revision_id?: string | null;
   revision_number?: number | null;
   revision_count?: number;
@@ -141,16 +142,8 @@ export default function ReceivedEstimates() {
         return;
       }
 
-      if (versions.length === 0) {
-        setSelectedBoqVersion("");
-        return;
-      }
-
-      const highestVersion = versions.reduce((max, v) => {
-        const num = Number(v.version || 0);
-        return num > max ? num : max;
-      }, 0);
-      setSelectedBoqVersion(highestVersion > 0 ? String(highestVersion) : "");
+      // Default to All BOQ Versions so submitted estimates (including legacy unversioned ones) always show.
+      setSelectedBoqVersion("");
     } catch (err) {
       console.error("Load BOQ versions error:", err);
       setBoqVersions([]);
@@ -437,18 +430,17 @@ export default function ReceivedEstimates() {
             }}
             style={{ ...pageStyles.select, width: "100%" }}
           >
-            {boqVersions.length === 0 ? (
-              <option value="">No BOQ versions found</option>
-            ) : (
-              boqVersions
-                .slice()
-                .sort((a, b) => Number(b.version) - Number(a.version))
-                .map((v) => (
-                  <option key={v.id} value={String(v.version)}>
-                    BOQ v{v.version}
-                  </option>
-                ))
-            )}
+            <option value="">
+              {boqVersions.length === 0 ? "All BOQ Versions" : "All BOQ Versions"}
+            </option>
+            {boqVersions
+              .slice()
+              .sort((a, b) => Number(b.version) - Number(a.version))
+              .map((v) => (
+                <option key={v.id} value={String(v.version)}>
+                  BOQ v{v.version}
+                </option>
+              ))}
           </select>
         </div>
 
@@ -471,6 +463,7 @@ export default function ReceivedEstimates() {
                 <tr>
                   <th style={pageStyles.th}>Compare</th>
                   <th style={pageStyles.th}>Builder</th>
+                  <th style={pageStyles.th}>BOQ</th>
                   <th className="amount-header" style={pageStyles.th}>Basic Material Cost</th>
                   <th className="amount-header" style={pageStyles.th}>Grand Total</th>
                   <th style={pageStyles.th}>Status</th>
@@ -493,6 +486,10 @@ export default function ReceivedEstimates() {
                     </td>
                     <td style={pageStyles.td}>{e.builder_name}</td>
 
+                    <td style={pageStyles.td}>
+                      {e.boq_version_number ? `v${e.boq_version_number}` : "Latest"}
+                    </td>
+
                     <td className="amount-cell" style={pageStyles.td}>
                       {e.basic_material_cost != null
                         ? formatINR(e.basic_material_cost, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
@@ -510,7 +507,9 @@ export default function ReceivedEstimates() {
                       {formatINR(getGrandTotal(e), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                     </td>
 
-                    <td style={pageStyles.td}>{formatReviewStatus(e.latest_review_status)}</td>
+                    <td style={pageStyles.td}>
+                      {e.status === "awarded" ? "Awarded" : formatReviewStatus(e.latest_review_status)}
+                    </td>
 
                     <td style={{ ...pageStyles.td, ...pageStyles.tdDateTime }}>{renderDateTime(e.submitted_at)}</td>
 

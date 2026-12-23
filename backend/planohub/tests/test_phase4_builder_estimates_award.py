@@ -838,3 +838,129 @@ async def test_builder_directory_includes_invited_builders_and_platform_ratings(
     assert proj_rating_res.json()["awarded"] is True
     assert proj_rating_res.json()["rating"]["rating"] == 5
     assert proj_rating_res.json()["ratingSummary"]["averageRating"] == 4.0
+
+
+@pytest.mark.asyncio
+async def test_received_estimates_and_comparison_include_unversioned_and_awarded_bids(
+    client: httpx.AsyncClient,
+):
+    from planohub.core.db import query_one, transaction
+
+    uid = uuid.uuid4().hex[:8]
+    async with transaction() as conn:
+        arch_org = await (
+            await conn.execute(
+                "INSERT INTO organizations (name, type) VALUES (%s, 'architect') RETURNING id",
+                (f"Rec Arch {uid}",),
+            )
+        ).fetchone()
+        b_org = await (
+            await conn.execute(
+                "INSERT INTO organizations (name, type) VALUES (%s, 'builder') RETURNING id",
+                (f"Rec Builder {uid}",),
+            )
+        ).fetchone()
+        arch = await (
+            await conn.execute(
+                "INSERT INTO users (email, role, organization_id, org_role) VALUES (%s, 'architect', %s, 'head') RETURNING id",
+                (f"rec-arch-{uid}@example.com", arch_org["id"]),
+            )
+        ).fetchone()
+        b1 = await (
+            await conn.execute(
+                "INSERT INTO users (email, role, organization_id) VALUES (%s, 'builder', %s) RETURNING id",
+                (f"rec-b1-{uid}@example.com", b_org["id"]),
+            )
+        ).fetchone()
+        # Second user in same builder org ensures no duplicate rows in received/comparison queries
+        await conn.execute(
+            "INSERT INTO users (email, role, organization_id) VALUES (%s, 'builder', %s)",
+            (f"rec-b2-{uid}@example.com", b_org["id"]),
+        )
+        await conn.execute(
+            "INSERT INTO builder_profiles (user_id, company_name) VALUES (%s, %s)",
+            (b1["id"], f"Mithran Co {uid}"),
+        )
+        proj_submit = await (
+            await conn.execute(
+                "INSERT INTO projects (name, architect_id) VALUES (%s, %s) RETURNING id",
+                (f"Submit Test {uid}", arch["id"]),
+            )
+        ).fetchone()
+        proj_legacy = await (
+            await conn.execute(
+                "INSERT INTO projects (name, architect_id) VALUES (%s, %s) RETURNING id",
+                (f"Legacy Null Ver {uid}", arch["id"]),
+            )
+        ).fetchone()
+        for proj in (proj_submit, proj_legacy):
+            await conn.execute(
+                """
+                INSERT INTO boqs (project_id, uploaded_by, file_name, file_path, version_number, parsed_data, validation_status)
+                VALUES (%s, %s, 'boq.xlsx', 'uploads/boq.xlsx', 1, '[]'::jsonb, 'validated')
+                """,
+                (proj["id"], arch["id"]),
+            )
+        await conn.execute(
+            """
+            INSERT INTO user_invites (email, role, organization_id, project_id, user_id, token, expires_at, accepted_at)
+            VALUES (%s, 'builder', %s, %s, %s, %s, NOW() + interval '7 days', NOW())
+            """,
+            (f"rec-b1-{uid}@example.com", arch_org["id"], proj_submit["id"], b1["id"], f"rec-tok-{uid}"),
+        )
+        # Legacy awarded estimate with boq_version_number = NULL
+        leg_est = await (
+            await conn.execute(
+                "INSERT INTO estimates (project_id, builder_org_id, status, boq_version_number) VALUES (%s, %s, 'awarded', NULL) RETURNING id",
+                (proj_legacy["id"], b_org["id"]),
+            )
+        ).fetchone()
+        leg_rev = await (
+            await conn.execute(
+                "INSERT INTO estimate_revisions (estimate_id, revision_number, source, pricing_snapshot, grand_total) VALUES (%s, 1, 'builder', '[]'::jsonb, 500000) RETURNING id",
+                (leg_est["id"],),
+            )
+        ).fetchone()
+        await conn.execute(
+            "INSERT INTO awards (project_id, estimate_revision_id, approved_by) VALUES (%s, %s, %s)",
+            (proj_legacy["id"], leg_rev["id"], arch["id"]),
+        )
+
+    arch_headers = {
+        "Authorization": f"Bearer {sign_auth_token(user_id=str(arch['id']), role='architect', organization_id=str(arch_org['id']), org_role='head')}"
+    }
+    b_headers = {
+        "Authorization": f"Bearer {sign_auth_token(user_id=str(b1['id']), role='builder', organization_id=str(b_org['id']))}"
+    }
+
+    # Builder submits WITHOUT boqVersionNumber -> backend resolves and saves version 1
+    sub = await client.post(
+        f"/api/builder/projects/{proj_submit['id']}/estimate",
+        json={"pricedItems": [{"id": 1, "item": "Brick", "qty": 10, "uom": "nos", "rate": 100, "total": 1000, "category": "Material"}]},
+        headers=b_headers,
+    )
+    assert sub.status_code == 200
+    est_row = await query_one("SELECT boq_version_number FROM estimates WHERE id = %s", (sub.json()["estimateId"],))
+    assert est_row is not None
+    assert est_row["boq_version_number"] == 1
+
+    # Received estimates returns single row (no duplicate from 2 builder users)
+    rec_sub = await client.get(f"/projects/{proj_submit['id']}/estimates?boqVersion=1", headers=arch_headers)
+    assert rec_sub.status_code == 200
+    assert len(rec_sub.json()) == 1
+    assert rec_sub.json()[0]["boq_version_number"] == 1
+
+    # Legacy NULL-version awarded estimate appears in received (unfiltered AND latest version) & comparison
+    rec_leg_all = await client.get(f"/projects/{proj_legacy['id']}/estimates", headers=arch_headers)
+    assert rec_leg_all.status_code == 200
+    assert len(rec_leg_all.json()) == 1
+    assert rec_leg_all.json()[0]["status"] == "awarded"
+
+    rec_leg_v1 = await client.get(f"/projects/{proj_legacy['id']}/estimates?boqVersion=1", headers=arch_headers)
+    assert rec_leg_v1.status_code == 200
+    assert len(rec_leg_v1.json()) == 1
+
+    comp_leg = await client.get(f"/projects/{proj_legacy['id']}/comparison", headers=arch_headers)
+    assert comp_leg.status_code == 200
+    assert len(comp_leg.json()) == 1
+    assert comp_leg.json()[0]["builder_name"] == f"Mithran Co {uid}"

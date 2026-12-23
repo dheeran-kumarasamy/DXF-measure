@@ -75,10 +75,10 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       id: "arch-tools",
       label: "Rates & Governance",
       items: [
-        { label: "PWD SOR Estimation", path: "/architect/estimation", icon: <Calculator size={16} /> },
         { label: "TN Material Prices", path: "/architect/prices", icon: <TrendingUp size={16} /> },
         { label: "Builder Directory", path: "/architect/builders", icon: <Users size={16} /> },
         { label: "Audit Trail", path: "/architect/audit", icon: <ClipboardCheck size={16} /> },
+        { label: "PWD SOR Estimation", path: "/architect/estimation", icon: <Calculator size={16} /> },
       ],
     },
   ],
@@ -98,9 +98,9 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       id: "builder-tools",
       label: "Reference & Profile",
       items: [
-        { label: "PWD SOR Estimation", path: "/builder/estimation", icon: <Calculator size={16} /> },
         { label: "TN Material Prices", path: "/builder/prices", icon: <TrendingUp size={16} /> },
         { label: "Company Profile", path: "/builder/profile", icon: <Building2 size={16} />, matchPrefixes: ["/builder/profile/setup"] },
+        { label: "PWD SOR Estimation", path: "/builder/estimation", icon: <Calculator size={16} /> },
       ],
     },
   ],

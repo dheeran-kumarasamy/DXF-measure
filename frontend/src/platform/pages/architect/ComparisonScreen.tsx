@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
-import { Star } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Award, Star } from "lucide-react";
 import { apiUrl } from "../../services/api";
-import { pageStyles } from "../../layouts/pageStyles";
 import { formatINR } from "../../services/currency";
+import { StatusPill } from "../../components/ui/StatusPill";
 import {
   BuilderRatingModal,
   type BuilderRatingRecord,
@@ -11,6 +11,7 @@ import {
 interface ComparisonRow {
   builder_org_id: string;
   builder_name?: string | null;
+  boq_version_number?: number | null;
   revision_id: string;
   revision_number: number;
   margin_percent: number;
@@ -19,15 +20,42 @@ interface ComparisonRow {
   awarded_revision_id?: string | null;
 }
 
-export default function ComparisonScreen({ projectId }: { projectId: string }) {
+export default function ComparisonScreen({
+  projectId,
+  embedded = false,
+}: {
+  projectId: string;
+  embedded?: boolean;
+}) {
   const [data, setData] = useState<ComparisonRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [awarding, setAwarding] = useState<string | null>(null);
   const [existingRating, setExistingRating] = useState<BuilderRatingRecord | null>(null);
   const [ratingModalOpen, setRatingModalOpen] = useState(false);
   const token = localStorage.getItem("token") || "";
 
-  async function fetchProjectRating() {
+  const fetchComparison = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(apiUrl(`/projects/${projectId}/comparison`), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to load bid comparison");
+      }
+      setData(Array.isArray(json) ? json : []);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load bid comparison");
+      setData([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId, token]);
+
+  const fetchProjectRating = useCallback(async () => {
     try {
       const res = await fetch(
         apiUrl(`/api/builder/projects/${encodeURIComponent(projectId)}/rating`),
@@ -41,29 +69,12 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
     } catch {
       // Non-fatal
     }
-  }
+  }, [projectId, token]);
 
   useEffect(() => {
-    async function fetchComparison() {
-      try {
-        const res = await fetch(
-          apiUrl(`/projects/${projectId}/comparison`),
-          {
-            headers: { Authorization: `Bearer ${token}` },
-          }
-        );
-        const json = await res.json();
-        setData(json);
-      } catch (err) {
-        console.error("Failed to load comparison", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchComparison();
+    void fetchComparison();
     void fetchProjectRating();
-  }, [projectId, token]);
+  }, [fetchComparison, fetchProjectRating]);
 
   async function handleAward(revisionId: string) {
     const awardedRevisionId = data.find((row) => row.awarded_revision_id)?.awarded_revision_id || null;
@@ -77,26 +88,22 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
     try {
       setAwarding(revisionId);
 
-      const res = await fetch(
-        apiUrl(`/projects/${projectId}/award`),
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ estimateRevisionId: revisionId }),
-        }
-      );
+      const res = await fetch(apiUrl(`/projects/${projectId}/award`), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ estimateRevisionId: revisionId }),
+      });
 
       const json = await res.json();
-
       if (!res.ok) throw new Error(json.error || "Award failed");
 
-      alert(json.replaced ? "Award updated successfully" : "Project awarded successfully");
-      window.location.reload();
+      await fetchComparison();
+      await fetchProjectRating();
     } catch (err: any) {
-      alert(err.message);
+      alert(err.message || "Award failed");
     } finally {
       setAwarding(null);
     }
@@ -107,90 +114,139 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
     ? data.find((row) => row.revision_id === awardedRevisionId) || null
     : null;
 
-  if (loading) {
-    return (
-      <div className="architect-theme architect-page" style={pageStyles.page}>
-        <p style={{ color: "var(--muted)", fontSize: "18px" }}>Loading comparison…</p>
+  const content = (
+    <div className="panel p-5 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          {!embedded ? (
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b] mb-1">
+              PlanOHub.in · Architect Workspace
+            </div>
+          ) : null}
+          <h2 className="text-lg sm:text-xl font-bold tracking-[-0.01em] text-[#1e293b]">
+            Builder Bid Ranking
+          </h2>
+          <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+            Submitted estimates ranked lowest to highest by grand total.
+          </p>
+        </div>
+        <StatusPill variant={data.length > 0 ? "accent" : "neutral"}>
+          {data.length} Bid{data.length === 1 ? "" : "s"}
+        </StatusPill>
       </div>
-    );
-  }
 
-  return (
-    <div className="architect-theme architect-page" style={pageStyles.page}>
-      <div className="architect-surface" style={pageStyles.card}>
-        <h2 style={pageStyles.title}>Builder Comparison</h2>
-
-        {awardedRow ? (
-          <div className="mb-4 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-sm font-semibold text-emerald-900">
+      {awardedRow ? (
+        <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-emerald-900">
+            <Award size={16} className="shrink-0 text-emerald-700" />
+            <span>
               Currently awarded builder:{" "}
               <strong>{awardedRow.builder_name || awardedRow.builder_org_id}</strong>
-              {existingRating?.rating != null ? (
-                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#1e293b]">
-                  <Star size={12} className="fill-[#f97316] text-[#f97316]" />
-                  {existingRating.rating}/5
-                </span>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              className="posh-btn-olive !min-h-[36px] !px-4 text-xs shrink-0"
-              onClick={() => setRatingModalOpen(true)}
-            >
-              <Star size={13} />
-              {existingRating ? "Edit Builder Rating" : "Rate Awarded Builder"}
-            </button>
+            </span>
+            {existingRating?.rating != null ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#1e293b] tabular-mono">
+                <Star size={12} className="fill-[#f97316] text-[#f97316]" />
+                {existingRating.rating}/5
+              </span>
+            ) : null}
           </div>
-        ) : null}
+          <button
+            type="button"
+            className="posh-btn-olive !min-h-[36px] !px-4 text-xs shrink-0"
+            onClick={() => setRatingModalOpen(true)}
+          >
+            <Star size={13} />
+            {existingRating ? "Edit Builder Rating" : "Rate Awarded Builder"}
+          </button>
+        </div>
+      ) : null}
 
-        <div style={{ overflowX: "auto" }}>
-          <table style={pageStyles.table}>
+      {loading ? (
+        <div className="py-8 text-center text-sm font-medium text-[#64748b]">
+          Loading bid comparison...
+        </div>
+      ) : error ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+          {error}
+        </div>
+      ) : data.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#1e293b]/15 bg-[#f8fafc] px-4 py-8 text-center text-sm font-medium text-[#64748b]">
+          No submitted estimates for this project yet. Once builders submit BOQ pricing, bids will appear here ranked by total cost.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[#1e293b]/10 bg-white">
+          <table className="w-full min-w-[680px] border-collapse text-left">
             <thead>
-              <tr>
-                <th style={pageStyles.th}>Rank</th>
-                <th style={pageStyles.th}>Builder</th>
-                <th style={pageStyles.th}>Revision</th>
-                <th style={pageStyles.th}>Margin %</th>
-                <th style={pageStyles.th}>Grand Total</th>
-                <th style={pageStyles.th}>Action</th>
+              <tr className="bg-[#f8fafc] border-b border-[#1e293b]/10">
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Rank</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Builder</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">BOQ</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Revision</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] text-right">Margin %</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] text-right">Grand Total</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Action</th>
               </tr>
             </thead>
-
-            <tbody>
+            <tbody className="divide-y divide-[#1e293b]/10">
               {data.map((row, idx) => {
                 const isLowest = row.rank === 1;
+                const isAwarded = row.revision_id === awardedRevisionId;
 
                 return (
                   <tr
                     key={row.revision_id}
-                    style={{
-                      ...(idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd),
-                      ...(isLowest ? { backgroundColor: "#f0fdfa" } : {}),
-                    }}
+                    className={
+                      isAwarded
+                        ? "bg-emerald-50/60"
+                        : isLowest
+                          ? "bg-[#f8fafc]"
+                          : idx % 2 === 0
+                            ? "bg-white"
+                            : "bg-[#f8fafc]/40"
+                    }
                   >
-                    <td style={{ ...pageStyles.td, fontWeight: 600 }}>#{row.rank}</td>
-                    <td style={pageStyles.td}>{row.builder_name || row.builder_org_id}</td>
-                    <td style={pageStyles.td}>Rev {row.revision_number}</td>
-                    <td style={pageStyles.td}>{row.margin_percent}%</td>
-                    <td style={{ ...pageStyles.td, fontWeight: 500 }}>
+                    <td className="px-4 py-3 text-sm font-extrabold tabular-mono text-[#1e293b]">
+                      #{row.rank}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-[#1e293b] break-words">
+                          {row.builder_name || row.builder_org_id}
+                        </span>
+                        {isLowest ? <StatusPill variant="success">Lowest Bid</StatusPill> : null}
+                        {isAwarded ? <StatusPill variant="accent">Awarded</StatusPill> : null}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-sm font-medium tabular-mono text-[#475569]">
+                      {row.boq_version_number ? `v${row.boq_version_number}` : "Latest"}
+                    </td>
+                    <td className="px-4 py-3 text-sm font-medium tabular-mono text-[#475569]">
+                      Rev {row.revision_number}
+                    </td>
+                    <td className="px-4 py-3 text-sm font-medium tabular-mono text-[#475569] text-right">
+                      {row.margin_percent}%
+                    </td>
+                    <td className="px-4 py-3 text-sm font-extrabold tabular-mono text-[#1e293b] text-right">
                       {formatINR(row.grand_total, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                     </td>
-                    <td style={pageStyles.td}>
+                    <td className="px-4 py-3">
                       <button
-                        disabled={awarding !== null || row.revision_id === awardedRevisionId}
+                        type="button"
+                        disabled={awarding !== null || isAwarded}
                         onClick={() => handleAward(row.revision_id)}
-                        style={{
-                          ...(isLowest ? pageStyles.primaryBtn : pageStyles.secondaryBtn),
-                          height: "36px",
-                          fontSize: "13px",
-                          ...(row.revision_id === awardedRevisionId ? { opacity: 0.55, cursor: "not-allowed" } : {}),
-                        }}
+                        className={
+                          isLowest && !isAwarded
+                            ? "posh-btn-olive !min-h-[34px] !px-3.5 text-xs whitespace-nowrap disabled:opacity-50"
+                            : "posh-btn-ghost !min-h-[34px] !px-3.5 text-xs whitespace-nowrap disabled:opacity-50"
+                        }
                       >
-                        {row.revision_id === awardedRevisionId
+                        {isAwarded
                           ? "Awarded"
                           : awarding === row.revision_id
-                          ? "Awarding…"
-                          : "Award"}
+                            ? "Awarding..."
+                            : awardedRevisionId
+                              ? "Switch Award"
+                              : "Award"}
                       </button>
                     </td>
                   </tr>
@@ -199,7 +255,7 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
             </tbody>
           </table>
         </div>
-      </div>
+      )}
 
       {awardedRow ? (
         <BuilderRatingModal
@@ -216,4 +272,7 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
       ) : null}
     </div>
   );
+
+  if (embedded) return content;
+  return <div className="architect-theme space-y-4">{content}</div>;
 }

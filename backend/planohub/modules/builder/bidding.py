@@ -726,21 +726,52 @@ async def create_or_update_estimate(
                             "Please review and confirm the architect material specification before submitting the estimate.",
                         )
 
+            effective_boq_version = (
+                boq_version_number
+                if boq_version_number is not None
+                else (
+                    int(target_boq["version_number"])
+                    if target_boq and target_boq.get("version_number") is not None
+                    else None
+                )
+            )
+
             await cur.execute(
                 """
-                SELECT id
+                SELECT id, boq_version_number
                 FROM estimates
                 WHERE project_id = %s
                   AND builder_org_id = %s
                   AND COALESCE(boq_version_number, 0) = COALESCE(%s::int, 0)
+                LIMIT 1
                 """,
-                (project_id, builder_org_id, boq_version_number),
+                (project_id, builder_org_id, effective_boq_version),
             )
             existing_est = await cur.fetchone()
+            if not existing_est and effective_boq_version is not None:
+                await cur.execute(
+                    """
+                    SELECT id, boq_version_number
+                    FROM estimates
+                    WHERE project_id = %s
+                      AND builder_org_id = %s
+                      AND boq_version_number IS NULL
+                    LIMIT 1
+                    """,
+                    (project_id, builder_org_id),
+                )
+                existing_est = await cur.fetchone()
+
             if existing_est:
                 estimate_id = str(existing_est["id"])
                 await cur.execute(
-                    "UPDATE estimates SET status = 'draft' WHERE id = %s", (estimate_id,)
+                    """
+                    UPDATE estimates
+                    SET status = 'draft',
+                        boq_version_number = COALESCE(boq_version_number, %s)
+                    WHERE id = %s
+                    """,
+                    (effective_boq_version, estimate_id),
                 )
             else:
                 await cur.execute(
@@ -749,7 +780,7 @@ async def create_or_update_estimate(
                     VALUES (%s, %s, 'draft', %s)
                     RETURNING id
                     """,
-                    (project_id, builder_org_id, boq_version_number),
+                    (project_id, builder_org_id, effective_boq_version),
                 )
                 estimate_id = str((await cur.fetchone())["id"])
 
