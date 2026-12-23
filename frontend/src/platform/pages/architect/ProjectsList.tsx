@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, Clock, FolderKanban, Plus, Ruler } from "lucide-react";
-import { pageStyles } from "../../layouts/pageStyles";
 import { apiUrl } from "../../services/api";
 import { safeReadJson } from "../../services/platformApi.js";
-import TableWrapper from "../../components/TableWrapper";
 import { KpiCard } from "../../components/ui/KpiCard";
 import { StatusPill, type StatusPillVariant } from "../../components/ui/StatusPill";
 
@@ -198,35 +196,26 @@ export default function ProjectsList() {
         )}
 
         {!loading && !error && filteredProjects.length > 0 && (
-          <TableWrapper
-            freezeHeader
-            freezeFirstColumn={false}
-            stickyHeaderTop={0}
-            style={{
-              maxHeight: "calc(100vh - 340px)",
-              overflowY: "auto",
-              overscrollBehavior: "contain",
-            }}
-          >
-            <table style={pageStyles.table}>
-              <thead>
+          <div className="max-h-[calc(100vh-340px)] overflow-auto rounded-2xl border border-[#1e293b]/10 bg-white">
+            <table className="w-full min-w-[760px] border-collapse text-left">
+              <thead className="sticky top-0 z-10 bg-[#f8fafc] border-b border-[#1e293b]/10">
                 <tr>
-                  <th style={pageStyles.th}>Project Name</th>
-                  <th style={pageStyles.th}>Block Name</th>
-                  <th style={pageStyles.th}>Project Type</th>
-                  <th style={pageStyles.th}>BOQ Workflow Status</th>
-                  <th style={pageStyles.th}>Next Action</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Project Name</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Block Name</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Project Type</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">BOQ Workflow Status</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Next Action</th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredProjects.map((p) => {
+              <tbody className="divide-y divide-[#1e293b]/10">
+                {filteredProjects.map((p, idx) => {
                   const badge = renderBoqStageBadge(p);
                   const needsTakeoff = !p.boq_id && !p.latest_boq_version;
                   const needsValidation =
                     String(p.boq_validation_status || "").toLowerCase() === "pending_validation";
                   return (
-                    <tr key={p.id}>
-                      <td style={pageStyles.td}>
+                    <tr key={p.id} className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]/60"}>
+                      <td className="px-4 py-3 text-sm break-words">
                         <a
                           href="#"
                           className="font-semibold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 hover:text-[#f97316]"
@@ -238,16 +227,20 @@ export default function ProjectsList() {
                           {p.name}
                         </a>
                       </td>
-                      <td style={pageStyles.td}>{p.block_name || "-"}</td>
-                      <td style={pageStyles.td}>{formatProjectType(p.building_type)}</td>
-                      <td style={pageStyles.td}>
+                      <td className="px-4 py-3 text-sm font-medium text-[#475569] break-words">
+                        {p.block_name || "—"}
+                      </td>
+                      <td className="px-4 py-3 text-sm font-medium text-[#475569]">
+                        {formatProjectType(p.building_type)}
+                      </td>
+                      <td className="px-4 py-3">
                         <StatusPill variant={badge.variant}>{badge.label}</StatusPill>
                       </td>
-                      <td style={pageStyles.td}>
+                      <td className="px-4 py-3">
                         {needsTakeoff ? (
                           <button
                             type="button"
-                            className="posh-btn-olive !min-h-[34px] !px-3 text-xs"
+                            className="posh-btn-olive !min-h-[34px] !px-3 text-xs whitespace-nowrap"
                             onClick={() => navigate(`/architect/project/${p.id}/takeoff`)}
                           >
                             Upload DXF &amp; Takeoff
@@ -255,7 +248,7 @@ export default function ProjectsList() {
                         ) : needsValidation ? (
                           <button
                             type="button"
-                            className="rounded-lg bg-[#f97316] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#ea580c]"
+                            className="rounded-lg bg-[#f97316] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#ea580c] whitespace-nowrap"
                             onClick={() => navigate(`/architect/project/${p.id}/validate-boq`)}
                           >
                             Validate BOQ
@@ -263,7 +256,7 @@ export default function ProjectsList() {
                         ) : (
                           <button
                             type="button"
-                            className="posh-btn-charcoal !min-h-[34px] !px-3 text-xs"
+                            className="posh-btn-charcoal !min-h-[34px] !px-3 text-xs whitespace-nowrap"
                             onClick={() => navigate(`/architect/project/${p.id}`)}
                           >
                             Send / Review Bids
@@ -275,7 +268,7 @@ export default function ProjectsList() {
                 })}
               </tbody>
             </table>
-          </TableWrapper>
+          </div>
         )}
       </div>
     </div>

@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
-import { pageStyles } from "../../layouts/pageStyles";
+import { ArrowLeft, Calculator, Copy, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import TableWrapper from "../../components/TableWrapper";
+import { StatusPill } from "../../components/ui/StatusPill";
 import * as api from "./estimation.api";
 import type { BOQProject, RateTemplate } from "./types";
 import { useAuth } from "../../auth/AuthContext";
@@ -1107,9 +1108,39 @@ export default function BOQWorkspacePage() {
   const stickyTableHeaderTop = 0;
   const stickyStageTop = stickyTableHeaderTop + 38;
   const stickyTableHeaderStyle: React.CSSProperties = {
-    ...pageStyles.th,
+    position: "sticky",
     top: stickyTableHeaderTop,
     zIndex: 12,
+    padding: "11px 12px",
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.12em",
+    color: "#475569",
+    background: "#f8fafc",
+    borderBottom: "1px solid rgba(30, 41, 59, 0.12)",
+    textAlign: "left",
+    whiteSpace: "nowrap",
+  };
+  const boqCellStyle: React.CSSProperties = {
+    padding: "10px 12px",
+    borderBottom: "1px solid rgba(30, 41, 59, 0.08)",
+    verticalAlign: "middle",
+    color: "#1e293b",
+    fontSize: 13.5,
+    overflowWrap: "anywhere",
+  };
+  const boqControlStyle: React.CSSProperties = {
+    width: "100%",
+    minHeight: 38,
+    padding: "7px 10px",
+    borderRadius: 10,
+    border: "1px solid rgba(30, 41, 59, 0.14)",
+    background: "#ffffff",
+    color: "#1e293b",
+    fontSize: 13.5,
+    outline: "none",
+    boxSizing: "border-box",
   };
   const boqGuidancePayload: api.BoqMaterialGuidanceInput = {
     materialSpecification,
@@ -1786,9 +1817,9 @@ export default function BOQWorkspacePage() {
 
   if (loading) {
     return (
-      <div style={{ ...pageStyles.page, alignItems: "flex-start", paddingTop: 32 }}>
-        <div style={{ ...pageStyles.card, width: "min(1200px, 100%)" }}>
-          <p style={{ textAlign: "center", color: "var(--muted)", padding: 40 }}>Loading project...</p>
+      <div className="space-y-4">
+        <div className="panel p-10 text-center text-sm font-medium text-[#64748b]">
+          Loading project...
         </div>
       </div>
     );
@@ -1796,94 +1827,54 @@ export default function BOQWorkspacePage() {
 
   if (!project) {
     return (
-      <div style={{ ...pageStyles.page, alignItems: "flex-start", paddingTop: 32 }}>
-        <div style={{ ...pageStyles.card, width: "min(1200px, 100%)" }}>
-          <p style={{ textAlign: "center", color: "#dc2626", padding: 40 }}>Project not found</p>
-          <button style={pageStyles.primaryBtn} onClick={() => navigate(backPath)}>Back to Projects</button>
+      <div className="space-y-4">
+        <div className="panel p-10 text-center space-y-4">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · PWD SOR Estimation
+          </div>
+          <p className="text-base font-semibold text-red-700">Project not found</p>
+          <div className="flex justify-center">
+            <button type="button" className="posh-btn-olive" onClick={() => navigate(backPath)}>
+              <ArrowLeft className="h-4 w-4" />
+              Back to Projects
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  // Architect lavender palette (shared with ArchitectDashboard & ProjectDetailsPage).
-  const archPalette = isArchitectFlow
-    ? {
-        heroBg: "linear-gradient(120deg, rgba(243, 232, 255, 0.95), rgba(248, 252, 255, 0.9))",
-        bandBg: "#faf5ff",
-        border: "#e5d7f7",
-        ink: "#1a1626",
-        inkStrong: "#3f2d5c",
-        muted: "#6b5b7f",
-      }
-    : null;
-
-  const shellExtra: React.CSSProperties = archPalette
-    ? { border: `1px solid ${archPalette.border}`, padding: 0 }
-    : {};
-
-  const headerExtra: React.CSSProperties = archPalette
-    ? {
-        background: archPalette.heroBg,
-        borderBottom: `1px solid ${archPalette.border}`,
-        padding: "1.1rem 1.35rem",
-        margin: 0,
-      }
-    : {};
-
-  const detailBandStyle: React.CSSProperties = archPalette
-    ? {
-        marginTop: 0,
-        padding: "16px 1.35rem 18px",
-        border: "none",
-        borderBottom: `1px solid ${archPalette.border}`,
-        borderRadius: 0,
-        background: archPalette.bandBg,
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-        gap: 14,
-      }
-    : {
-        marginTop: 16,
-        padding: 16,
-        border: "1px solid var(--border)",
-        borderRadius: 12,
-        background: "#f8fafc",
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-        gap: 12,
-      };
-
-  const bodyPadStyle: React.CSSProperties = archPalette
-    ? { padding: "1rem 1.35rem 1.35rem" }
-    : {};
-
   return (
-    <div style={{ ...pageStyles.page, alignItems: "flex-start", paddingTop: 24 }}>
-      <div
-        className={archPalette ? "architect-theme architect-surface" : undefined}
-        style={{ ...pageStyles.card, width: "min(1200px, 100%)", ...shellExtra }}
-      >
-        <div style={{ ...pageStyles.header, display: "block", ...headerExtra }}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 8 }}>
+    <div className="space-y-4">
+      {/* Header Panel */}
+      <div className="panel p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+                PlanOHub.in · PWD SOR Estimation
+              </span>
+              {viewVersionNumber ? (
+                <StatusPill variant="neutral">v{viewVersionNumber}</StatusPill>
+              ) : null}
+              {isReadOnlyView ? <StatusPill variant="warning">Read Only</StatusPill> : null}
+            </div>
+            <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b] break-words">
+              Bill of Quantity (BOQ)
+            </h1>
+            {project?.client_name ? (
+              <p className="mt-1.5 text-sm text-[#64748b] break-words">
+                {project.client_name} — {project.project_location || "No location"}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {isArchitectFlow && isViewMode && hasExistingBoq ? (
-              <div style={{ display: "flex", flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <>
                 <button
                   type="button"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 8,
-                    height: 38,
-                    padding: "0 14px",
-                    background: "#ffffff",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: 6,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: "#0f172a",
-                    cursor: "pointer",
-                    boxShadow: "0 1px 3px rgba(15, 23, 42, 0.10)",
-                  }}
+                  className="posh-btn-ghost"
                   onClick={async () => {
                     if (!projectId || !boqApiProjectId) {
                       alert("Unable to resolve project for cloning.");
@@ -1915,153 +1906,78 @@ export default function BOQWorkspacePage() {
                   disabled={submitting || loading}
                   title="Save the items currently shown as a brand new BOQ version"
                 >
-                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    {/* 2x2 grid (green tint) + overlapping copy mark */}
-                    <rect x="2" y="2" width="9" height="9" rx="1" fill="#16a34a" opacity="0.18" stroke="#16a34a" strokeWidth="1.2" />
-                    <rect x="13" y="2" width="9" height="9" rx="1" fill="#16a34a" opacity="0.18" stroke="#16a34a" strokeWidth="1.2" />
-                    <rect x="2" y="13" width="9" height="9" rx="1" fill="#16a34a" opacity="0.18" stroke="#16a34a" strokeWidth="1.2" />
-                    <rect x="13" y="13" width="9" height="9" rx="1" fill="#16a34a" opacity="0.18" stroke="#16a34a" strokeWidth="1.2" />
-                    <g stroke="#15803d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
-                      <rect x="14.5" y="14.5" width="6.5" height="6.5" rx="1" />
-                      <polyline points="13,17 13,13 17,13" />
-                    </g>
-                  </svg>
+                  <Copy className="h-4 w-4" />
                   <span>Clone</span>
                 </button>
                 {isReadOnlyView ? (
                   <button
                     type="button"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 8,
-                      height: 38,
-                      padding: "0 14px",
-                      background: "#ffffff",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 6,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: "#0f172a",
-                      cursor: "pointer",
-                      boxShadow: "0 1px 3px rgba(15, 23, 42, 0.10)",
-                    }}
+                    className="posh-btn-olive"
                     onClick={() => setIsEditingBoq(true)}
                     title="Edit the items in this BOQ version in place"
                   >
-                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      {/* 2x2 grid (blue tint) + pencil overlay */}
-                      <rect x="2" y="2" width="9" height="9" rx="1" fill="#2563eb" opacity="0.18" stroke="#2563eb" strokeWidth="1.2" />
-                      <rect x="13" y="2" width="9" height="9" rx="1" fill="#2563eb" opacity="0.18" stroke="#2563eb" strokeWidth="1.2" />
-                      <rect x="2" y="13" width="9" height="9" rx="1" fill="#2563eb" opacity="0.18" stroke="#2563eb" strokeWidth="1.2" />
-                      <rect x="13" y="13" width="9" height="9" rx="1" fill="#2563eb" opacity="0.18" stroke="#2563eb" strokeWidth="1.2" />
-                      <g stroke="#1d4ed8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
-                        {/* Pencil body */}
-                        <line x1="14" y1="20" x2="20.5" y2="13.5" />
-                        {/* Pencil tip */}
-                        <polyline points="14,20 13.2,21.8 15,21" />
-                      </g>
-                    </svg>
+                    <Pencil className="h-4 w-4" />
                     <span>Amend</span>
                   </button>
                 ) : null}
-              </div>
+              </>
             ) : null}
-            <div style={{ flex: 1 }} />
-          </div>
-          <h1
-            style={{
-              ...pageStyles.title,
-              fontSize: 22,
-              textAlign: "center",
-              margin: 0,
-              color: archPalette?.inkStrong,
-              letterSpacing: "-0.3px",
-            }}
-          >
-            Bill of Quantity (BOQ)
-            {viewVersionNumber ? (
-              <span style={{ marginLeft: 8, fontSize: 14, color: archPalette?.muted, fontWeight: 600 }}>
-                — v{viewVersionNumber}
-              </span>
-            ) : null}
-          </h1>
-          {project?.client_name && (
-            <p
-              style={{
-                ...pageStyles.subtitle,
-                margin: "6px 0 0",
-                textAlign: "center",
-                color: archPalette?.muted,
-              }}
+            <button
+              type="button"
+              className="posh-btn-ghost"
+              onClick={() => navigate(isArchitectFlow ? projectViewPath : backPath)}
             >
-              {project.client_name} — {project.project_location || "No location"}
-            </p>
-          )}
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back</span>
+            </button>
+          </div>
         </div>
-        <div style={detailBandStyle}>
+
+        {/* Project Details Band */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-4">
           {projectDetails.map((detail) => (
-            <div key={detail.label} style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: archPalette ? archPalette.muted : "#64748b",
-                  textTransform: "uppercase",
-                  letterSpacing: 0.4,
-                }}
-              >
+            <div key={detail.label} className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
                 {detail.label}
               </div>
-              <div
-                style={{
-                  marginTop: 4,
-                  color: archPalette ? archPalette.ink : "#0f172a",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  overflowWrap: "anywhere",
-                }}
-              >
+              <div className="mt-1 text-sm font-semibold text-[#1e293b] break-words">
                 {detail.value}
               </div>
             </div>
           ))}
         </div>
-        <div style={bodyPadStyle}>
-        {boqError && <div style={{ ...pageStyles.error, marginTop: 12 }}>{boqError}</div>}
+      </div>
+
+      {/* Main BOQ Workspace Panel */}
+      <div className="panel p-5 sm:p-6 space-y-4">
+        {boqError ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 break-words">
+            {boqError}
+          </div>
+        ) : null}
+
         {!isViewMode && isEditingBoq && lastAutoSavedAt ? (
-          <div style={{ marginTop: 10, color: restoredFromAutoSave ? "#0f766e" : "#64748b", fontSize: 12, fontWeight: restoredFromAutoSave ? 600 : 500 }}>
+          <div
+            className={`rounded-xl border px-4 py-2.5 text-xs sm:text-[13px] ${
+              restoredFromAutoSave
+                ? "border-emerald-200 bg-emerald-50 font-semibold text-emerald-800"
+                : "border-[#1e293b]/10 bg-[#f8fafc] font-medium text-[#64748b]"
+            }`}
+          >
             {restoredFromAutoSave
               ? `Restored auto-saved BOQ draft from ${formatDate(new Date(lastAutoSavedAt))} | `
               : ""}
             Auto-saved every 30 seconds. Last saved at {formatDate(new Date(lastAutoSavedAt))}
           </div>
         ) : null}
-        <div
-          style={{
-            position: "sticky",
-            top: 0,
-            zIndex: 18,
-            background: archPalette ? "#ffffff" : "var(--card, #ffffff)",
-            paddingTop: 8,
-          }}
-        >
-          <div
-            style={{
-              marginTop: 16,
-              padding: "10px 12px",
-              background: archPalette ? archPalette.bandBg : "#f8fafc",
-              border: `1px solid ${archPalette ? archPalette.border : "var(--border)"}`,
-              borderRadius: 10,
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              alignItems: "end",
-              gap: 10,
-              boxShadow: "0 3px 10px rgba(15, 23, 42, 0.05)",
-            }}
-          >
-            <label style={{ display: "grid", gap: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: archPalette ? archPalette.inkStrong : "#0f172a" }}>Search</span>
+
+        {/* Sticky Search / Filter & Bulk Actions */}
+        <div className="sticky top-0 z-[18] space-y-3 bg-white pt-1 pb-1">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-4">
+            <label className="grid gap-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Search
+              </span>
               <input
                 type="text"
                 value={searchText}
@@ -2072,16 +1988,14 @@ export default function BOQWorkspacePage() {
                 }}
                 disabled={Boolean(activeFilterText)}
                 placeholder="Highlight matching item text"
-                style={{
-                  ...pageStyles.input,
-                  width: "100%",
-                  fontSize: 13,
-                  opacity: activeFilterText ? 0.55 : 1,
-                }}
+                className="posh-input w-full"
+                style={{ opacity: activeFilterText ? 0.55 : 1 }}
               />
             </label>
-            <label style={{ display: "grid", gap: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: archPalette ? archPalette.inkStrong : "#0f172a" }}>Filter</span>
+            <label className="grid gap-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Filter
+              </span>
               <input
                 type="text"
                 value={filterText}
@@ -2092,35 +2006,18 @@ export default function BOQWorkspacePage() {
                 }}
                 disabled={Boolean(activeSearchText)}
                 placeholder="Hide non-matching items"
-                style={{
-                  ...pageStyles.input,
-                  width: "100%",
-                  fontSize: 13,
-                  opacity: activeSearchText ? 0.55 : 1,
-                }}
+                className="posh-input w-full"
+                style={{ opacity: activeSearchText ? 0.55 : 1 }}
               />
             </label>
-            <div style={{ fontSize: 12, color: archPalette ? archPalette.muted : "#64748b", lineHeight: 1.5 }}>
+            <div className="text-[13px] leading-relaxed text-[#64748b] md:pb-1">
               Search highlights matching line items. Filter hides every row that does not match.
             </div>
           </div>
 
           {isEditingBoq && selectedIndices.size > 0 ? (
-            <div
-              style={{
-                marginTop: 10,
-                padding: "7px 10px",
-                background: archPalette ? archPalette.bandBg : "#f8fafc",
-                border: `1px solid ${archPalette ? archPalette.border : "var(--border)"}`,
-                borderRadius: 10,
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                flexWrap: "wrap",
-                boxShadow: "0 3px 10px rgba(15, 23, 42, 0.05)",
-              }}
-            >
-              <span style={{ fontSize: 13, fontWeight: 700, color: archPalette ? archPalette.inkStrong : "#0f172a" }}>
+            <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] px-4 py-2.5 shadow-sm">
+              <span className="text-[13px] font-bold text-[#1e293b] tabular-mono">
                 {selectedIndices.size} selected
               </span>
               <ExcelIconButton
@@ -2176,17 +2073,7 @@ export default function BOQWorkspacePage() {
               />
               <button
                 type="button"
-                style={{
-                  marginLeft: "auto",
-                  background: "transparent",
-                  border: "none",
-                  color: archPalette ? archPalette.muted : "#64748b",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  textDecoration: "underline",
-                  padding: "4px 8px",
-                }}
+                className="ml-auto bg-transparent border-0 text-xs font-semibold text-[#64748b] hover:text-[#1e293b] underline cursor-pointer px-2 py-1"
                 onClick={() => setSelectedIndices(new Set())}
               >
                 Clear selection
@@ -2194,181 +2081,198 @@ export default function BOQWorkspacePage() {
             </div>
           ) : null}
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap", marginBottom: "0.5rem" }}>
-          <span style={{ fontSize: 12, color: archPalette ? archPalette.muted : "#64748b", fontWeight: 600 }}>BOQ source:</span>
+
+        {/* Source Legend */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+            BOQ Source:
+          </span>
           <span
+            className="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold"
             style={{
-              fontSize: 12,
-              padding: "2px 8px",
-              borderRadius: 999,
               background: boqSourceLegend.architectAdditional.badgeBg,
               color: boqSourceLegend.architectAdditional.badgeText,
-              fontWeight: 600,
             }}
           >
             {boqSourceLegend.architectAdditional.label}
           </span>
           <span
+            className="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold"
             style={{
-              fontSize: 12,
-              padding: "2px 8px",
-              borderRadius: 999,
               background: boqSourceLegend.builderAdditional.badgeBg,
               color: boqSourceLegend.builderAdditional.badgeText,
-              fontWeight: 600,
             }}
           >
             {boqSourceLegend.builderAdditional.label}
           </span>
         </div>
-        <div style={{ margin: "24px 0" }}>
+
+        {/* Main BOQ Table */}
+        <div>
           <TableWrapper
             stickyHeaderTop={stickyTableHeaderTop}
             style={{
-              maxHeight: "calc(100vh - 320px)",
+              maxHeight: "calc(100vh - 300px)",
               overflowY: "auto",
               overscrollBehavior: "contain",
+              borderRadius: "16px",
+              border: "1px solid rgba(30, 41, 59, 0.10)",
+              background: "#ffffff",
+              marginBottom: 0,
             }}
           >
-            <table style={{ ...pageStyles.table, fontSize: 13 }}>
-            <thead>
-              <tr>
-                {isEditingBoq ? <th style={{ ...stickyTableHeaderStyle, width: 36, textAlign: "center" }} aria-label="Select" /> : null}
-                <th style={{ ...stickyTableHeaderStyle, width: 50 }}>#</th>
-                <th style={stickyTableHeaderStyle}>Item Name</th>
-                <th style={{ ...stickyTableHeaderStyle, width: 80 }}>Qty</th>
-                <th style={{ ...stickyTableHeaderStyle, width: 80 }}>UOM</th>
-                {showRateColumns && <th style={{ ...stickyTableHeaderStyle, width: 100 }}>Rate</th>}
-                {showRateColumns && <th style={{ ...stickyTableHeaderStyle, width: 110 }}>Amount</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {visibleBoqRows.length === 0 && (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+              <thead>
                 <tr>
-                  <td colSpan={(showRateColumns ? 6 : 4) + (isEditingBoq ? 1 : 0)} style={pageStyles.empty}>
-                    {activeFilterText
-                      ? "No BOQ items match the current filter."
-                      : isViewMode
-                      ? "No submitted BOQ rows to display."
-                      : "No BOQ rows available."}
-                  </td>
+                  {isEditingBoq ? (
+                    <th style={{ ...stickyTableHeaderStyle, width: 42, textAlign: "center" }} aria-label="Select" />
+                  ) : null}
+                  <th style={{ ...stickyTableHeaderStyle, width: 58, textAlign: "center" }}>#</th>
+                  <th style={stickyTableHeaderStyle}>Item Name</th>
+                  <th style={{ ...stickyTableHeaderStyle, width: 100 }}>Qty</th>
+                  <th style={{ ...stickyTableHeaderStyle, width: 104 }}>UOM</th>
+                  {showRateColumns ? (
+                    <th style={{ ...stickyTableHeaderStyle, width: 120, textAlign: "right" }}>Rate</th>
+                  ) : null}
+                  {showRateColumns ? (
+                    <th style={{ ...stickyTableHeaderStyle, width: 130, textAlign: "right" }}>Amount</th>
+                  ) : null}
                 </tr>
-              )}
-              {tableRows.map((entry, entryIndex) => {
-                if (entry.type === "stage") {
-                  const stageState = stageSelectionState(entry.stageName);
-                  return (
-                    <tr key={`stage-${entry.stageName}`}>
-                      {isEditingBoq ? (
+              </thead>
+              <tbody>
+                {visibleBoqRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={(showRateColumns ? 6 : 4) + (isEditingBoq ? 1 : 0)}
+                      className="px-6 py-10 text-center text-sm text-[#64748b]"
+                    >
+                      {activeFilterText
+                        ? "No BOQ items match the current filter."
+                        : isViewMode
+                        ? "No submitted BOQ rows to display."
+                        : "No BOQ rows available."}
+                    </td>
+                  </tr>
+                ) : null}
+                {tableRows.map((entry, entryIndex) => {
+                  if (entry.type === "stage") {
+                    const stageState = stageSelectionState(entry.stageName);
+                    return (
+                      <tr key={`stage-${entry.stageName}`}>
+                        {isEditingBoq ? (
+                          <td
+                            style={{
+                              ...boqCellStyle,
+                              width: 42,
+                              textAlign: "center",
+                              background: "#f1f5f9",
+                              position: "sticky",
+                              top: stickyStageTop,
+                              zIndex: 11,
+                              borderBottom: "1px solid rgba(30, 41, 59, 0.12)",
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              aria-label={`Select all rows under ${entry.stageName}`}
+                              checked={stageState === "all"}
+                              ref={(el) => {
+                                if (el) el.indeterminate = stageState === "some";
+                              }}
+                              onChange={() => toggleStageSelected(entry.stageName)}
+                            />
+                          </td>
+                        ) : null}
                         <td
+                          colSpan={showRateColumns ? 6 : 4}
                           style={{
-                            ...pageStyles.td,
-                            width: 36,
-                            textAlign: "center",
-                            background: archPalette ? archPalette.bandBg : "#f8fafc",
+                            ...boqCellStyle,
+                            background: "#f1f5f9",
+                            fontWeight: 700,
+                            color: "#1e293b",
+                            borderLeft: "3px solid #A8AE8A",
                             position: "sticky",
                             top: stickyStageTop,
-                            zIndex: 11,
+                            zIndex: 10,
+                            borderBottom: "1px solid rgba(30, 41, 59, 0.12)",
+                            fontSize: 12.5,
+                            textTransform: "uppercase",
+                            letterSpacing: "0.06em",
                           }}
                         >
-                          <input
-                            type="checkbox"
-                            aria-label={`Select all rows under ${entry.stageName}`}
-                            checked={stageState === "all"}
-                            ref={(el) => {
-                              if (el) el.indeterminate = stageState === "some";
-                            }}
-                            onChange={() => toggleStageSelected(entry.stageName)}
-                          />
+                          {entry.stageName}
                         </td>
-                      ) : null}
-                      <td
-                        colSpan={showRateColumns ? 6 : 4}
-                        style={{
-                          ...pageStyles.td,
-                          background: archPalette ? archPalette.bandBg : "#f8fafc",
-                          fontWeight: 700,
-                          color: archPalette ? archPalette.inkStrong : "#0f172a",
-                          borderLeft: archPalette ? `3px solid ${archPalette.border}` : undefined,
-                          position: "sticky",
-                          top: stickyStageTop,
-                          zIndex: 10,
-                          boxShadow: "inset 0 -1px 0 var(--border)",
-                        }}
-                      >
-                        {entry.stageName}
-                      </td>
-                    </tr>
-                  );
-                }
+                      </tr>
+                    );
+                  }
 
-                if (entry.type === "heading1" || entry.type === "heading2") {
-                  const isSubHeading = entry.type === "heading2";
-                  const selectionState =
-                    entry.type === "heading1"
-                      ? heading1SelectionState(entry.stageName, entry.heading)
-                      : heading2SelectionState(entry.stageName, entry.heading1, entry.heading);
+                  if (entry.type === "heading1" || entry.type === "heading2") {
+                    const isSubHeading = entry.type === "heading2";
+                    const selectionState =
+                      entry.type === "heading1"
+                        ? heading1SelectionState(entry.stageName, entry.heading)
+                        : heading2SelectionState(entry.stageName, entry.heading1, entry.heading);
 
-                  return (
-                    <tr key={`${entry.type}-${entry.heading}-${entryIndex}`}>
-                      {isEditingBoq ? (
-                        <td
-                          style={{
-                            ...pageStyles.td,
-                            width: 36,
-                            textAlign: "center",
-                            background: archPalette ? archPalette.bandBg : "#f8fafc",
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label={`Select all rows under ${entry.heading}`}
-                            checked={selectionState === "all"}
-                            ref={(el) => {
-                              if (el) el.indeterminate = selectionState === "some";
-                            }}
-                            onChange={() => {
-                              if (entry.type === "heading1") {
-                                toggleHeading1Selected(entry.stageName, entry.heading);
-                              } else {
-                                toggleHeading2Selected(entry.stageName, entry.heading1, entry.heading);
-                              }
-                            }}
-                          />
-                        </td>
-                      ) : null}
-                      <td
-                        colSpan={showRateColumns ? 6 : 4}
-                        style={{
-                          ...pageStyles.td,
-                          background: archPalette ? archPalette.bandBg : "#f8fafc",
-                          fontWeight: isSubHeading ? 600 : 700,
-                          color: archPalette ? archPalette.inkStrong : "#0f172a",
-                          borderLeft: archPalette ? `3px solid ${archPalette.border}` : undefined,
-                          paddingLeft: isSubHeading ? 24 : 16,
-                          boxShadow: "inset 0 -1px 0 var(--border)",
-                        }}
-                      >
-                        {entry.heading}
-                      </td>
-                    </tr>
-                  );
-                }
-
-                const { row, originalIndex, serial } = entry;
-                const sourceTone = getBoqSourceTone((row as { source?: string }).source);
-                const hiddenRowStyle: React.CSSProperties = row.hidden
-                  ? { opacity: 0.45, fontStyle: "italic", background: "#f8fafc" }
-                  : {};
-                const rowStyle: React.CSSProperties = {
-                  ...(sourceTone ? { background: sourceTone.rowBg } : {}),
-                  ...hiddenRowStyle,
-                };
-                if ("customId" in row) {
-                  return (
-                    <tr key={row.customId} style={rowStyle}>
+                    return (
+                      <tr key={`${entry.type}-${entry.heading}-${entryIndex}`}>
                         {isEditingBoq ? (
-                          <td style={{ ...pageStyles.td, width: 36, textAlign: "center" }}>
+                          <td
+                            style={{
+                              ...boqCellStyle,
+                              width: 42,
+                              textAlign: "center",
+                              background: "#f8fafc",
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              aria-label={`Select all rows under ${entry.heading}`}
+                              checked={selectionState === "all"}
+                              ref={(el) => {
+                                if (el) el.indeterminate = selectionState === "some";
+                              }}
+                              onChange={() => {
+                                if (entry.type === "heading1") {
+                                  toggleHeading1Selected(entry.stageName, entry.heading);
+                                } else {
+                                  toggleHeading2Selected(entry.stageName, entry.heading1, entry.heading);
+                                }
+                              }}
+                            />
+                          </td>
+                        ) : null}
+                        <td
+                          colSpan={showRateColumns ? 6 : 4}
+                          style={{
+                            ...boqCellStyle,
+                            background: "#f8fafc",
+                            fontWeight: isSubHeading ? 600 : 700,
+                            color: isSubHeading ? "#475569" : "#1e293b",
+                            borderLeft: isSubHeading ? "3px solid #cbd5e1" : "3px solid #788054",
+                            paddingLeft: isSubHeading ? 24 : 16,
+                            fontSize: isSubHeading ? 13 : 13.5,
+                          }}
+                        >
+                          {entry.heading}
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  const { row, originalIndex, serial } = entry;
+                  const sourceTone = getBoqSourceTone((row as { source?: string }).source);
+                  const hiddenRowStyle: React.CSSProperties = row.hidden
+                    ? { opacity: 0.45, fontStyle: "italic", background: "#f8fafc" }
+                    : {};
+                  const rowStyle: React.CSSProperties = {
+                    ...(sourceTone ? { background: sourceTone.rowBg } : {}),
+                    ...hiddenRowStyle,
+                  };
+                  if ("customId" in row) {
+                    return (
+                      <tr key={row.customId} style={rowStyle}>
+                        {isEditingBoq ? (
+                          <td style={{ ...boqCellStyle, width: 42, textAlign: "center" }}>
                             <input
                               type="checkbox"
                               aria-label={`Select row ${serial}`}
@@ -2377,35 +2281,37 @@ export default function BOQWorkspacePage() {
                             />
                           </td>
                         ) : null}
-                        <td style={{ ...pageStyles.td, textAlign: "center", fontSize: 12 }}>
+                        <td style={{ ...boqCellStyle, textAlign: "center", fontSize: 12.5, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
                           {serial}
                           {row.hidden ? <span style={{ display: "block", fontSize: 10, color: "#94a3b8" }}>hidden</span> : null}
                         </td>
-                        <td style={{ ...pageStyles.td }}>
+                        <td style={boqCellStyle}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <div style={{ flex: 1 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
                               {isEditingBoq ? (
                                 <HighlightedInput
                                   placeholder="Custom BOQ item"
-                                  style={{ ...pageStyles.input, width: "100%", fontSize: 13 }}
+                                  style={boqControlStyle}
                                   value={row.customName}
                                   query={activeSearchText}
                                   onChange={(val) => {
-                                    setBoqRows(prev => prev.map((r, i) => i === originalIndex ? { ...r, customName: val } : r));
+                                    setBoqRows((prev) =>
+                                      prev.map((r, i) => (i === originalIndex ? { ...r, customName: val } : r))
+                                    );
                                   }}
                                 />
                               ) : (
-                                <span>{renderHighlightedText(row.customName, activeSearchText)}</span>
+                                <span className="break-words">{renderHighlightedText(row.customName, activeSearchText)}</span>
                               )}
                             </div>
                           </div>
                         </td>
-                        <td style={{ ...pageStyles.td }}>
+                        <td style={boqCellStyle}>
                           {isEditingBoq ? (
                             <input
                               type="number"
                               min="0"
-                              style={{ ...pageStyles.input, width: 80, fontSize: 13 }}
+                              style={{ ...boqControlStyle, width: 84, fontVariantNumeric: "tabular-nums" }}
                               value={row.quantity}
                               ref={(el) => {
                                 quantityInputRefs.current[originalIndex] = el;
@@ -2415,42 +2321,56 @@ export default function BOQWorkspacePage() {
                                 event.preventDefault();
                                 focusNextQuantityInput(originalIndex);
                               }}
-                              onChange={e => {
+                              onChange={(e) => {
                                 const val = e.target.value;
-                                setBoqRows(prev => prev.map((r, i) => i === originalIndex ? { ...r, quantity: val } : r));
+                                setBoqRows((prev) =>
+                                  prev.map((r, i) => (i === originalIndex ? { ...r, quantity: val } : r))
+                                );
                               }}
                             />
                           ) : (
-                            <span>{row.quantity || "-"}</span>
+                            <span className="tabular-mono">{row.quantity || "-"}</span>
                           )}
                         </td>
-                        <td style={{ ...pageStyles.td }}>
+                        <td style={boqCellStyle}>
                           {isEditingBoq ? (
                             <select
-                              style={{ ...pageStyles.select, width: 80, fontSize: 13 }}
+                              style={{ ...boqControlStyle, width: 88 }}
                               value={row.uom}
-                              onChange={e => {
+                              onChange={(e) => {
                                 const val = e.target.value;
-                                setBoqRows(prev => prev.map((r, i) => i === originalIndex ? { ...r, uom: val } : r));
+                                setBoqRows((prev) =>
+                                  prev.map((r, i) => (i === originalIndex ? { ...r, uom: val } : r))
+                                );
                               }}
                             >
-                              {[row.uom, ...UOM_OPTIONS.filter(u => u !== row.uom)].map(u => (
-                                <option key={u} value={u}>{u}</option>
+                              {[row.uom, ...UOM_OPTIONS.filter((u) => u !== row.uom)].map((u) => (
+                                <option key={u} value={u}>
+                                  {u}
+                                </option>
                               ))}
                             </select>
                           ) : (
                             <span>{row.uom || "-"}</span>
                           )}
                         </td>
-                        {showRateColumns && <td style={{ ...pageStyles.td, textAlign: "right", fontFamily: "monospace" }}>{row.rate != null ? formatINR(row.rate, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>}
-                        {showRateColumns && <td style={{ ...pageStyles.td, textAlign: "right", fontFamily: "monospace", fontWeight: 600 }}>{row.amount != null ? formatINR(row.amount, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>}
+                        {showRateColumns ? (
+                          <td style={{ ...boqCellStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                            {row.rate != null ? formatINR(row.rate, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
+                          </td>
+                        ) : null}
+                        {showRateColumns ? (
+                          <td style={{ ...boqCellStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>
+                            {row.amount != null ? formatINR(row.amount, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
+                          </td>
+                        ) : null}
                       </tr>
-                  );
-                } else {
-                  return (
-                    <tr key={row.template.id} style={rowStyle}>
+                    );
+                  } else {
+                    return (
+                      <tr key={row.template.id} style={rowStyle}>
                         {isEditingBoq ? (
-                          <td style={{ ...pageStyles.td, width: 36, textAlign: "center" }}>
+                          <td style={{ ...boqCellStyle, width: 42, textAlign: "center" }}>
                             <input
                               type="checkbox"
                               aria-label={`Select row ${serial}`}
@@ -2459,21 +2379,23 @@ export default function BOQWorkspacePage() {
                             />
                           </td>
                         ) : null}
-                        <td style={{ ...pageStyles.td, textAlign: "center", fontSize: 12 }}>
+                        <td style={{ ...boqCellStyle, textAlign: "center", fontSize: 12.5, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
                           {serial}
                           {row.hidden ? <span style={{ display: "block", fontSize: 10, color: "#94a3b8" }}>hidden</span> : null}
                         </td>
-                        <td style={{ ...pageStyles.td }}>
+                        <td style={boqCellStyle}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <div style={{ flex: 1 }}>{renderHighlightedText(row.template.name, activeSearchText)}</div>
+                            <div style={{ flex: 1, minWidth: 0 }} className="break-words">
+                              {renderHighlightedText(row.template.name, activeSearchText)}
+                            </div>
                           </div>
                         </td>
-                        <td style={{ ...pageStyles.td }}>
+                        <td style={boqCellStyle}>
                           {isEditingBoq ? (
                             <input
                               type="number"
                               min="0"
-                              style={{ ...pageStyles.input, width: 80, fontSize: 13 }}
+                              style={{ ...boqControlStyle, width: 84, fontVariantNumeric: "tabular-nums" }}
                               value={row.quantity}
                               ref={(el) => {
                                 quantityInputRefs.current[originalIndex] = el;
@@ -2483,345 +2405,355 @@ export default function BOQWorkspacePage() {
                                 event.preventDefault();
                                 focusNextQuantityInput(originalIndex);
                               }}
-                              onChange={e => {
+                              onChange={(e) => {
                                 const val = e.target.value;
-                                setBoqRows(prev => prev.map((r, i) => i === originalIndex ? { ...r, quantity: val } : r));
+                                setBoqRows((prev) =>
+                                  prev.map((r, i) => (i === originalIndex ? { ...r, quantity: val } : r))
+                                );
                               }}
                             />
                           ) : (
-                            <span>{row.quantity || "-"}</span>
+                            <span className="tabular-mono">{row.quantity || "-"}</span>
                           )}
                         </td>
-                        <td style={{ ...pageStyles.td }}>
+                        <td style={boqCellStyle}>
                           {isEditingBoq ? (
                             <select
-                              style={{ ...pageStyles.select, width: 80, fontSize: 13 }}
+                              style={{ ...boqControlStyle, width: 88 }}
                               value={row.uom}
-                              onChange={e => {
+                              onChange={(e) => {
                                 const val = e.target.value;
-                                setBoqRows(prev => prev.map((r, i) => i === originalIndex ? { ...r, uom: val } : r));
+                                setBoqRows((prev) =>
+                                  prev.map((r, i) => (i === originalIndex ? { ...r, uom: val } : r))
+                                );
                               }}
                             >
-                              {[row.uom, ...UOM_OPTIONS.filter(u => u !== row.uom)].map(u => (
-                                <option key={u} value={u}>{u}</option>
+                              {[row.uom, ...UOM_OPTIONS.filter((u) => u !== row.uom)].map((u) => (
+                                <option key={u} value={u}>
+                                  {u}
+                                </option>
                               ))}
                             </select>
                           ) : (
                             <span>{row.uom || "-"}</span>
                           )}
                         </td>
-                        {showRateColumns && <td style={{ ...pageStyles.td, textAlign: "right", fontFamily: "monospace" }}>{row.rate != null ? formatINR(row.rate, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>}
-                        {showRateColumns && <td style={{ ...pageStyles.td, textAlign: "right", fontFamily: "monospace", fontWeight: 600 }}>{row.amount != null ? formatINR(row.amount, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>}
+                        {showRateColumns ? (
+                          <td style={{ ...boqCellStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                            {row.rate != null ? formatINR(row.rate, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
+                          </td>
+                        ) : null}
+                        {showRateColumns ? (
+                          <td style={{ ...boqCellStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>
+                            {row.amount != null ? formatINR(row.amount, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
+                          </td>
+                        ) : null}
                       </tr>
-                  );
-                }
-              })}
-            </tbody>
-          </table>
+                    );
+                  }
+                })}
+              </tbody>
+            </table>
           </TableWrapper>
         </div>
 
-        {isArchitectFlow && isEditingBoq ? (
-          <div
-            style={{
-              marginTop: 12,
-              padding: "12px 14px",
-              borderRadius: 10,
-              border: `1px solid ${archPalette ? archPalette.border : "var(--border)"}`,
-              background: archPalette ? "#f8f5ff" : "#f8fafc",
-              display: "grid",
-              gap: 10,
-            }}
-          >
-            <div style={{ fontWeight: 700, color: archPalette ? archPalette.inkStrong : "#0f172a" }}>
-              Material Sheet / Brand Guidance for Builders
-            </div>
-            <div style={{ fontSize: 12, color: archPalette ? archPalette.muted : "#64748b" }}>
-              This table is prefilled from the basic material cost list. Add or edit line items before saving the BOQ.
-            </div>
-            <TableWrapper style={{ maxHeight: 420, overflowY: "auto" }}>
-              <table style={{ ...pageStyles.table, margin: 0, border: "none" }}>
-                <thead>
-                  <tr>
-                    <th style={{ ...pageStyles.th, background: archPalette ? "#f0e6ff" : "#f8fafc" }}>Material</th>
-                    <th style={{ ...pageStyles.th, background: archPalette ? "#f0e6ff" : "#f8fafc" }}>Brand</th>
-                    <th style={{ ...pageStyles.th, background: archPalette ? "#f0e6ff" : "#f8fafc" }}>UOM</th>
-                    <th style={{ ...pageStyles.th, background: archPalette ? "#f0e6ff" : "#f8fafc" }}>Comments</th>
-                    <th style={{ ...pageStyles.th, width: 92, background: archPalette ? "#f0e6ff" : "#f8fafc" }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {materialGuidanceRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} style={pageStyles.empty}>
-                        No guidance rows yet. Add a line item or wait for the market-rate list to load.
-                      </td>
-                    </tr>
-                  ) : (
-                    materialGuidanceRows.map((row, index) => (
-                      <tr key={`${row.material || "guidance"}-${index}`}>
-                        <td style={pageStyles.td}>
-                          <input
-                            type="text"
-                            value={row.material}
-                            onChange={(e) => updateGuidanceRow(index, "material", e.target.value)}
-                            placeholder="Material"
-                            style={{ ...pageStyles.input, width: "100%", fontSize: 13 }}
-                          />
-                        </td>
-                        <td style={pageStyles.td}>
-                          <input
-                            type="text"
-                            value={row.brand}
-                            onChange={(e) => updateGuidanceRow(index, "brand", e.target.value)}
-                            placeholder="Brand"
-                            style={{ ...pageStyles.input, width: "100%", fontSize: 13 }}
-                          />
-                        </td>
-                        <td style={pageStyles.td}>
-                          <input
-                            type="text"
-                            value={row.uom}
-                            onChange={(e) => updateGuidanceRow(index, "uom", e.target.value)}
-                            placeholder="UOM"
-                            style={{ ...pageStyles.input, width: "100%", fontSize: 13 }}
-                          />
-                        </td>
-                        <td style={pageStyles.td}>
-                          <input
-                            type="text"
-                            value={row.comments}
-                            onChange={(e) => updateGuidanceRow(index, "comments", e.target.value)}
-                            placeholder="Optional comments"
-                            style={{ ...pageStyles.input, width: "100%", fontSize: 13 }}
-                          />
-                        </td>
-                        <td style={{ ...pageStyles.td, textAlign: "center" }}>
-                          <button
-                            type="button"
-                            onClick={() => removeGuidanceRow(index)}
-                            style={{
-                              border: "1px solid #fecaca",
-                              background: "#fff1f2",
-                              color: "#b91c1c",
-                              borderRadius: 8,
-                              padding: "6px 10px",
-                              fontSize: 12,
-                              fontWeight: 700,
-                              cursor: "pointer",
-                            }}
-                          >
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </TableWrapper>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        {/* Footer Actions & Total */}
+        {isEditingBoq ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={addGuidanceRow}
-                style={{ ...pageStyles.primaryBtn, fontSize: 13 }}
+                className="posh-btn-olive"
+                onClick={async () => {
+                  setCheckingEstimate(true);
+                  try {
+                    const templatesByName = new Map(
+                      templates.map((template) => [normalizeBoqLabel(template.name), template])
+                    );
+
+                    const updatedRows = await Promise.all(
+                      boqRows.map(async (row) => {
+                        const qty = parseFloat(row.quantity);
+                        if (!qty || isNaN(qty)) return { ...row, rate: undefined, amount: undefined };
+
+                        if ("customId" in row) {
+                          const matchedTemplate =
+                            templatesByName.get(normalizeBoqLabel(row.customName)) ||
+                            findBestTemplateForItemName(row.customName, templates);
+                          if (!matchedTemplate) {
+                            return { ...row, rate: undefined, amount: undefined };
+                          }
+
+                          try {
+                            const computed = await api.computeRate({
+                              template_id: matchedTemplate.id,
+                              location_zone_id: project.location_zone_id,
+                              conveyance_distance_km: project.default_conveyance_distance_km,
+                              terrain: project.terrain,
+                            });
+                            const rate = Number(computed.final_rate);
+                            return {
+                              ...row,
+                              rate: Number.isFinite(rate) ? rate : undefined,
+                              amount: Number.isFinite(rate) ? rate * qty : undefined,
+                            };
+                          } catch (err) {
+                            console.error("Failed to compute PWD rate for custom item:", row.customName, err);
+                            return { ...row, rate: undefined, amount: undefined };
+                          }
+                        }
+
+                        // Fetch computed PWD/SOR rate from backend rate engine.
+                        try {
+                          const computed = await api.computeRate({
+                            template_id: row.template.id,
+                            location_zone_id: project.location_zone_id,
+                            conveyance_distance_km: project.default_conveyance_distance_km,
+                            terrain: project.terrain,
+                          });
+                          const rate = Number(computed.final_rate);
+                          return {
+                            ...row,
+                            rate: Number.isFinite(rate) ? rate : undefined,
+                            amount: Number.isFinite(rate) ? rate * qty : undefined,
+                          };
+                        } catch (err) {
+                          console.error("Failed to compute PWD rate for template:", row.template.id, err);
+                          return { ...row, rate: undefined, amount: undefined };
+                        }
+                      })
+                    );
+                    setBoqRows(updatedRows);
+                    setEstimate(updatedRows.reduce((sum, r) => sum + (r.amount || 0), 0));
+                  } finally {
+                    setCheckingEstimate(false);
+                  }
+                }}
+                disabled={loading || checkingEstimate}
               >
-                + Add line item
+                <Calculator className="h-4 w-4" />
+                <span>{checkingEstimate ? "Checking..." : "Check Estimate"}</span>
               </button>
-              <input
-                type="url"
-                value={specDocumentUrl}
-                onChange={(e) => setSpecDocumentUrl(e.target.value)}
-                placeholder="Specification sheet URL (optional)"
-                style={{ ...pageStyles.input, flex: 1, minWidth: 240 }}
-              />
+              <button
+                type="button"
+                className="posh-btn-charcoal"
+                onClick={async () => {
+                  setSubmitting(true);
+                  try {
+                    if (isViewMode && projectId) {
+                      const items = boqRows
+                        .map(toSubmittedItem)
+                        .filter((row): row is api.SubmittedBOQItem => Boolean(row));
+                      // In view mode the architect is editing a specific BOQ version.
+                      // Pass that version so the backend updates it in place rather
+                      // than creating a new version.
+                      await api.updateSubmittedBOQ(
+                        boqApiProjectId,
+                        items,
+                        viewVersionNumber,
+                        boqGuidancePayload
+                      );
+                      allowDraftPersistenceRef.current = false;
+                      clearDraft(projectId);
+                      clearAllBoqDrafts();
+                      setRestoredFromAutoSave(false);
+                      setLastAutoSavedAt(null);
+                      alert("BOQ updated successfully!");
+                      setHasExistingBoq(items.length > 0);
+                      setBoqRows(mapSubmittedItemsToRows(items, templates));
+                      setIsEditingBoq(false);
+                      setEstimate(null);
+                      return;
+                    }
+
+                    if (!projectId) {
+                      alert("No project selected.");
+                      return;
+                    }
+
+                    if (!boqApiProjectId) {
+                      alert("Unable to resolve project for BOQ submission.");
+                      return;
+                    }
+
+                    const items = boqRows
+                      .map(toSubmittedItem)
+                      .filter((row): row is api.SubmittedBOQItem => Boolean(row));
+
+                    if (!items.length) {
+                      alert("Please fill in at least one item quantity before saving.");
+                      return;
+                    }
+
+                    await api.submitNewBOQ(boqApiProjectId, items, boqGuidancePayload);
+                    allowDraftPersistenceRef.current = false;
+                    clearDraft(projectId);
+                    clearAllBoqDrafts();
+                    setRestoredFromAutoSave(false);
+                    setLastAutoSavedAt(null);
+                    alert("BOQ saved successfully!");
+                    navigate(projectViewPath);
+                  } catch (err: any) {
+                    const message = String(err?.message || "Failed to save BOQ.");
+                    alert(message);
+                    console.error("Save BOQ failed:", err);
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                disabled={submitting || loading}
+              >
+                <Save className="h-4 w-4" />
+                <span>{isViewMode ? "Save Updated BOQ" : "Save BOQ"}</span>
+              </button>
             </div>
-            <div style={{ fontSize: 12, color: archPalette ? archPalette.muted : "#64748b" }}>
-              Builders must review this guidance and confirm before estimate submission.
-            </div>
+
+            {showRateColumns && estimate != null ? (
+              <div className="rounded-xl bg-[#1e293b] px-4 py-2.5 text-white flex items-center gap-3">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/70">
+                  Total Estimate
+                </span>
+                <span className="text-lg font-extrabold tabular-mono">
+                  {formatINR(estimate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            ) : null}
           </div>
         ) : null}
+      </div>
 
-        {isEditingBoq && (
-        <div style={{ display: "flex", gap: 16, marginTop: 24 }}>
-          <button
-            style={{ ...pageStyles.primaryBtn, fontSize: 15 }}
-            onClick={async () => {
-              setCheckingEstimate(true);
-              try {
-                const templatesByName = new Map(
-                  templates.map((template) => [normalizeBoqLabel(template.name), template])
-                );
-
-                const updatedRows = await Promise.all(boqRows.map(async (row) => {
-                  const qty = parseFloat(row.quantity);
-                  if (!qty || isNaN(qty)) return { ...row, rate: undefined, amount: undefined };
-
-                  if ('customId' in row) {
-                    const matchedTemplate =
-                      templatesByName.get(normalizeBoqLabel(row.customName)) ||
-                      findBestTemplateForItemName(row.customName, templates);
-                    if (!matchedTemplate) {
-                      return { ...row, rate: undefined, amount: undefined };
-                    }
-
-                    try {
-                      const computed = await api.computeRate({
-                        template_id: matchedTemplate.id,
-                        location_zone_id: project.location_zone_id,
-                        conveyance_distance_km: project.default_conveyance_distance_km,
-                        terrain: project.terrain,
-                      });
-                      const rate = Number(computed.final_rate);
-                      return {
-                        ...row,
-                        rate: Number.isFinite(rate) ? rate : undefined,
-                        amount: Number.isFinite(rate) ? rate * qty : undefined,
-                      };
-                    } catch (err) {
-                      console.error("Failed to compute PWD rate for custom item:", row.customName, err);
-                      return { ...row, rate: undefined, amount: undefined };
-                    }
-                  }
-
-                  // Fetch computed PWD/SOR rate from backend rate engine.
-                  try {
-                    const computed = await api.computeRate({
-                      template_id: row.template.id,
-                      location_zone_id: project.location_zone_id,
-                      conveyance_distance_km: project.default_conveyance_distance_km,
-                      terrain: project.terrain,
-                    });
-                    const rate = Number(computed.final_rate);
-                    return {
-                      ...row,
-                      rate: Number.isFinite(rate) ? rate : undefined,
-                      amount: Number.isFinite(rate) ? rate * qty : undefined,
-                    };
-                  } catch (err) {
-                    console.error("Failed to compute PWD rate for template:", row.template.id, err);
-                    return { ...row, rate: undefined, amount: undefined };
-                  }
-                }));
-                setBoqRows(updatedRows);
-                setEstimate(updatedRows.reduce((sum, r) => sum + (r.amount || 0), 0));
-              } finally {
-                setCheckingEstimate(false);
-              }
-            }}
-            disabled={loading || checkingEstimate}
-          >
-            {checkingEstimate ? "Checking..." : "Check Estimate"}
-          </button>
-          <button
-            style={{ ...pageStyles.secondaryBtn, fontSize: 15 }}
-            onClick={async () => {
-              setSubmitting(true);
-              try {
-                if (isViewMode && projectId) {
-                  const items = boqRows.map(toSubmittedItem).filter((row): row is api.SubmittedBOQItem => Boolean(row));
-                  // In view mode the architect is editing a specific BOQ version.
-                  // Pass that version so the backend updates it in place rather
-                  // than creating a new version.
-                  await api.updateSubmittedBOQ(
-                    boqApiProjectId,
-                    items,
-                    viewVersionNumber,
-                    boqGuidancePayload
-                  );
-                  allowDraftPersistenceRef.current = false;
-                  clearDraft(projectId);
-                  clearAllBoqDrafts();
-                  setRestoredFromAutoSave(false);
-                  setLastAutoSavedAt(null);
-                  alert("BOQ updated successfully!");
-                  setHasExistingBoq(items.length > 0);
-                  setBoqRows(mapSubmittedItemsToRows(items, templates));
-                  setIsEditingBoq(false);
-                  setEstimate(null);
-                  return;
-                }
-
-                if (!projectId) {
-                  alert("No project selected.");
-                  return;
-                }
-
-                if (!boqApiProjectId) {
-                  alert("Unable to resolve project for BOQ submission.");
-                  return;
-                }
-
-                const items = boqRows
-                  .map(toSubmittedItem)
-                  .filter((row): row is api.SubmittedBOQItem => Boolean(row));
-
-                if (!items.length) {
-                  alert("Please fill in at least one item quantity before saving.");
-                  return;
-                }
-
-                await api.submitNewBOQ(boqApiProjectId, items, boqGuidancePayload);
-                allowDraftPersistenceRef.current = false;
-                clearDraft(projectId);
-                clearAllBoqDrafts();
-                setRestoredFromAutoSave(false);
-                setLastAutoSavedAt(null);
-                alert("BOQ saved successfully!");
-                navigate(projectViewPath);
-              } catch (err: any) {
-                const message = String(err?.message || "Failed to save BOQ.");
-                alert(message);
-                console.error("Save BOQ failed:", err);
-              } finally {
-                setSubmitting(false);
-              }
-            }}
-            disabled={submitting || loading}
-          >
-            {isViewMode ? "Save Updated BOQ" : "Save BOQ"}
-          </button>
-        </div>
-        )}
-        {showRateColumns && estimate != null && (
-          <div style={{ marginTop: 24, fontWeight: 700, fontSize: 18, color: archPalette ? archPalette.inkStrong : "#0f766e" }}>
-            Total Estimate: {formatINR(estimate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
-          </div>
-        )}
-        {isArchitectFlow && (
-          <div
-            style={{
-              marginTop: 24,
-              border: `1px solid ${archPalette ? archPalette.border : "var(--border)"}`,
-              borderRadius: 12,
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                padding: "10px 12px",
-                background: archPalette ? archPalette.bandBg : "#f8fafc",
-                borderBottom: `1px solid ${archPalette ? archPalette.border : "var(--border)"}`,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-                flexWrap: "wrap",
-              }}
-            >
-              <strong style={{ color: archPalette ? archPalette.inkStrong : "#0f172a" }}>
-                Basic Material Cost List (Market Rates)
-              </strong>
-              <span style={{ color: archPalette ? archPalette.muted : "#475569", fontSize: 13 }}>
-                Rates sourced from scraped Prices module data; visible only to architects.
-              </span>
+      {/* Material Sheet / Brand Guidance Panel */}
+      {isArchitectFlow && isEditingBoq ? (
+        <div className="panel p-5 sm:p-6 space-y-4">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+              Builder Specification
             </div>
+            <h2 className="mt-1 text-lg font-bold text-[#1e293b]">
+              Material Sheet / Brand Guidance for Builders
+            </h2>
+            <p className="mt-1 text-[13.5px] text-[#64748b]">
+              This table is prefilled from the basic material cost list. Add or edit line items before saving the BOQ.
+            </p>
+          </div>
 
-            <div style={{ ...pageStyles.formRow, padding: 12, borderBottom: "1px solid var(--border)" }}>
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-2xl border border-[#1e293b]/10 bg-white">
+            <table className="w-full border-collapse text-[13.5px]">
+              <thead className="sticky top-0 z-10 bg-[#f8fafc] border-b border-[#1e293b]/10">
+                <tr>
+                  <th className="px-3.5 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Material</th>
+                  <th className="px-3.5 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Brand</th>
+                  <th className="px-3.5 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">UOM</th>
+                  <th className="px-3.5 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Comments</th>
+                  <th className="px-3.5 py-3 text-center text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] w-24">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1e293b]/5">
+                {materialGuidanceRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-sm text-[#64748b]">
+                      No guidance rows yet. Add a line item or wait for the market-rate list to load.
+                    </td>
+                  </tr>
+                ) : (
+                  materialGuidanceRows.map((row, index) => (
+                    <tr key={`${row.material || "guidance"}-${index}`} className={index % 2 === 0 ? "bg-white" : "bg-[#f8fafc]/60"}>
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="text"
+                          value={row.material}
+                          onChange={(e) => updateGuidanceRow(index, "material", e.target.value)}
+                          placeholder="Material"
+                          className="posh-input w-full"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="text"
+                          value={row.brand}
+                          onChange={(e) => updateGuidanceRow(index, "brand", e.target.value)}
+                          placeholder="Brand"
+                          className="posh-input w-full"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="text"
+                          value={row.uom}
+                          onChange={(e) => updateGuidanceRow(index, "uom", e.target.value)}
+                          placeholder="UOM"
+                          className="posh-input w-full"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <input
+                          type="text"
+                          value={row.comments}
+                          onChange={(e) => updateGuidanceRow(index, "comments", e.target.value)}
+                          placeholder="Optional comments"
+                          className="posh-input w-full"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => removeGuidanceRow(index)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={addGuidanceRow}
+              className="posh-btn-olive shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Line Item</span>
+            </button>
+            <input
+              type="url"
+              value={specDocumentUrl}
+              onChange={(e) => setSpecDocumentUrl(e.target.value)}
+              placeholder="Specification sheet URL (optional)"
+              className="posh-input flex-1 min-w-0"
+            />
+          </div>
+          <p className="text-[13px] text-[#64748b]">
+            Builders must review this guidance and confirm before estimate submission.
+          </p>
+        </div>
+      ) : null}
+
+      {/* Architect Market Rates Reference */}
+      {isArchitectFlow ? (
+        <div className="panel overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-[#1e293b]/10 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+                Architect Reference
+              </div>
+              <h2 className="mt-1 text-lg font-bold text-[#1e293b]">
+                Basic Material Cost List (Market Rates)
+              </h2>
+              <p className="mt-1 text-[13.5px] text-[#64748b]">
+                Rates sourced from scraped Prices module data; visible only to architects.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 shrink-0">
               <select
                 value={selectedDistrictId}
                 onChange={(e) => setSelectedDistrictId(e.target.value)}
-                style={pageStyles.select}
+                className="posh-input min-w-[160px]"
               >
                 {marketDistricts.length === 0 ? (
                   <option value="">No Districts</option>
@@ -2837,7 +2769,7 @@ export default function BOQWorkspacePage() {
               <select
                 value={selectedCategoryName}
                 onChange={(e) => setSelectedCategoryName(e.target.value)}
-                style={pageStyles.select}
+                className="posh-input min-w-[160px]"
               >
                 {marketCategories.length === 0 ? (
                   <option value="">No Categories</option>
@@ -2850,51 +2782,57 @@ export default function BOQWorkspacePage() {
                 )}
               </select>
             </div>
-
-            <TableWrapper>
-              <table style={{ ...pageStyles.table, margin: 0, border: "none" }}>
-                <thead>
-                  <tr>
-                    <th style={pageStyles.th}>Material</th>
-                    <th style={pageStyles.th}>Brand</th>
-                    <th style={pageStyles.th}>Market Rate</th>
-                    <th style={pageStyles.th}>UOM</th>
-                    <th style={pageStyles.th}>Source</th>
-                    <th style={pageStyles.th}>Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loadingRates ? (
-                    <tr>
-                      <td colSpan={6} style={pageStyles.empty}>Loading market rates...</td>
-                    </tr>
-                  ) : marketRates.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={pageStyles.empty}>No scraped market rates available for this selection.</td>
-                    </tr>
-                  ) : (
-                    marketRates.slice(0, 60).map((row, idx) => (
-                      <tr key={row.materialPriceId || `${row.materialId}:${row.brandName || "generic"}`} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                        <td style={pageStyles.td}>{row.materialName}</td>
-                        <td style={pageStyles.td}>{row.brandName || "-"}</td>
-                        <td style={{ ...pageStyles.td, textAlign: "right", fontFamily: "monospace" }}>
-                          {formatINR(Number(row.price || 0), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
-                        </td>
-                        <td style={pageStyles.td}>{row.unit || "-"}</td>
-                        <td style={pageStyles.td}>{row.source || "scraped"}</td>
-                        <td style={pageStyles.td}>
-                          {row.lastUpdated ? formatDate(row.lastUpdated) : "-"}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </TableWrapper>
           </div>
-        )}
-        </div>{/* end body pad */}
-      </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[13.5px]">
+              <thead className="bg-[#f8fafc] border-b border-[#1e293b]/10">
+                <tr>
+                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Material</th>
+                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Brand</th>
+                  <th className="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Market Rate</th>
+                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">UOM</th>
+                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Source</th>
+                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Updated</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1e293b]/5">
+                {loadingRates ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-8 text-center text-sm text-[#64748b]">
+                      Loading market rates...
+                    </td>
+                  </tr>
+                ) : marketRates.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-8 text-center text-sm text-[#64748b]">
+                      No scraped market rates available for this selection.
+                    </td>
+                  </tr>
+                ) : (
+                  marketRates.slice(0, 60).map((row, idx) => (
+                    <tr
+                      key={row.materialPriceId || `${row.materialId}:${row.brandName || "generic"}`}
+                      className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]/60"}
+                    >
+                      <td className="px-4 py-3 font-medium text-[#1e293b] break-words">{row.materialName}</td>
+                      <td className="px-4 py-3 text-[#475569] break-words">{row.brandName || "-"}</td>
+                      <td className="px-4 py-3 text-right tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                        {formatINR(Number(row.price || 0), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-4 py-3 text-[#475569] whitespace-nowrap">{row.unit || "-"}</td>
+                      <td className="px-4 py-3 text-[#475569] whitespace-nowrap">{row.source || "scraped"}</td>
+                      <td className="px-4 py-3 text-[#64748b] tabular-mono whitespace-nowrap">
+                        {row.lastUpdated ? formatDate(row.lastUpdated) : "-"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

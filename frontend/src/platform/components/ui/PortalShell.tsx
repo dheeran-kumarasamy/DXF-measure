@@ -63,7 +63,6 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       label: "Architect Workflow",
       items: [
         { label: "Projects", path: "/architect", icon: <FolderKanban size={16} />, matchPrefixes: ["/architect/projects", "/architect/project/", "/architect/create", "/architect/takeoff"] },
-        { label: "BBS Schedule (DXF)", path: "/architect/bbs", icon: <FileSpreadsheet size={16} />, matchPrefixes: ["/architect/bbs/"] },
         { label: "Invitations", path: "/architect/invite", icon: <UserPlus size={16} /> },
         { label: "Received Estimates", path: "/architect/received", icon: <FileSpreadsheet size={16} /> },
         { label: "Comparison", path: "/architect/comparison", icon: <Scale size={16} />, matchPrefixes: ["/architect/comparison/"] },
@@ -77,6 +76,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
         { label: "Builder Directory", path: "/architect/builders", icon: <Users size={16} /> },
         { label: "Team Approval", path: "/architect/audit", icon: <ClipboardCheck size={16} /> },
         { label: "PWD SOR Estimation", path: "/architect/estimation", icon: <Calculator size={16} /> },
+        { label: "BBS Schedule (DXF)", path: "/architect/bbs", icon: <FileSpreadsheet size={16} />, matchPrefixes: ["/architect/bbs/"] },
       ],
     },
   ],
@@ -90,6 +90,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
         { label: "Apply Base Rates", path: "/builder/apply-pricing", icon: <ClipboardCheck size={16} /> },
         { label: "Margin Engine", path: "/builder/margins", icon: <TrendingUp size={16} /> },
         { label: "Submit Estimate", path: "/builder/submit", icon: <FileSpreadsheet size={16} /> },
+        { label: "BBS Schedule (DXF)", path: "/builder/bbs", icon: <FileSpreadsheet size={16} />, matchPrefixes: ["/builder/bbs/"] },
       ],
     },
     {

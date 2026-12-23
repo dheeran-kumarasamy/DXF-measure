@@ -342,6 +342,8 @@ export default function PlatformAppRoutes({
         <Route path="/builder/apply-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><ApplyBasePricing /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/margins" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><MarginEngine /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/submit" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><SubmitEstimate /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/bbs" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BbsVerificationPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route path="/builder/bbs/:projectId" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BbsVerificationPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/prices" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><PriceTrackerPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/estimation" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><EstimationProjectsPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/estimation/:projectId" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BOQWorkspacePage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />

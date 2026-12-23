@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { pageStyles } from "../../../layouts/pageStyles";
+import { Search, X } from "lucide-react";
 import * as api from "../estimation.api";
 import type { RateTemplate } from "../types";
 
@@ -24,9 +24,7 @@ export default function TemplateSelector({ onSelect, onClose }: Props) {
     (async () => {
       try {
         setLoading(true);
-        const data = await api.fetchTemplates(
-          category !== "All" ? { category } : undefined
-        );
+        const data = await api.fetchTemplates(category !== "All" ? { category } : undefined);
         setTemplates(data);
       } catch (err) {
         console.error("Failed to load templates:", err);
@@ -43,32 +41,41 @@ export default function TemplateSelector({ onSelect, onClose }: Props) {
   });
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Select Rate Template</h3>
-        <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "var(--muted)" }}>×</button>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 border-b border-[#1e293b]/10 pb-2.5">
+        <h3 className="text-base font-extrabold text-[#1e293b]">Select Rate Template</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close selector"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#1e293b]/15 bg-white text-[#1e293b] hover:bg-slate-50"
+        >
+          <X size={15} />
+        </button>
       </div>
 
-      <input
-        style={{ ...pageStyles.input, height: 34, fontSize: 13, marginBottom: 8 }}
-        placeholder="Search templates..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        autoFocus
-      />
+      <div className="relative">
+        <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+        <input
+          className="posh-input !min-h-[38px] !pl-8 text-sm"
+          placeholder="Search templates..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          autoFocus
+        />
+      </div>
 
-      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 12 }}>
+      <div className="flex flex-wrap gap-1.5">
         {CATEGORIES.map((cat) => (
           <button
             key={cat}
-            style={{
-              padding: "3px 10px", borderRadius: 999, fontSize: 11, cursor: "pointer",
-              border: "1px solid var(--border)",
-              background: category === cat ? "var(--accent)" : "transparent",
-              color: category === cat ? "#fff" : "var(--ink)",
-              fontWeight: category === cat ? 600 : 400,
-            }}
+            type="button"
             onClick={() => setCategory(cat)}
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+              category === cat
+                ? "border-[#1e293b] bg-[#1e293b] text-white"
+                : "border-[#1e293b]/15 bg-white text-[#475569] hover:border-[#A8AE8A] hover:text-[#1e293b]"
+            }`}
           >
             {cat}
           </button>
@@ -76,32 +83,32 @@ export default function TemplateSelector({ onSelect, onClose }: Props) {
       </div>
 
       {loading ? (
-        <p style={{ color: "var(--muted)", fontSize: 13 }}>Loading...</p>
+        <p className="py-4 text-sm font-medium text-[#64748b]">Loading...</p>
       ) : filtered.length === 0 ? (
-        <p style={{ color: "var(--muted)", fontSize: 13 }}>No templates found</p>
+        <p className="py-4 text-sm font-medium text-[#64748b]">No templates found</p>
       ) : (
-        <div style={{ maxHeight: 400, overflowY: "auto" }}>
+        <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
           {filtered.map((t) => (
-            <div
+            <button
               key={t.id}
+              type="button"
               onClick={() => onSelect(t)}
-              style={{
-                padding: "10px 12px", borderRadius: 8, cursor: "pointer",
-                border: "1px solid var(--border)", marginBottom: 6,
-                transition: "background 0.15s",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "#f8fafc")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+              className="block w-full rounded-xl border border-[#1e293b]/10 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-[#A8AE8A] hover:bg-[#f8fafc]"
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: "var(--accent)", fontFamily: "monospace" }}>{t.code}</span>
-                <span style={{ fontSize: 10, color: "var(--muted)", background: "#f1f5f9", padding: "2px 6px", borderRadius: 4 }}>{t.unit}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold tabular-mono text-[#788054]">{t.code}</span>
+                <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
+                  {t.unit}
+                </span>
               </div>
-              <p style={{ margin: "4px 0 0", fontSize: 12, lineHeight: 1.4 }}>{t.name}</p>
-              <div style={{ fontSize: 10, color: "var(--muted)", marginTop: 2 }}>
-                {t.category}{t.sub_category ? ` / ${t.sub_category}` : ""} — OH {t.overhead_percent}% / P {t.profit_percent}% / GST {t.gst_percent}%
+              <p className="mt-1 text-xs font-semibold leading-snug text-[#1e293b] break-words">
+                {t.name}
+              </p>
+              <div className="mt-1 text-[11px] font-medium text-[#64748b]">
+                {t.category}
+                {t.sub_category ? ` / ${t.sub_category}` : ""} — OH {t.overhead_percent}% / P {t.profit_percent}% / GST {t.gst_percent}%
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}

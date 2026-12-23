@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Building2, FolderPlus, MapPin, Search } from "lucide-react";
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { pageStyles } from "../../layouts/pageStyles";
 import { apiUrl } from "../../services/api";
 
 const BUILDING_TYPES = ["Residential", "Commercial", "Industrial"] as const;
@@ -49,10 +49,10 @@ function LocationSelectionHandler({
       center={[latitude, longitude]}
       radius={10}
       pathOptions={{
-        fillColor: "#0f766e",
-        color: "#0b5c56",
+        fillColor: "#f97316",
+        color: "#1e293b",
         weight: 2,
-        fillOpacity: 0.85,
+        fillOpacity: 0.9,
       }}
     />
   ) : null;
@@ -106,10 +106,7 @@ export default function CreateProject() {
         }
       );
 
-      if (!response.ok) {
-        throw new Error("Unable to search locations on the map");
-      }
-
+      if (!response.ok) throw new Error("Unable to search locations on the map");
       const data = (await response.json()) as SearchLocationResult[];
       setSearchResults(Array.isArray(data) ? data : []);
     } catch (err: any) {
@@ -129,17 +126,10 @@ export default function CreateProject() {
     try {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}`,
-        {
-          headers: {
-            Accept: "application/json",
-          },
-        }
+        { headers: { Accept: "application/json" } }
       );
 
-      if (!response.ok) {
-        throw new Error("Unable to fetch address for the selected map location");
-      }
-
+      if (!response.ok) throw new Error("Unable to fetch address for the selected map location");
       const data = (await response.json()) as ReverseGeocodeResponse;
       if (latestLookupIdRef.current !== lookupId) return;
       if (data.display_name && addressEditVersionRef.current === addressEditVersionAtRequest) {
@@ -149,9 +139,7 @@ export default function CreateProject() {
       if (latestLookupIdRef.current !== lookupId) return;
       setError(err.message || "Unable to fetch address for the selected map location");
     } finally {
-      if (latestLookupIdRef.current === lookupId) {
-        setResolvingAddress(false);
-      }
+      if (latestLookupIdRef.current === lookupId) setResolvingAddress(false);
     }
   }
 
@@ -182,62 +170,29 @@ export default function CreateProject() {
     e.preventDefault();
     setError("");
 
-    if (!projectName.trim()) {
-      setError("Project name is required");
-      return;
-    }
+    if (!projectName.trim()) return setError("Project name is required");
+    if (!blockName.trim()) return setError("Block name is required");
+    if (!siteAddress.trim()) return setError("Site address is required");
+    if (latitude == null || longitude == null) return setError("Site map location is required");
+    if (!startDate) return setError("Start date is required");
+    if (!durationMonths || durationMonths < 1) return setError("Duration must be at least 1 month");
+    if (!buildingType) return setError("Project type is required");
 
-    if (!blockName.trim()) {
-      setError("Block name is required");
-      return;
-    }
-
-    if (!siteAddress.trim()) {
-      setError("Site address is required");
-      return;
-    }
-
-    if (latitude == null || longitude == null) {
-      setError("Site map location is required");
-      return;
-    }
-
-    if (!startDate) {
-      setError("Start date is required");
-      return;
-    }
-
-    if (!durationMonths || durationMonths < 1) {
-      setError("Duration must be at least 1 month");
-      return;
-    }
-
-    if (!buildingType) {
-      setError("Project type is required");
-      return;
-    }
-
-    // Only validate floor inputs for non-industrial projects
     if (buildingType !== "Industrial") {
       if (!Number.isInteger(floorsAboveGround) || floorsAboveGround < 1) {
-        setError("Floors above natural ground level must be at least 1");
-        return;
+        return setError("Floors above natural ground level must be at least 1");
       }
-
       if (!Number.isInteger(floorsBelowGround) || floorsBelowGround < 0) {
-        setError("Floors below natural ground level must be 0 or more");
-        return;
+        return setError("Floors below natural ground level must be 0 or more");
       }
     }
 
     if (currency === "USD" && !confirmDollar) {
-      setError("Please confirm the dollar currency selection");
-      return;
+      return setError("Please confirm the dollar currency selection");
     }
 
     try {
       setLoading(true);
-
       const token = localStorage.getItem("token");
       if (!token || token === "undefined" || token === "null") {
         localStorage.removeItem("token");
@@ -248,7 +203,6 @@ export default function CreateProject() {
         return;
       }
 
-      // For industrial projects, always use 1 floor above and 0 below
       const finalFloorsAbove = buildingType === "Industrial" ? 1 : floorsAboveGround;
       const finalFloorsBelow = buildingType === "Industrial" ? 0 : floorsBelowGround;
 
@@ -275,10 +229,7 @@ export default function CreateProject() {
       });
 
       const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to create project");
-      }
+      if (!res.ok) throw new Error(data.error || "Failed to create project");
 
       if (data?.projectId) {
         navigate(`/architect/project/${data.projectId}/takeoff`);
@@ -293,221 +244,254 @@ export default function CreateProject() {
   }
 
   return (
-    <div className="architect-theme architect-page" style={pageStyles.page}>
-      <div className="architect-surface" style={pageStyles.card}>
-        <h2 style={pageStyles.title}>Create Project</h2>
-
-        <form className="lively-form" onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-          <div style={pageStyles.field}>
-            <label style={pageStyles.label}>Project Name</label>
-            <input
-              type="text"
-              value={projectName}
-              onChange={(e) => setProjectName(e.target.value)}
-              style={pageStyles.input}
-              placeholder="Enter project name"
-              required
-            />
+    <div className="architect-theme space-y-4">
+      {/* Header Panel */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · Architect Workspace
           </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Create Project
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+            Set up project identity, site coordinates, building type, and schedule to start DXF takeoff and BOQ generation.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="posh-btn-ghost !min-h-[40px] !px-4 text-sm shrink-0"
+          onClick={() => navigate("/architect")}
+        >
+          <ArrowLeft size={15} />
+          All Projects
+        </button>
+      </div>
 
-          <div style={pageStyles.field}>
-            <label style={pageStyles.label}>Block Name</label>
-            <input
-              type="text"
-              value={blockName}
-              onChange={(e) => setBlockName(e.target.value)}
-              style={pageStyles.input}
-              placeholder="Enter block name"
-              required
-            />
-          </div>
-
-          <div style={pageStyles.field}>
-            <label style={pageStyles.label}>Description (optional)</label>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              style={pageStyles.input}
-              placeholder="Short description"
-            />
-          </div>
-
-          <div style={pageStyles.field}>
-            <label style={pageStyles.label}>Site Map Location</label>
-            <div
-              style={{
-                position: "relative",
-                border: "1px solid var(--border)",
-                borderRadius: 12,
-                overflow: "hidden",
-                background: "#f8fafc",
-              }}
-            >
-              <div
-                style={{
-                  position: "absolute",
-                  top: 12,
-                  left: 56,
-                  right: 12,
-                  zIndex: 1000,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                  pointerEvents: "auto",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "center",
-                    width: "min(620px, calc(100% - 8px))",
-                    background: "rgba(255, 255, 255, 0.96)",
-                    padding: 8,
-                    borderRadius: 10,
-                    border: "1px solid rgba(226, 232, 240, 0.95)",
-                    boxShadow: "0 10px 25px rgba(15, 23, 42, 0.12)",
-                  }}
-                >
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void searchLocations(searchQuery);
-                      }
-                    }}
-                    style={{ ...pageStyles.input, height: 40, flex: 1, minWidth: 0 }}
-                    placeholder="Search inside the map"
-                  />
-                  <button
-                    type="button"
-                    style={{ ...pageStyles.primaryBtn, height: 40, padding: "0 14px", flexShrink: 0 }}
-                    onClick={() => void searchLocations(searchQuery)}
-                    disabled={searchingLocations}
-                  >
-                    {searchingLocations ? "Searching..." : "Search"}
-                  </button>
-                </div>
-
-                {searchResults.length > 0 ? (
-                  <div
-                    style={{
-                      maxHeight: 220,
-                      overflowY: "auto",
-                      background: "rgba(255, 255, 255, 0.98)",
-                      borderRadius: 10,
-                      border: "1px solid rgba(226, 232, 240, 0.95)",
-                      boxShadow: "0 12px 28px rgba(15, 23, 42, 0.14)",
-                    }}
-                  >
-                    {searchResults.map((result) => (
-                      <button
-                        key={result.place_id}
-                        type="button"
-                        onClick={() => handleSearchResultSelect(result)}
-                        style={{
-                          display: "block",
-                          width: "100%",
-                          textAlign: "left",
-                          padding: "10px 12px",
-                          border: "none",
-                          borderBottom: "1px solid #e2e8f0",
-                          background: "transparent",
-                          color: "#0f172a",
-                          cursor: "pointer",
-                          fontSize: 13,
-                          lineHeight: 1.4,
-                        }}
-                      >
-                        {result.display_name}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <MapContainer
-                center={INDIA_CENTER}
-                zoom={DEFAULT_MAP_ZOOM}
-                scrollWheelZoom
-                maxBounds={INDIA_BOUNDS}
-                maxBoundsViscosity={0.85}
-                style={{ height: 320, width: "100%" }}
-              >
-                <TileLayer
-                  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  maxZoom={19}
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                />
-                <LocationSelectionHandler
-                  latitude={latitude}
-                  longitude={longitude}
-                  onSelect={handleMapSelection}
-                />
-              </MapContainer>
-            </div>
-            <div style={{ ...pageStyles.formGrid, marginTop: 8 }}>
-              <div style={pageStyles.field}>
-                <label style={pageStyles.label}>Latitude</label>
-                <input
-                  type="text"
-                  value={latitude == null ? "" : latitude.toFixed(6)}
-                  readOnly
-                  style={{ ...pageStyles.input, background: "#f8fafc" }}
-                  placeholder="Select a point on the map"
-                />
-              </div>
-              <div style={pageStyles.field}>
-                <label style={pageStyles.label}>Longitude</label>
-                <input
-                  type="text"
-                  value={longitude == null ? "" : longitude.toFixed(6)}
-                  readOnly
-                  style={{ ...pageStyles.input, background: "#f8fafc" }}
-                  placeholder="Select a point on the map"
-                />
-              </div>
-            </div>
-            <span style={{ color: "var(--muted)", fontSize: 12 }}>
-              Click on the map to pick the project location. The site address will auto-fill and can still be edited manually.
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Section 1: Identity */}
+        <section className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3 border-b border-[#1e293b]/10 pb-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+              <FolderPlus size={18} />
             </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                1. Project Identity
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                Basic details shown across BOQs, invitations, and builder estimates.
+              </p>
+            </div>
           </div>
 
-          <div style={pageStyles.field}>
-            <label style={pageStyles.label}>Site Address</label>
-            <input
-              type="text"
-              value={siteAddress}
-              onChange={(e) => {
-                addressEditVersionRef.current += 1;
-                setSiteAddress(e.target.value);
-              }}
-              style={pageStyles.input}
-              placeholder={resolvingAddress ? "Fetching address from selected location..." : "Enter site address"}
-              required
-            />
-            {resolvingAddress ? (
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                Resolving address from the selected map location...
-              </span>
-            ) : (
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                You can edit the auto-filled address if needed.
-              </span>
-            )}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="cp-project-name" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Project Name <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="cp-project-name"
+                type="text"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                className="posh-input"
+                placeholder="Enter project name"
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="cp-block-name" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Block Name <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="cp-block-name"
+                type="text"
+                value={blockName}
+                onChange={(e) => setBlockName(e.target.value)}
+                className="posh-input"
+                placeholder="Enter block name"
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label htmlFor="cp-description" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Description <span className="font-normal normal-case tracking-normal text-[#64748b]">(optional)</span>
+              </label>
+              <input
+                id="cp-description"
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="posh-input"
+                placeholder="Short description of the scope or structure"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: Map & Address */}
+        <section className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3 border-b border-[#1e293b]/10 pb-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+              <MapPin size={18} />
+            </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                2. Site Location &amp; Map
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                Search or click on the map to pin the project site. The site address auto-fills and can be edited.
+              </p>
+            </div>
           </div>
 
-          <div style={pageStyles.formGrid}>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Project Type</label>
+          <div className="relative overflow-hidden rounded-2xl border border-[#1e293b]/15 bg-[#f8fafc]">
+            <div className="pointer-events-auto absolute left-14 right-3 top-3 z-[1000] flex flex-col gap-2">
+              <div className="flex w-full max-w-xl items-center gap-2 rounded-xl border border-[#1e293b]/10 bg-white/95 p-2 shadow-elevated">
+                <Search size={15} className="ml-1 shrink-0 text-[#64748b]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void searchLocations(searchQuery);
+                    }
+                  }}
+                  className="posh-input !min-h-[38px] !py-1.5"
+                  placeholder="Search inside the map"
+                />
+                <button
+                  type="button"
+                  className="posh-btn-olive !min-h-[38px] !px-4 text-xs shrink-0"
+                  onClick={() => void searchLocations(searchQuery)}
+                  disabled={searchingLocations}
+                >
+                  {searchingLocations ? "Searching..." : "Search"}
+                </button>
+              </div>
+
+              {searchResults.length > 0 ? (
+                <div className="max-h-56 max-w-xl overflow-y-auto rounded-xl border border-[#1e293b]/10 bg-white/98 shadow-elevated divide-y divide-[#1e293b]/10">
+                  {searchResults.map((result) => (
+                    <button
+                      key={result.place_id}
+                      type="button"
+                      onClick={() => handleSearchResultSelect(result)}
+                      className="block w-full px-3.5 py-2.5 text-left text-xs font-medium leading-relaxed text-[#1e293b] hover:bg-[#f8fafc]"
+                    >
+                      {result.display_name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <MapContainer
+              center={INDIA_CENTER}
+              zoom={DEFAULT_MAP_ZOOM}
+              scrollWheelZoom
+              maxBounds={INDIA_BOUNDS}
+              maxBoundsViscosity={0.85}
+              style={{ height: 340, width: "100%" }}
+            >
+              <TileLayer
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                maxZoom={19}
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              />
+              <LocationSelectionHandler
+                latitude={latitude}
+                longitude={longitude}
+                onSelect={handleMapSelection}
+              />
+            </MapContainer>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="cp-lat" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Latitude
+              </label>
+              <input
+                id="cp-lat"
+                type="text"
+                value={latitude == null ? "" : latitude.toFixed(6)}
+                readOnly
+                className="posh-input bg-[#f8fafc] tabular-mono text-[#475569]"
+                placeholder="Select a point on the map"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="cp-lng" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Longitude
+              </label>
+              <input
+                id="cp-lng"
+                type="text"
+                value={longitude == null ? "" : longitude.toFixed(6)}
+                readOnly
+                className="posh-input bg-[#f8fafc] tabular-mono text-[#475569]"
+                placeholder="Select a point on the map"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label htmlFor="cp-address" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Site Address <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="cp-address"
+                type="text"
+                value={siteAddress}
+                onChange={(e) => {
+                  addressEditVersionRef.current += 1;
+                  setSiteAddress(e.target.value);
+                }}
+                className="posh-input"
+                placeholder={resolvingAddress ? "Fetching address from selected location..." : "Enter site address"}
+                required
+              />
+              <p className="text-xs font-medium text-[#64748b]">
+                {resolvingAddress
+                  ? "Resolving address from the selected map location..."
+                  : "You can edit the auto-filled address if needed."}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Scope & Schedule */}
+        <section className="panel p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3 border-b border-[#1e293b]/10 pb-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#1e293b]">
+              <Building2 size={18} />
+            </span>
+            <div>
+              <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+                3. Building Scope &amp; Schedule
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+                Configure structure type, timeline, floors, and project currency.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="cp-type" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Project Type <span className="text-red-600">*</span>
+              </label>
               <select
+                id="cp-type"
                 value={buildingType}
                 onChange={(e) => setBuildingType(e.target.value as (typeof BUILDING_TYPES)[number] | "")}
-                style={pageStyles.select}
+                className="posh-input"
                 required
               >
                 <option value="">Select project type</option>
@@ -519,107 +503,136 @@ export default function CreateProject() {
               </select>
             </div>
 
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Start Date</label>
+            <div className="space-y-1.5">
+              <label htmlFor="cp-start" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Start Date <span className="text-red-600">*</span>
+              </label>
               <input
+                id="cp-start"
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                style={pageStyles.input}
+                className="posh-input tabular-mono"
                 required
               />
             </div>
 
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Duration (months)</label>
+            <div className="space-y-1.5">
+              <label htmlFor="cp-duration" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Duration (Months) <span className="text-red-600">*</span>
+              </label>
               <input
+                id="cp-duration"
                 type="number"
                 min={1}
                 value={durationMonths}
                 onChange={(e) => setDurationMonths(Number(e.target.value))}
-                style={pageStyles.input}
+                className="posh-input tabular-mono"
                 required
               />
             </div>
 
-{buildingType !== "Industrial" && (
+            {buildingType !== "Industrial" && (
               <>
-                <div style={pageStyles.field}>
-                  <label style={pageStyles.label}>Floors Above Natural Ground Level</label>
+                <div className="space-y-1.5">
+                  <label htmlFor="cp-floors-above" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Floors Above Ground <span className="text-red-600">*</span>
+                  </label>
                   <input
+                    id="cp-floors-above"
                     type="number"
                     min={1}
                     step={1}
                     value={floorsAboveGround}
                     onChange={(e) => setFloorsAboveGround(Number(e.target.value))}
-                    style={pageStyles.input}
+                    className="posh-input tabular-mono"
                     required
                   />
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                  <p className="text-xs font-medium text-[#64748b]">
                     Excluding stilt and underground floors.
-                  </span>
+                  </p>
                 </div>
 
-                <div style={pageStyles.field}>
-                  <label style={pageStyles.label}>Floors Below Natural Ground Level</label>
+                <div className="space-y-1.5">
+                  <label htmlFor="cp-floors-below" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Floors Below Ground <span className="text-red-600">*</span>
+                  </label>
                   <input
+                    id="cp-floors-below"
                     type="number"
                     min={0}
                     step={1}
                     value={floorsBelowGround}
                     onChange={(e) => setFloorsBelowGround(Number(e.target.value))}
-                    style={pageStyles.input}
+                    className="posh-input tabular-mono"
                     required
                   />
                 </div>
               </>
             )}
-          </div>
 
-          <div style={pageStyles.field}>
-            <label style={pageStyles.label}>Currency</label>
-            <select
-              value={currency}
-              onChange={(e) => {
-                setCurrency(e.target.value);
-                setConfirmDollar(false);
-              }}
-              style={pageStyles.input}
-            >
-              <option value="INR">INR (₹)</option>
-              <option value="USD">USD ($)</option>
-            </select>
+            <div className="space-y-1.5">
+              <label htmlFor="cp-currency" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Currency
+              </label>
+              <select
+                id="cp-currency"
+                value={currency}
+                onChange={(e) => {
+                  setCurrency(e.target.value);
+                  setConfirmDollar(false);
+                }}
+                className="posh-input"
+              >
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+              </select>
+            </div>
           </div>
 
           {currency === "USD" && (
-            <div style={pageStyles.checkboxRow}>
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-4 py-3 text-sm font-medium text-[#1e293b]">
               <input
                 type="checkbox"
+                className="h-4 w-4 shrink-0"
                 checked={confirmDollar}
                 onChange={(e) => setConfirmDollar(e.target.checked)}
               />
               <span>Confirm project currency is US Dollar</span>
-            </div>
+            </label>
           )}
+        </section>
 
-          {error && <div style={pageStyles.error}>{error}</div>}
+        {error ? (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+            {error}
+          </div>
+        ) : null}
 
-          <div style={pageStyles.actions}>
+        {/* Actions */}
+        <div className="panel p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm font-medium text-[#64748b]">
+            After saving, you will proceed directly to DXF Takeoff &amp; BOQ generation.
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => navigate(-1)}
-              style={pageStyles.secondaryBtn}
+              className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm"
               disabled={loading}
             >
               Cancel
             </button>
-
-            <button type="submit" style={pageStyles.primaryBtn} disabled={loading}>
+            <button
+              type="submit"
+              className="posh-btn-olive !min-h-[42px] !px-6 text-sm"
+              disabled={loading}
+            >
               {loading ? "Creating..." : "Create Project"}
             </button>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   );
 }

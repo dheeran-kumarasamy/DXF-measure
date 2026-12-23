@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   Calculator,
@@ -303,6 +303,8 @@ function ManualAddForm({ element, onAdd, onCancel, saving }) {
 export default function BbsVerificationPage() {
   const { projectId: routeProjectId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const bbsBasePath = location.pathname.startsWith('/builder/bbs') ? '/builder/bbs' : '/architect/bbs'
 
   const [projects, setProjects] = useState([])
   const [bundle, setBundle] = useState(null)
@@ -523,7 +525,7 @@ export default function BbsVerificationPage() {
       setSelectedElementId(firstEl)
       setStatusMessage('DXF analyzed and stored for verification.')
       await refreshList()
-      if (data?.project?.id) navigate(`/architect/bbs/${data.project.id}`, { replace: true })
+      if (data?.project?.id) navigate(`${bbsBasePath}/${data.project.id}`, { replace: true })
     } catch (err) {
       setError(err?.response?.data?.detail || err?.message || 'DXF analysis failed.')
     } finally {
@@ -566,7 +568,7 @@ export default function BbsVerificationPage() {
                 value={bundle?.project?.id || ''}
                 onChange={(e) => {
                   const pid = e.target.value
-                  if (pid) navigate(`/architect/bbs/${pid}`)
+                  if (pid) navigate(`${bbsBasePath}/${pid}`)
                 }}
                 className="rounded-xl border border-[#1e293b]/15 bg-white px-3 py-2 text-xs font-semibold text-[#1e293b]"
               >

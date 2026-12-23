@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
-import { pageStyles } from "../../layouts/pageStyles";
-import TableWrapper from "../../components/TableWrapper";
 import { apiUrl } from "../../services/api";
 import { BASIC_MATERIAL_RATES } from "../../bridge/abstractEstimateTemplate.js";
+import { StatusPill } from "../../components/ui/StatusPill";
 
 interface BoqLineItem {
   slNo?: string;
@@ -415,39 +414,31 @@ export default function ValidateBoqPage() {
   const resolvedVersion = boqRecord?.version_number || selectedVersion || "1";
 
   return (
-    <div className="architect-theme architect-page" style={pageStyles.page}>
-      <div className="architect-surface" style={{ ...pageStyles.card, padding: 0, borderRadius: 14, overflow: "hidden" }}>
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "1rem",
-            padding: "1.1rem 1.35rem",
-            background: "#f8fafc",
-            borderBottom: "1px solid rgba(30, 41, 59, 0.10)",
-          }}
-        >
-          <div>
-            <h2 style={{ margin: 0, fontSize: "clamp(20px, 2.5vw, 26px)", fontWeight: 800, color: "#1e293b", letterSpacing: "-0.02em" }}>
-              Validate BOQ {project?.name ? `— ${project.name}` : ""}
-            </h2>
-            <p style={{ margin: "0.3rem 0 0", color: "#64748b", fontSize: 13 }}>
+    <div className="architect-theme space-y-4">
+      <div className="panel overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1e293b]/10 bg-[#f8fafc] p-5 sm:p-6">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+              PlanOHub.in · Architect Workspace
+            </div>
+            <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b] break-words">
+              Validate BOQ{project?.name ? ` — ${project.name}` : ""}
+            </h1>
+            <p className="mt-1.5 text-sm font-medium leading-relaxed text-[#64748b]">
               Review quantities generated from DXF takeoff, refine material specifications, and validate before sending to builders.
             </p>
           </div>
-          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <div className="flex flex-wrap gap-2.5 shrink-0">
             <button
               type="button"
-              style={pageStyles.secondaryBtn}
+              className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
               onClick={() => navigate(`/architect/project/${projectId}/takeoff`)}
             >
               Upload New DXF / Takeoff
             </button>
             <button
               type="button"
-              style={pageStyles.secondaryBtn}
+              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
               onClick={() => navigate(`/architect/project/${projectId}`)}
             >
               Back to Project
@@ -455,20 +446,26 @@ export default function ValidateBoqPage() {
           </div>
         </div>
 
-        <div style={{ padding: "1.1rem 1.35rem 1.5rem", display: "grid", gap: "1rem" }}>
+        <div className="grid gap-4 p-5 sm:p-6">
           {loading ? (
-            <div style={{ color: "#64748b" }}>Loading BOQ for validation…</div>
+            <div className="py-6 text-sm font-medium text-[#64748b]">Loading BOQ for validation…</div>
           ) : !boqRecord ? (
-            <div style={{ padding: "1.5rem", border: "1px dashed rgba(30, 41, 59, 0.2)", borderRadius: 12, background: "#f8fafc", display: "grid", gap: 10 }}>
-              {error && <div style={pageStyles.error}>{error}</div>}
-              <strong>No BOQ has been generated for this project yet.</strong>
-              <span style={{ color: "#64748b", fontSize: 13 }}>
+            <div className="grid gap-3 rounded-2xl border border-dashed border-[#1e293b]/20 bg-[#f8fafc] p-6">
+              {error && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+                  {error}
+                </div>
+              )}
+              <strong className="text-base font-bold text-[#1e293b]">
+                No BOQ has been generated for this project yet.
+              </strong>
+              <span className="text-sm font-medium text-[#64748b]">
                 Upload a DXF floor plan first so the application can run geometry takeoff and generate the BOQ.
               </span>
               <div>
                 <button
                   type="button"
-                  style={pageStyles.primaryBtn}
+                  className="posh-btn-olive !min-h-[40px] !px-5 text-sm"
                   onClick={() => navigate(`/architect/project/${projectId}/takeoff`)}
                 >
                   Upload DXF &amp; Generate BOQ
@@ -478,33 +475,18 @@ export default function ValidateBoqPage() {
           ) : (
             <>
               <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  padding: "0.85rem 1rem",
-                  borderRadius: 10,
-                  border: `1px solid ${isValidated ? "#99f6e4" : "#fcd34d"}`,
-                  background: isValidated ? "#f0fdfa" : "#fffbeb",
-                }}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+                  isValidated
+                    ? "border-emerald-200 bg-emerald-50"
+                    : "border-amber-200 bg-amber-50"
+                }`}
               >
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                  <span
-                    style={{
-                      padding: "0.25rem 0.65rem",
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      background: isValidated ? "#16a34a" : "#d97706",
-                      color: "#ffffff",
-                    }}
-                  >
-                    {isValidated ? "VALIDATED BY ARCHITECT" : "PENDING ARCHITECT VALIDATION"}
-                  </span>
-                  <span style={{ fontSize: 13, color: "#1e293b" }}>
-                    Version <strong>v{resolvedVersion}</strong> · Source:{" "}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <StatusPill variant={isValidated ? "success" : "warning"}>
+                    {isValidated ? "Validated by Architect" : "Pending Architect Validation"}
+                  </StatusPill>
+                  <span className="text-sm font-medium text-[#1e293b]">
+                    Version <strong className="tabular-mono">v{resolvedVersion}</strong> · Source:{" "}
                     <strong>{boqRecord.source_type === "dxf_takeoff" ? "DXF Takeoff" : boqRecord.file_name || "BOQ"}</strong>
                     {isValidated && boqRecord.validated_by_email ? ` · Approved by ${boqRecord.validated_by_email}` : ""}
                   </span>
@@ -518,7 +500,7 @@ export default function ValidateBoqPage() {
                       setSearchParams(next ? { version: next } : {});
                       void loadAll(next);
                     }}
-                    style={{ ...pageStyles.select, maxWidth: 260 }}
+                    className="posh-input !w-auto max-w-[260px] !min-h-[38px] text-sm"
                   >
                     {versions.map((v) => (
                       <option key={v.id} value={String(v.version)}>
@@ -529,94 +511,69 @@ export default function ValidateBoqPage() {
                 )}
               </div>
 
-              {error && <div style={pageStyles.error}>{error}</div>}
+              {error && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+                  {error}
+                </div>
+              )}
               {successMsg && (
-                <div style={{ padding: "0.75rem 1rem", borderRadius: 8, background: "#ecfdf5", border: "1px solid #6ee7b7", color: "#065f46", fontWeight: 600, fontSize: 13 }}>
+                <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
                   {successMsg}
                 </div>
               )}
 
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                  <strong style={{ color: "#1e293b", fontSize: 13 }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <strong className="text-sm font-bold text-[#1e293b]">
                     BOQ Line Items ({showOnlyFilled ? `${filledCount} of ${items.length}` : items.length})
                   </strong>
                   <div
                     role="group"
                     aria-label="Filter BOQ line items"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      background: "#f1f5f9",
-                      borderRadius: 999,
-                      padding: 3,
-                      border: "1px solid rgba(30, 41, 59, 0.1)",
-                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#1e293b]/10 bg-[#f1f5f9] p-1"
                   >
                     <button
                       type="button"
                       onClick={() => setShowOnlyFilled(false)}
-                      style={{
-                        border: "none",
-                        borderRadius: 999,
-                        padding: "3px 10px",
-                        fontSize: 11,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        background: !showOnlyFilled ? "#1e293b" : "transparent",
-                        color: !showOnlyFilled ? "#ffffff" : "#475569",
-                        transition: "all 140ms ease",
-                      }}
+                      className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                        !showOnlyFilled ? "bg-[#1e293b] text-white" : "text-[#475569] hover:text-[#1e293b]"
+                      }`}
                     >
                       All Items ({items.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowOnlyFilled(true)}
-                      style={{
-                        border: "none",
-                        borderRadius: 999,
-                        padding: "3px 10px",
-                        fontSize: 11,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        background: showOnlyFilled ? "#A8AE8A" : "transparent",
-                        color: showOnlyFilled ? "#ffffff" : "#475569",
-                        transition: "all 140ms ease",
-                      }}
+                      className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                        showOnlyFilled ? "bg-[#A8AE8A] text-white" : "text-[#475569] hover:text-[#1e293b]"
+                      }`}
                     >
                       Non-blank Only ({filledCount})
                     </button>
                   </div>
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                <div className="flex flex-wrap items-center gap-1.5">
                   {distinctStages.length > 1 &&
                     distinctStages.map((st) => {
-                      const activeStageLabel = (boqGroups[activeGroupIdx]?.stageName || "General");
+                      const activeStageLabel = boqGroups[activeGroupIdx]?.stageName || "General";
                       const isActive = activeStageLabel === st.stage;
                       return (
                         <button
                           key={st.stage}
                           type="button"
                           onClick={() => jumpToGroup(st.firstGroupIdx)}
-                          style={{
-                            border: `1px solid ${isActive ? "#f97316" : "rgba(30, 41, 59, 0.16)"}`,
-                            background: isActive ? "#fff7ed" : "#ffffff",
-                            color: isActive ? "#c2410c" : "#475569",
-                            borderRadius: 999,
-                            padding: "2px 9px",
-                            fontSize: 10.5,
-                            fontWeight: 600,
-                            cursor: "pointer",
-                          }}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                            isActive
+                              ? "border-[#f97316] bg-[#fff7ed] text-[#c2410c]"
+                              : "border-[#1e293b]/15 bg-white text-[#475569] hover:border-[#A8AE8A]"
+                          }`}
                         >
                           {st.stage}
                         </button>
                       );
                     })}
                   {items.length === 0 && (
-                    <button type="button" style={{ ...pageStyles.secondaryBtn, height: 30, fontSize: 11.5, padding: "0 10px" }} onClick={addItemRow}>
+                    <button type="button" className="posh-btn-ghost !min-h-[32px] !px-3 text-xs" onClick={addItemRow}>
                       + Add Line Item
                     </button>
                   )}
@@ -699,13 +656,12 @@ export default function ValidateBoqPage() {
                 >
                   <table
                     style={{
-                      ...pageStyles.table,
                       width: "100%",
                       minWidth: 0,
                       tableLayout: "fixed",
                       borderCollapse: "separate",
                       borderSpacing: 0,
-                      fontSize: 11,
+                      fontSize: 11.5,
                     }}
                   >
                     <thead>
@@ -721,14 +677,16 @@ export default function ValidateBoqPage() {
                           <th
                             key={col.label}
                             style={{
-                              ...pageStyles.th,
                               position: "sticky",
                               top: 0,
                               zIndex: 6,
                               background: "#f1f5f9",
-                              fontSize: 10,
-                              letterSpacing: "0.06em",
-                              padding: "7px 8px",
+                              color: "#475569",
+                              fontWeight: 700,
+                              textTransform: "uppercase",
+                              fontSize: 10.5,
+                              letterSpacing: "0.08em",
+                              padding: "8px 8px",
                               width: col.width,
                               textAlign: col.align,
                               whiteSpace: "normal",
@@ -746,21 +704,15 @@ export default function ValidateBoqPage() {
                         <tr>
                           <td
                             colSpan={6}
-                            style={{
-                              padding: "24px 16px",
-                              textAlign: "center",
-                              color: "#64748b",
-                              fontSize: 13,
-                              background: "#f8fafc",
-                            }}
+                            className="bg-[#f8fafc] px-4 py-6 text-center text-sm font-medium text-[#64748b]"
                           >
-                            <div style={{ marginBottom: 10 }}>
+                            <div className="mb-3">
                               No non-blank items yet. Enter a Qty or Rate on any row, or switch back to all items.
                             </div>
                             <button
                               type="button"
                               onClick={() => setShowOnlyFilled(false)}
-                              style={{ ...pageStyles.secondaryBtn, height: 32, fontSize: 12, padding: "0 12px" }}
+                              className="posh-btn-ghost !min-h-[34px] !px-3.5 text-xs"
                             >
                               Show All Items ({items.length})
                             </button>
@@ -771,14 +723,17 @@ export default function ValidateBoqPage() {
                     {boqGroups.map((group, gIdx) => {
                       const groupIndices = group.entries.map((e) => e.idx);
                       const compactInput: React.CSSProperties = {
-                        ...pageStyles.input,
                         width: "100%",
                         minWidth: 0,
                         boxSizing: "border-box",
-                        fontSize: 11,
+                        fontSize: 11.5,
                         lineHeight: 1.35,
                         padding: "4px 7px",
                         height: 28,
+                        border: "1px solid rgba(30, 41, 59, 0.16)",
+                        borderRadius: 6,
+                        background: "#ffffff",
+                        color: "#1e293b",
                       };
                       const groupInput: React.CSSProperties = {
                         background: "#ffffff",
@@ -879,11 +834,12 @@ export default function ValidateBoqPage() {
                               .filter(Boolean)
                               .join(", ") || undefined;
                             const sharedCellStyle: React.CSSProperties = {
-                              ...pageStyles.td,
                               background: rowBaseBg,
                               boxShadow: lineHighlightShadow,
                               padding: "8px 8px",
                               verticalAlign: "middle",
+                              borderBottom: "1px solid rgba(30, 41, 59, 0.08)",
+                              color: "#1e293b",
                               transition: "background-color 180ms ease",
                             };
                             const seamBtnStyle = (active: boolean, edge: "top" | "bottom"): React.CSSProperties => ({
@@ -1086,98 +1042,94 @@ export default function ValidateBoqPage() {
                 </div>
               </div>
 
-              <div style={{ border: "1px solid rgba(30, 41, 59, 0.12)", borderRadius: 10, overflow: "hidden" }}>
+              <div className="overflow-hidden rounded-xl border border-[#1e293b]/10">
                 <button
                   type="button"
                   onClick={() => setShowMaterialRates((v) => !v)}
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "0.65rem 1rem",
-                    background: "#f8fafc",
-                    border: "none",
-                    cursor: "pointer",
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: "#1e293b",
-                    textAlign: "left",
-                  }}
+                  className="flex w-full items-center justify-between bg-[#f8fafc] px-4 py-3 text-left text-sm font-bold text-[#1e293b] hover:bg-[#f1f5f9]"
                 >
                   <span>List of Rates of Basic Materials (18 items — blank for tenderer)</span>
-                  <span style={{ fontSize: 12, fontWeight: 500, color: "#64748b" }}>
+                  <span className="text-xs font-semibold text-[#64748b]">
                     {showMaterialRates ? "Hide" : "Show"}
                   </span>
                 </button>
                 {showMaterialRates && (
-                  <TableWrapper>
-                    <table style={{ ...pageStyles.table, width: "100%" }}>
+                  <div className="overflow-x-auto bg-white">
+                    <table className="w-full border-collapse text-left">
                       <thead>
-                        <tr>
-                          <th style={pageStyles.th}>S.No</th>
-                          <th style={pageStyles.th}>Description of Materials</th>
-                          <th style={pageStyles.th}>Unit</th>
-                          <th style={pageStyles.th}>Rate Rs.</th>
-                          <th style={pageStyles.th}>Source / Brand</th>
+                        <tr className="border-y border-[#1e293b]/10 bg-[#f8fafc]">
+                          <th className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">S.No</th>
+                          <th className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Description of Materials</th>
+                          <th className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Unit</th>
+                          <th className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Rate Rs.</th>
+                          <th className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Source / Brand</th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="divide-y divide-[#1e293b]/10">
                         {BASIC_MATERIAL_RATES.map((mat, idx) => (
-                          <tr key={mat.slNo} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                            <td style={pageStyles.td}>{mat.slNo}</td>
-                            <td style={pageStyles.td}>{mat.description}</td>
-                            <td style={pageStyles.td}>{mat.uom}</td>
-                            <td style={{ ...pageStyles.td, color: "#94a3b8" }}>—</td>
-                            <td style={{ ...pageStyles.td, color: "#94a3b8" }}>—</td>
+                          <tr key={mat.slNo} className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]/60"}>
+                            <td className="px-4 py-2.5 text-sm font-medium tabular-mono text-[#475569]">{mat.slNo}</td>
+                            <td className="px-4 py-2.5 text-sm font-medium text-[#1e293b]">{mat.description}</td>
+                            <td className="px-4 py-2.5 text-sm font-medium text-[#475569]">{mat.uom}</td>
+                            <td className="px-4 py-2.5 text-sm text-[#94a3b8]">—</td>
+                            <td className="px-4 py-2.5 text-sm text-[#94a3b8]">—</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                  </TableWrapper>
+                  </div>
                 )}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
-                <label style={pageStyles.field}>
-                  Material Specification
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="val-mat-spec" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Material Specification
+                  </label>
                   <input
+                    id="val-mat-spec"
                     type="text"
                     value={materialSpecification}
                     onChange={(e) => setMaterialSpecification(e.target.value)}
-                    style={pageStyles.input}
+                    className="posh-input"
                     placeholder="e.g. AAC Blocks 600x200x200 / M25 RMC"
                   />
-                </label>
-                <label style={pageStyles.field}>
-                  Brand Guidance
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="val-brand" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Brand Guidance
+                  </label>
                   <input
+                    id="val-brand"
                     type="text"
                     value={brandGuidance}
                     onChange={(e) => setBrandGuidance(e.target.value)}
-                    style={pageStyles.input}
+                    className="posh-input"
                     placeholder="e.g. UltraTech / Tata Tiscon / Fenesta"
                   />
-                </label>
-                <label style={pageStyles.field}>
-                  Architect Validation Notes
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="val-notes" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Architect Validation Notes
+                  </label>
                   <input
+                    id="val-notes"
                     type="text"
                     value={validationNotes}
                     onChange={(e) => setValidationNotes(e.target.value)}
-                    style={pageStyles.input}
+                    className="posh-input"
                     placeholder="Verified against structural & CAD schedule"
                   />
-                </label>
+                </div>
               </div>
 
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", paddingTop: 12, borderTop: "1px solid #e5d7f7" }}>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1e293b]/10 pt-4">
+                <div className="flex flex-wrap gap-2.5">
                   <button
                     type="button"
                     disabled={savingDraft || validating}
                     onClick={handleSaveDraft}
-                    style={pageStyles.secondaryBtn}
+                    className="posh-btn-ghost !min-h-[42px] !px-4 text-sm disabled:opacity-50"
                   >
                     {savingDraft ? "Saving Draft…" : "Save Changes (Draft)"}
                   </button>
@@ -1185,7 +1137,7 @@ export default function ValidateBoqPage() {
                     type="button"
                     disabled={savingDraft || validating}
                     onClick={handleValidateBoq}
-                    style={pageStyles.primaryBtn}
+                    className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm disabled:opacity-50"
                   >
                     {validating
                       ? "Validating BOQ…"
@@ -1208,11 +1160,7 @@ export default function ValidateBoqPage() {
                       `/architect/invite?projectId=${encodeURIComponent(projectId)}&version=${encodeURIComponent(String(resolvedVersion))}`
                     )
                   }
-                  style={{
-                    ...pageStyles.primaryBtn,
-                    background: isValidated ? "#A8AE8A" : "#94a3b8",
-                    cursor: isValidated ? "pointer" : "not-allowed",
-                  }}
+                  className="posh-btn-olive !min-h-[42px] !px-5 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Send Validated BOQ to Builder →
                 </button>

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { pageStyles } from "../../layouts/pageStyles";
-import TableWrapper from "../../components/TableWrapper";
+import { ArrowLeft, Plus, Search, Trash2, X } from "lucide-react";
+import { StatusPill } from "../../components/ui/StatusPill";
 import * as api from "./estimation.api";
 import type { RateTemplate, Resource } from "./types";
 import { useAuth } from "../../auth/AuthContext";
@@ -252,95 +252,213 @@ export default function TemplateEditorPage() {
 
   const fmt = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n);
 
-  if (loading) return <div style={pageStyles.page}><p>Loading templates...</p></div>;
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="panel p-10 text-center text-sm font-medium text-[#64748b]">
+          Loading templates...
+        </div>
+      </div>
+    );
+  }
 
   if (isCustomLineItemMode) {
     if (user?.role !== "architect") {
       return (
-        <div style={pageStyles.page}>
-          <div style={pageStyles.card}>
-            <h2 style={pageStyles.title}>Custom Line Item Request</h2>
-            <p style={pageStyles.error}>Only architects can submit custom line item requests.</p>
+        <div className="space-y-4">
+          <div className="panel p-6 sm:p-8 max-w-2xl space-y-3">
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+              PlanOHub.in · PWD SOR Estimation
+            </div>
+            <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
+              Custom Line Item Request
+            </h1>
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+              Only architects can submit custom line item requests.
+            </div>
           </div>
         </div>
       );
     }
 
     return (
-      <div style={pageStyles.page}>
-        <div style={{ ...pageStyles.card, width: "min(920px, 100%)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-            <div>
-              <h1 style={{ ...pageStyles.title, margin: 0 }}>Custom Line Item</h1>
-              <p style={{ ...pageStyles.subtitle, margin: "6px 0 0" }}>
-                Submit a custom template line item.
-              </p>
+      <div className="space-y-4 max-w-4xl">
+        <div className="panel p-5 sm:p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+              PlanOHub.in · PWD SOR Estimation
             </div>
-            <button style={pageStyles.secondaryBtn} onClick={() => navigate(projectId ? `/architect/estimation/${projectId}` : "/architect")}>
-              Back
-            </button>
+            <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+              Custom Line Item
+            </h1>
+            <p className="mt-1 text-sm text-[#64748b]">
+              Submit a custom template line item for rate analysis.
+            </p>
           </div>
+          <button
+            type="button"
+            className="posh-btn-ghost shrink-0"
+            onClick={() => navigate(projectId ? `/architect/estimation/${projectId}` : "/architect")}
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back</span>
+          </button>
+        </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Template Name *</label>
-              <input style={pageStyles.input} value={customLineItemRequest.name} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, name: e.target.value }))} />
+        <div className="panel p-5 sm:p-6 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Template Name *
+              </label>
+              <input
+                className="posh-input w-full"
+                value={customLineItemRequest.name}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, name: e.target.value }))}
+              />
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Category *</label>
-              <select style={pageStyles.select} value={customLineItemRequest.category} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, category: e.target.value }))}>
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Sub Category</label>
-              <input style={pageStyles.input} value={customLineItemRequest.sub_category} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, sub_category: e.target.value }))} />
-            </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Unit *</label>
-              <input style={pageStyles.input} value={customLineItemRequest.unit} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, unit: e.target.value }))} />
-            </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Resource *</label>
-              <select style={pageStyles.select} value={customLineItemRequest.resource_id} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, resource_id: e.target.value }))}>
-                <option value="">{customLineItemResources.length ? "Select Resource" : "No resources available"}</option>
-                {customLineItemResources.map((r) => (
-                  <option key={r.id} value={r.id}>{r.unique_code} - {r.name}</option>
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Category *
+              </label>
+              <select
+                className="posh-input w-full"
+                value={customLineItemRequest.category}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, category: e.target.value }))}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
                 ))}
               </select>
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Coefficient</label>
-              <input type="number" step="0.001" style={pageStyles.input} value={customLineItemRequest.coefficient} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, coefficient: Number(e.target.value) }))} />
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Sub Category
+              </label>
+              <input
+                className="posh-input w-full"
+                value={customLineItemRequest.sub_category}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, sub_category: e.target.value }))}
+              />
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Wastage %</label>
-              <input type="number" step="0.1" style={pageStyles.input} value={customLineItemRequest.wastage_percent} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, wastage_percent: Number(e.target.value) }))} />
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Unit *
+              </label>
+              <input
+                className="posh-input w-full"
+                value={customLineItemRequest.unit}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, unit: e.target.value }))}
+              />
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Overhead %</label>
-              <input type="number" style={pageStyles.input} value={customLineItemRequest.overhead_percent} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, overhead_percent: Number(e.target.value) }))} />
+            <div className="space-y-1.5 sm:col-span-2">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Resource *
+              </label>
+              <select
+                className="posh-input w-full"
+                value={customLineItemRequest.resource_id}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, resource_id: e.target.value }))}
+              >
+                <option value="">
+                  {customLineItemResources.length ? "Select Resource" : "No resources available"}
+                </option>
+                {customLineItemResources.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.unique_code} - {r.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Profit %</label>
-              <input type="number" style={pageStyles.input} value={customLineItemRequest.profit_percent} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, profit_percent: Number(e.target.value) }))} />
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Coefficient
+              </label>
+              <input
+                type="number"
+                step="0.001"
+                className="posh-input w-full tabular-mono"
+                value={customLineItemRequest.coefficient}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, coefficient: Number(e.target.value) }))}
+              />
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>GST %</label>
-              <input type="number" style={pageStyles.input} value={customLineItemRequest.gst_percent} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, gst_percent: Number(e.target.value) }))} />
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Wastage %
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                className="posh-input w-full tabular-mono"
+                value={customLineItemRequest.wastage_percent}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, wastage_percent: Number(e.target.value) }))}
+              />
             </div>
-            <div style={{ ...pageStyles.field, gridColumn: "1 / -1" }}>
-              <label style={pageStyles.label}>Remarks</label>
-              <input style={pageStyles.input} value={customLineItemRequest.remarks} onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, remarks: e.target.value }))} />
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Overhead %
+              </label>
+              <input
+                type="number"
+                className="posh-input w-full tabular-mono"
+                value={customLineItemRequest.overhead_percent}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, overhead_percent: Number(e.target.value) }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Profit %
+              </label>
+              <input
+                type="number"
+                className="posh-input w-full tabular-mono"
+                value={customLineItemRequest.profit_percent}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, profit_percent: Number(e.target.value) }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                GST %
+              </label>
+              <input
+                type="number"
+                className="posh-input w-full tabular-mono"
+                value={customLineItemRequest.gst_percent}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, gst_percent: Number(e.target.value) }))}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Remarks
+              </label>
+              <input
+                className="posh-input w-full"
+                value={customLineItemRequest.remarks}
+                onChange={(e) => setCustomLineItemRequest((prev) => ({ ...prev, remarks: e.target.value }))}
+              />
             </div>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
-            <button style={pageStyles.secondaryBtn} onClick={() => navigate(projectId ? `/architect/estimation/${projectId}` : "/architect")}>Cancel</button>
+          <div className="flex flex-wrap justify-end gap-2.5 pt-2 border-t border-[#1e293b]/10">
             <button
-              style={pageStyles.primaryBtn}
+              type="button"
+              className="posh-btn-ghost"
+              onClick={() => navigate(projectId ? `/architect/estimation/${projectId}` : "/architect")}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="posh-btn-olive"
               onClick={handleSubmitCustomLineItemRequest}
-              disabled={requestSaving || !customLineItemRequest.name.trim() || !customLineItemRequest.unit.trim() || !customLineItemRequest.resource_id}
+              disabled={
+                requestSaving ||
+                !customLineItemRequest.name.trim() ||
+                !customLineItemRequest.unit.trim() ||
+                !customLineItemRequest.resource_id
+              }
             >
               {requestSaving ? "Submitting..." : "Submit"}
             </button>
@@ -351,147 +469,196 @@ export default function TemplateEditorPage() {
   }
 
   return (
-    <div style={pageStyles.page}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <div>
-          <h1 style={{ ...pageStyles.title, margin: 0 }}>Template Editor</h1>
-          <p style={{ ...pageStyles.subtitle, margin: "4px 0 0" }}>Manage rate analysis templates & line items</p>
+    <div className="space-y-4">
+      {/* Header Panel */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · PWD SOR Estimation
+          </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Template Editor
+          </h1>
+          <p className="mt-1 text-sm text-[#64748b]">
+            Manage rate analysis templates and resource line items.
+          </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button style={pageStyles.primaryBtn} onClick={() => setShowCreate(true)}>
-            + New Template
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" className="posh-btn-olive" onClick={() => setShowCreate(true)}>
+            <Plus className="h-4 w-4" />
+            <span>New Template</span>
           </button>
-          <button style={pageStyles.secondaryBtn} onClick={() => navigate(-1)}>
-            Back
+          <button type="button" className="posh-btn-ghost" onClick={() => navigate(-1)}>
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back</span>
           </button>
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 16, height: "calc(100vh - 180px)" }}>
+      {/* Split Pane Editor */}
+      <div className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-220px)] min-h-[520px]">
         {/* Left: Template list */}
-        <div style={{ ...pageStyles.card, flex: "0 0 360px", overflow: "auto", padding: 0 }}>
-          <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
-            <input
-              style={{ ...pageStyles.input, marginBottom: 8, fontSize: 13 }}
-              placeholder="Search templates..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+        <div className="panel w-full lg:w-[360px] lg:shrink-0 flex flex-col overflow-hidden max-h-[420px] lg:max-h-none">
+          <div className="p-4 border-b border-[#1e293b]/10 space-y-3 bg-[#f8fafc]">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
+              <input
+                className="posh-input w-full pl-9"
+                placeholder="Search templates..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
               <button
-                style={{
-                  ...pageStyles.secondaryBtn,
-                  fontSize: 11,
-                  padding: "2px 8px",
-                  ...(filterCat === "" ? { background: "var(--accent)", color: "#fff" } : {}),
-                }}
+                type="button"
                 onClick={() => setFilterCat("")}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                  filterCat === ""
+                    ? "bg-[#1e293b] text-white"
+                    : "bg-white border border-[#1e293b]/15 text-[#475569] hover:bg-slate-50"
+                }`}
               >
                 All
               </button>
               {CATEGORIES.map((c) => (
                 <button
                   key={c}
-                  style={{
-                    ...pageStyles.secondaryBtn,
-                    fontSize: 11,
-                    padding: "2px 8px",
-                    ...(filterCat === c ? { background: "var(--accent)", color: "#fff" } : {}),
-                  }}
+                  type="button"
                   onClick={() => setFilterCat(c)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                    filterCat === c
+                      ? "bg-[#1e293b] text-white"
+                      : "bg-white border border-[#1e293b]/15 text-[#475569] hover:bg-slate-50"
+                  }`}
                 >
                   {c}
                 </button>
               ))}
             </div>
           </div>
-          {templates.map((t) => (
-            <div
-              key={t.id}
-              onClick={() => handleSelect(t)}
-              style={{
-                padding: "10px 16px",
-                cursor: "pointer",
-                borderBottom: "1px solid var(--border)",
-                background: selected?.id === t.id ? "var(--accent)" : "transparent",
-                color: selected?.id === t.id ? "#fff" : "inherit",
-              }}
-            >
-              <div style={{ fontWeight: 600, fontSize: 13 }}>{t.code}</div>
-              <div style={{ fontSize: 12 }}>{t.name}</div>
-              <div style={{ fontSize: 11, opacity: 0.7 }}>
-                {t.category} · {t.unit} {t.is_system ? " · System" : ""}
-              </div>
-            </div>
-          ))}
-          {templates.length === 0 && (
-            <p style={{ padding: 16, color: "var(--muted)", fontSize: 13 }}>No templates found</p>
-          )}
+
+          <div className="flex-1 overflow-y-auto divide-y divide-[#1e293b]/10">
+            {templates.map((t) => {
+              const active = selected?.id === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleSelect(t)}
+                  className={`w-full text-left px-4 py-3 transition-colors cursor-pointer border-l-[3px] ${
+                    active
+                      ? "bg-[#1e293b] text-white border-l-[#A8AE8A]"
+                      : "bg-white text-[#1e293b] border-l-transparent hover:bg-[#f8fafc]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold tabular-mono break-words">{t.code}</span>
+                    {t.is_system ? (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] ${
+                          active ? "bg-white/20 text-white" : "bg-[#A8AE8A]/20 text-[#475569]"
+                        }`}
+                      >
+                        System
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className={`mt-0.5 text-[13.5px] leading-snug break-words ${active ? "text-white/95" : "text-[#1e293b]"}`}>
+                    {t.name}
+                  </div>
+                  <div className={`mt-1 text-[11px] font-medium ${active ? "text-white/70" : "text-[#64748b]"}`}>
+                    {t.category} · {t.unit}
+                  </div>
+                </button>
+              );
+            })}
+            {templates.length === 0 ? (
+              <p className="p-6 text-center text-sm text-[#64748b]">No templates found.</p>
+            ) : null}
+          </div>
         </div>
 
         {/* Right: Template detail/editor */}
-        <div style={{ ...pageStyles.card, flex: 1, overflow: "auto", padding: 0 }}>
+        <div className="panel flex-1 overflow-y-auto p-5 sm:p-6">
           {!selected ? (
-            <div style={{ padding: 32, textAlign: "center", color: "var(--muted)" }}>
-              Select a template from the list to view and edit
+            <div className="h-full min-h-[240px] flex items-center justify-center text-center text-sm text-[#64748b]">
+              Select a template from the list to view and edit its line items.
             </div>
           ) : (
-            <div style={{ padding: 20 }}>
+            <div className="space-y-5">
               {/* Template header */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: 18 }}>{selected.code} — {selected.name}</h2>
-                  <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
-                    {selected.category} · {selected.unit}
-                    {selected.is_system && <span style={{ marginLeft: 8, background: "#dbeafe", color: "#1d4ed8", borderRadius: 4, padding: "2px 6px", fontSize: 11 }}>System</span>}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between pb-4 border-b border-[#1e293b]/10">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b] tabular-mono">
+                      {selected.code}
+                    </span>
+                    {selected.is_system ? <StatusPill variant="neutral">System</StatusPill> : null}
+                  </div>
+                  <h2 className="mt-1 text-xl font-extrabold tracking-[-0.01em] text-[#1e293b] break-words">
+                    {selected.name}
+                  </h2>
+                  <p className="mt-1 text-[13.5px] text-[#64748b]">
+                    {selected.category} · Unit: <span className="font-semibold text-[#1e293b]">{selected.unit}</span>
                   </p>
                 </div>
-                {!selected.is_system && (
+                {!selected.is_system ? (
                   <button
-                    style={{ ...pageStyles.secondaryBtn, color: "#dc2626", borderColor: "#dc2626", fontSize: 12 }}
+                    type="button"
                     onClick={handleDelete}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-[13px] font-semibold text-red-700 hover:bg-red-100 cursor-pointer shrink-0"
                   >
-                    Delete
+                    <Trash2 className="h-4 w-4" />
+                    <span>Delete</span>
                   </button>
-                )}
+                ) : null}
               </div>
 
               {/* Editable fields */}
-              <div style={{ display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
-                <div style={{ ...pageStyles.field, flex: "1 1 200px" }}>
-                  <label style={{ ...pageStyles.label, fontSize: 11 }}>Name</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-4">
+                <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Name
+                  </label>
                   <input
-                    style={{ ...pageStyles.input, fontSize: 13 }}
+                    className="posh-input w-full"
                     value={selected.name}
                     onChange={(e) => setSelected({ ...selected, name: e.target.value })}
                     onBlur={(e) => handleUpdateField("name", e.target.value)}
                   />
                 </div>
-                <div style={{ ...pageStyles.field, flex: "0 0 100px" }}>
-                  <label style={{ ...pageStyles.label, fontSize: 11 }}>Overhead %</label>
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Overhead %
+                  </label>
                   <input
                     type="number"
-                    style={{ ...pageStyles.input, fontSize: 13 }}
+                    className="posh-input w-full tabular-mono"
                     value={selected.overhead_percent}
                     onChange={(e) => setSelected({ ...selected, overhead_percent: Number(e.target.value) })}
                     onBlur={(e) => handleUpdateField("overhead_percent", Number(e.target.value))}
                   />
                 </div>
-                <div style={{ ...pageStyles.field, flex: "0 0 100px" }}>
-                  <label style={{ ...pageStyles.label, fontSize: 11 }}>Profit %</label>
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    Profit %
+                  </label>
                   <input
                     type="number"
-                    style={{ ...pageStyles.input, fontSize: 13 }}
+                    className="posh-input w-full tabular-mono"
                     value={selected.profit_percent}
                     onChange={(e) => setSelected({ ...selected, profit_percent: Number(e.target.value) })}
                     onBlur={(e) => handleUpdateField("profit_percent", Number(e.target.value))}
                   />
                 </div>
-                <div style={{ ...pageStyles.field, flex: "0 0 100px" }}>
-                  <label style={{ ...pageStyles.label, fontSize: 11 }}>GST %</label>
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                    GST %
+                  </label>
                   <input
                     type="number"
-                    style={{ ...pageStyles.input, fontSize: 13 }}
+                    className="posh-input w-full tabular-mono"
                     value={selected.gst_percent}
                     onChange={(e) => setSelected({ ...selected, gst_percent: Number(e.target.value) })}
                     onBlur={(e) => handleUpdateField("gst_percent", Number(e.target.value))}
@@ -500,170 +667,268 @@ export default function TemplateEditorPage() {
               </div>
 
               {/* Line items */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 15 }}>Line Items ({selected.line_items?.length || 0})</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-[#1e293b]">
+                  Line Items ({selected.line_items?.length || 0})
+                </h3>
                 <button
-                  style={{ ...pageStyles.primaryBtn, fontSize: 12, padding: "4px 12px" }}
+                  type="button"
+                  className="posh-btn-olive"
                   onClick={() => setShowAddLine(true)}
                 >
-                  + Add Resource
+                  <Plus className="h-4 w-4" />
+                  <span>Add Resource</span>
                 </button>
               </div>
 
-              <TableWrapper>
-                <table style={{ ...pageStyles.table, fontSize: 13 }}>
-                <thead>
-                  <tr>
-                    <th style={pageStyles.th}>#</th>
-                    <th style={pageStyles.th}>Code</th>
-                    <th style={pageStyles.th}>Resource</th>
-                    <th style={pageStyles.th}>Type</th>
-                    <th style={pageStyles.th}>Coeff</th>
-                    <th style={pageStyles.th}>Wastage %</th>
-                    <th style={pageStyles.th}>Rate</th>
-                    <th style={pageStyles.th}>Amount</th>
-                    <th style={pageStyles.th}></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(selected.line_items || []).map((li, idx) => (
-                    <tr key={li.id} style={idx % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                      <td style={pageStyles.td}>{idx + 1}</td>
-                      <td style={pageStyles.td}>{li.resource?.unique_code || "—"}</td>
-                      <td style={pageStyles.td}>{li.resource?.name || li.description || "Sub-template"}</td>
-                      <td style={pageStyles.td}>
-                        <span style={{
-                          display: "inline-block",
-                          padding: "1px 6px",
-                          borderRadius: 4,
-                          fontSize: 11,
-                          background: li.resource?.type === "material" ? "#dbeafe" : li.resource?.type === "labour" ? "#dcfce7" : "#fef3c7",
-                          color: li.resource?.type === "material" ? "#1d4ed8" : li.resource?.type === "labour" ? "#166534" : "#92400e",
-                        }}>
-                          {li.resource?.type || "ref"}
-                        </span>
-                      </td>
-                      <td style={pageStyles.td}>
-                        <input
-                          type="number"
-                          step="0.001"
-                          style={{ ...pageStyles.input, width: 70, padding: 4, fontSize: 12, textAlign: "right" as const }}
-                          value={li.coefficient}
-                          onChange={(e) => {
-                            const updated = { ...selected, line_items: selected.line_items?.map(l => l.id === li.id ? { ...l, coefficient: Number(e.target.value) } : l) };
-                            setSelected(updated);
-                          }}
-                          onBlur={(e) => handleUpdateLineItem(li.id, "coefficient", Number(e.target.value))}
-                        />
-                      </td>
-                      <td style={pageStyles.td}>
-                        <input
-                          type="number"
-                          step="0.1"
-                          style={{ ...pageStyles.input, width: 60, padding: 4, fontSize: 12, textAlign: "right" as const }}
-                          value={li.wastage_override ?? 0}
-                          onChange={(e) => {
-                            const updated = { ...selected, line_items: selected.line_items?.map(l => l.id === li.id ? { ...l, wastage_override: Number(e.target.value) } : l) };
-                            setSelected(updated);
-                          }}
-                          onBlur={(e) => handleUpdateLineItem(li.id, "wastage_percent", Number(e.target.value))}
-                        />
-                      </td>
-                      <td style={pageStyles.td}>{li.resource ? fmt(li.resource.basic_rate) : "—"}</td>
-                      <td style={pageStyles.td}>
-                        {li.resource ? fmt(li.coefficient * li.resource.basic_rate * (1 + (li.wastage_override || 0) / 100)) : "—"}
-                      </td>
-                      <td style={pageStyles.td}>
-                        <button
-                          style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", fontSize: 14 }}
-                          title="Remove"
-                          onClick={() => handleDeleteLineItem(li.id)}
-                        >
-                          ✕
-                        </button>
-                      </td>
+              <div className="overflow-x-auto rounded-2xl border border-[#1e293b]/10 bg-white">
+                <table className="w-full border-collapse text-[13.5px]">
+                  <thead className="bg-[#f8fafc] border-b border-[#1e293b]/10">
+                    <tr>
+                      <th className="px-3 py-3 text-center text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] w-10">#</th>
+                      <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Code</th>
+                      <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Resource</th>
+                      <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Type</th>
+                      <th className="px-3 py-3 text-right text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Coeff</th>
+                      <th className="px-3 py-3 text-right text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Wastage %</th>
+                      <th className="px-3 py-3 text-right text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Rate</th>
+                      <th className="px-3 py-3 text-right text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Amount</th>
+                      <th className="px-3 py-3 text-center text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] w-12" aria-label="Actions"></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              </TableWrapper>
+                  </thead>
+                  <tbody className="divide-y divide-[#1e293b]/5">
+                    {(selected.line_items || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-6 py-8 text-center text-sm text-[#64748b]">
+                          No resource line items yet. Click “Add Resource” to begin.
+                        </td>
+                      </tr>
+                    ) : (
+                      (selected.line_items || []).map((li, idx) => (
+                        <tr key={li.id} className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]/60"}>
+                          <td className="px-3 py-2.5 text-center text-xs text-[#64748b] tabular-mono">
+                            {idx + 1}
+                          </td>
+                          <td className="px-3 py-2.5 text-[13px] font-medium text-[#475569] tabular-mono whitespace-nowrap">
+                            {li.resource?.unique_code || "—"}
+                          </td>
+                          <td className="px-3 py-2.5 text-[#1e293b] break-words">
+                            {li.resource?.name || li.description || "Sub-template"}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <StatusPill
+                              variant={
+                                li.resource?.type === "material"
+                                  ? "neutral"
+                                  : li.resource?.type === "labour"
+                                  ? "success"
+                                  : "warning"
+                              }
+                            >
+                              {li.resource?.type || "ref"}
+                            </StatusPill>
+                          </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <input
+                              type="number"
+                              step="0.001"
+                              className="w-20 rounded-lg border border-[#1e293b]/15 bg-white px-2 py-1.5 text-right text-[13px] tabular-mono text-[#1e293b]"
+                              value={li.coefficient}
+                              onChange={(e) => {
+                                const updated = {
+                                  ...selected,
+                                  line_items: selected.line_items?.map((l) =>
+                                    l.id === li.id ? { ...l, coefficient: Number(e.target.value) } : l
+                                  ),
+                                };
+                                setSelected(updated);
+                              }}
+                              onBlur={(e) => handleUpdateLineItem(li.id, "coefficient", Number(e.target.value))}
+                            />
+                          </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <input
+                              type="number"
+                              step="0.1"
+                              className="w-[72px] rounded-lg border border-[#1e293b]/15 bg-white px-2 py-1.5 text-right text-[13px] tabular-mono text-[#1e293b]"
+                              value={li.wastage_override ?? 0}
+                              onChange={(e) => {
+                                const updated = {
+                                  ...selected,
+                                  line_items: selected.line_items?.map((l) =>
+                                    l.id === li.id ? { ...l, wastage_override: Number(e.target.value) } : l
+                                  ),
+                                };
+                                setSelected(updated);
+                              }}
+                              onBlur={(e) => handleUpdateLineItem(li.id, "wastage_percent", Number(e.target.value))}
+                            />
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-mono text-[#475569] whitespace-nowrap">
+                            {li.resource ? fmt(li.resource.basic_rate) : "—"}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-mono font-semibold text-[#1e293b] whitespace-nowrap">
+                            {li.resource
+                              ? fmt(li.coefficient * li.resource.basic_rate * (1 + (li.wastage_override || 0) / 100))
+                              : "—"}
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            <button
+                              type="button"
+                              title="Remove"
+                              aria-label="Remove line item"
+                              onClick={() => handleDeleteLineItem(li.id)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-              {(selected.line_items || []).length > 0 && (
-                <div style={{ marginTop: 12, textAlign: "right", fontSize: 14, fontWeight: 600 }}>
-                  Estimated Direct Cost:{" "}
-                  {fmt(
-                    (selected.line_items || []).reduce((sum, li) => {
-                      if (!li.resource) return sum;
-                      return sum + li.coefficient * li.resource.basic_rate * (1 + (li.wastage_override || 0) / 100);
-                    }, 0)
-                  )}
+              {(selected.line_items || []).length > 0 ? (
+                <div className="flex justify-end">
+                  <div className="rounded-xl bg-[#1e293b] px-5 py-3 text-white flex items-center gap-3">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/70">
+                      Estimated Direct Cost
+                    </span>
+                    <span className="text-lg font-extrabold tabular-mono">
+                      {fmt(
+                        (selected.line_items || []).reduce((sum, li) => {
+                          if (!li.resource) return sum;
+                          return sum + li.coefficient * li.resource.basic_rate * (1 + (li.wastage_override || 0) / 100);
+                        }, 0)
+                      )}
+                    </span>
+                  </div>
                 </div>
-              )}
+              ) : null}
             </div>
           )}
         </div>
       </div>
 
       {/* Create Template Modal */}
-      {showCreate && (
-        <div style={modalOverlay} onClick={() => setShowCreate(false)}>
-          <div style={{ ...pageStyles.card, width: 480, padding: 24 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 16px" }}>
-              <h3 style={{ margin: 0 }}>New Template</h3>
+      {showCreate ? (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[1px]"
+          onClick={() => setShowCreate(false)}
+        >
+          <div
+            className="panel w-full max-w-lg p-6 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+                  Rate Analysis
+                </div>
+                <h3 className="mt-1 text-xl font-extrabold text-[#1e293b]">New Template</h3>
+              </div>
               <button
                 type="button"
                 aria-label="Close new template modal"
                 onClick={() => setShowCreate(false)}
-                style={{
-                  ...pageStyles.secondaryBtn,
-                  minWidth: 34,
-                  width: 34,
-                  height: 34,
-                  padding: 0,
-                  borderRadius: 999,
-                  fontSize: 18,
-                  lineHeight: 1,
-                }}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#1e293b]/15 bg-white text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
               >
-                ×
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <div style={{ ...pageStyles.field, flex: "0 0 120px" }}>
-                <label style={pageStyles.label}>Code</label>
-                <input style={pageStyles.input} value={newTemplate.code} onChange={(e) => setNewTemplate({ ...newTemplate, code: e.target.value })} placeholder="RA-XX-001" />
+
+            <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Code
+                </label>
+                <input
+                  className="posh-input w-full tabular-mono"
+                  value={newTemplate.code}
+                  onChange={(e) => setNewTemplate({ ...newTemplate, code: e.target.value })}
+                  placeholder="RA-XX-001"
+                />
               </div>
-              <div style={{ ...pageStyles.field, flex: "1 1 200px" }}>
-                <label style={pageStyles.label}>Name</label>
-                <input style={pageStyles.input} value={newTemplate.name} onChange={(e) => setNewTemplate({ ...newTemplate, name: e.target.value })} />
+              <div className="space-y-1.5 sm:col-span-4">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Name
+                </label>
+                <input
+                  className="posh-input w-full"
+                  value={newTemplate.name}
+                  onChange={(e) => setNewTemplate({ ...newTemplate, name: e.target.value })}
+                />
               </div>
-              <div style={{ ...pageStyles.field, flex: "0 0 140px" }}>
-                <label style={pageStyles.label}>Category</label>
-                <select style={pageStyles.select} value={newTemplate.category} onChange={(e) => setNewTemplate({ ...newTemplate, category: e.target.value })}>
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              <div className="space-y-1.5 sm:col-span-4">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Category
+                </label>
+                <select
+                  className="posh-input w-full"
+                  value={newTemplate.category}
+                  onChange={(e) => setNewTemplate({ ...newTemplate, category: e.target.value })}
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div style={{ ...pageStyles.field, flex: "0 0 80px" }}>
-                <label style={pageStyles.label}>Unit</label>
-                <input style={pageStyles.input} value={newTemplate.unit} onChange={(e) => setNewTemplate({ ...newTemplate, unit: e.target.value })} />
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Unit
+                </label>
+                <input
+                  className="posh-input w-full"
+                  value={newTemplate.unit}
+                  onChange={(e) => setNewTemplate({ ...newTemplate, unit: e.target.value })}
+                />
               </div>
-              <div style={{ ...pageStyles.field, flex: "0 0 90px" }}>
-                <label style={pageStyles.label}>Overhead %</label>
-                <input type="number" style={pageStyles.input} value={newTemplate.overhead_percent} onChange={(e) => setNewTemplate({ ...newTemplate, overhead_percent: Number(e.target.value) })} />
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Overhead %
+                </label>
+                <input
+                  type="number"
+                  className="posh-input w-full tabular-mono"
+                  value={newTemplate.overhead_percent}
+                  onChange={(e) => setNewTemplate({ ...newTemplate, overhead_percent: Number(e.target.value) })}
+                />
               </div>
-              <div style={{ ...pageStyles.field, flex: "0 0 90px" }}>
-                <label style={pageStyles.label}>Profit %</label>
-                <input type="number" style={pageStyles.input} value={newTemplate.profit_percent} onChange={(e) => setNewTemplate({ ...newTemplate, profit_percent: Number(e.target.value) })} />
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Profit %
+                </label>
+                <input
+                  type="number"
+                  className="posh-input w-full tabular-mono"
+                  value={newTemplate.profit_percent}
+                  onChange={(e) => setNewTemplate({ ...newTemplate, profit_percent: Number(e.target.value) })}
+                />
               </div>
-              <div style={{ ...pageStyles.field, flex: "0 0 90px" }}>
-                <label style={pageStyles.label}>GST %</label>
-                <input type="number" style={pageStyles.input} value={newTemplate.gst_percent} onChange={(e) => setNewTemplate({ ...newTemplate, gst_percent: Number(e.target.value) })} />
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  GST %
+                </label>
+                <input
+                  type="number"
+                  className="posh-input w-full tabular-mono"
+                  value={newTemplate.gst_percent}
+                  onChange={(e) => setNewTemplate({ ...newTemplate, gst_percent: Number(e.target.value) })}
+                />
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-              <button style={pageStyles.secondaryBtn} onClick={() => setShowCreate(false)}>Cancel</button>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-[#1e293b]/10">
+              <button type="button" className="posh-btn-ghost" onClick={() => setShowCreate(false)}>
+                Cancel
+              </button>
               <button
-                style={pageStyles.primaryBtn}
+                type="button"
+                className="posh-btn-olive"
                 onClick={handleCreate}
                 disabled={!newTemplate.code || !newTemplate.name}
               >
@@ -672,75 +937,130 @@ export default function TemplateEditorPage() {
             </div>
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Add Line Item Modal */}
-      {showAddLine && selected && (
-        <div style={modalOverlay} onClick={() => { setShowAddLine(false); setResourceSearch(""); }}>
-          <div style={{ ...pageStyles.card, width: 520, padding: 24 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 12px" }}>
-              <h3 style={{ margin: 0 }}>Add Resource to {selected.code}</h3>
+      {showAddLine && selected ? (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[1px]"
+          onClick={() => {
+            setShowAddLine(false);
+            setResourceSearch("");
+          }}
+        >
+          <div
+            className="panel w-full max-w-xl p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+                  Resource Selection
+                </div>
+                <h3 className="mt-1 text-xl font-extrabold text-[#1e293b] break-words">
+                  Add Resource to {selected.code}
+                </h3>
+              </div>
               <button
                 type="button"
                 aria-label="Close add line item modal"
-                onClick={() => { setShowAddLine(false); setResourceSearch(""); }}
-                style={{
-                  ...pageStyles.secondaryBtn,
-                  minWidth: 34,
-                  width: 34,
-                  height: 34,
-                  padding: 0,
-                  borderRadius: 999,
-                  fontSize: 18,
-                  lineHeight: 1,
+                onClick={() => {
+                  setShowAddLine(false);
+                  setResourceSearch("");
                 }}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#1e293b]/15 bg-white text-[#475569] hover:bg-[#f8fafc] cursor-pointer"
               >
-                ×
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <input
-              style={{ ...pageStyles.input, marginBottom: 8 }}
-              placeholder="Search resources..."
-              value={resourceSearch}
-              onChange={(e) => setResourceSearch(e.target.value)}
-            />
-            <div style={{ maxHeight: 240, overflow: "auto", border: "1px solid var(--border)", borderRadius: 6, marginBottom: 12 }}>
-              {filteredResources.slice(0, 50).map((r) => (
-                <div
-                  key={r.id}
-                  onClick={() => setNewLine({ ...newLine, resource_id: r.id })}
-                  style={{
-                    padding: "8px 12px",
-                    cursor: "pointer",
-                    borderBottom: "1px solid var(--border)",
-                    background: newLine.resource_id === r.id ? "var(--accent)" : "transparent",
-                    color: newLine.resource_id === r.id ? "#fff" : "inherit",
-                    fontSize: 13,
-                  }}
-                >
-                  <strong>{r.unique_code}</strong> — {r.name}
-                  <span style={{ float: "right", fontSize: 11, opacity: 0.7 }}>{r.type} · {r.unit} · {fmt(r.basic_rate)}</span>
-                </div>
-              ))}
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
+              <input
+                className="posh-input w-full pl-9"
+                placeholder="Search resources..."
+                value={resourceSearch}
+                onChange={(e) => setResourceSearch(e.target.value)}
+              />
             </div>
-            <div style={{ display: "flex", gap: 12 }}>
-              <div style={pageStyles.field}>
-                <label style={pageStyles.label}>Coefficient</label>
-                <input type="number" step="0.001" style={pageStyles.input} value={newLine.coefficient} onChange={(e) => setNewLine({ ...newLine, coefficient: Number(e.target.value) })} />
+
+            <div className="max-h-60 overflow-y-auto rounded-xl border border-[#1e293b]/15 divide-y divide-[#1e293b]/10 bg-white">
+              {filteredResources.slice(0, 50).map((r) => {
+                const isActive = newLine.resource_id === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setNewLine({ ...newLine, resource_id: r.id })}
+                    className={`w-full text-left px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      isActive ? "bg-[#1e293b] text-white" : "bg-white text-[#1e293b] hover:bg-[#f8fafc]"
+                    }`}
+                  >
+                    <span className="text-[13px] break-words">
+                      <strong className="tabular-mono">{r.unique_code}</strong> — {r.name}
+                    </span>
+                    <span className={`text-[11px] tabular-mono whitespace-nowrap ${isActive ? "text-white/75" : "text-[#64748b]"}`}>
+                      {r.type} · {r.unit} · {fmt(r.basic_rate)}
+                    </span>
+                  </button>
+                );
+              })}
+              {filteredResources.length === 0 ? (
+                <p className="px-4 py-6 text-center text-sm text-[#64748b]">No matching resources.</p>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Coefficient
+                </label>
+                <input
+                  type="number"
+                  step="0.001"
+                  className="posh-input w-full tabular-mono"
+                  value={newLine.coefficient}
+                  onChange={(e) => setNewLine({ ...newLine, coefficient: Number(e.target.value) })}
+                />
               </div>
-              <div style={pageStyles.field}>
-                <label style={pageStyles.label}>Wastage %</label>
-                <input type="number" step="0.1" style={pageStyles.input} value={newLine.wastage_percent} onChange={(e) => setNewLine({ ...newLine, wastage_percent: Number(e.target.value) })} />
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Wastage %
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="posh-input w-full tabular-mono"
+                  value={newLine.wastage_percent}
+                  onChange={(e) => setNewLine({ ...newLine, wastage_percent: Number(e.target.value) })}
+                />
               </div>
-              <div style={{ ...pageStyles.field, flex: 2 }}>
-                <label style={pageStyles.label}>Remarks</label>
-                <input style={pageStyles.input} value={newLine.remarks} onChange={(e) => setNewLine({ ...newLine, remarks: e.target.value })} />
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                  Remarks
+                </label>
+                <input
+                  className="posh-input w-full"
+                  value={newLine.remarks}
+                  onChange={(e) => setNewLine({ ...newLine, remarks: e.target.value })}
+                />
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-              <button style={pageStyles.secondaryBtn} onClick={() => { setShowAddLine(false); setResourceSearch(""); }}>Cancel</button>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-[#1e293b]/10">
               <button
-                style={pageStyles.primaryBtn}
+                type="button"
+                className="posh-btn-ghost"
+                onClick={() => {
+                  setShowAddLine(false);
+                  setResourceSearch("");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="posh-btn-olive"
                 onClick={handleAddLineItem}
                 disabled={!newLine.resource_id}
               >
@@ -749,17 +1069,7 @@ export default function TemplateEditorPage() {
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
-
-const modalOverlay: React.CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  background: "rgba(0,0,0,0.4)",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  zIndex: 1000,
-};

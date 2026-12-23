@@ -1,28 +1,23 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { pageStyles } from "../../layouts/pageStyles";
+import { FileSpreadsheet, FolderKanban, Layers, Plus, Trash2, Wrench } from "lucide-react";
 import { formatINR } from "../../services/currency";
 import { formatDate } from "../../services/dateTime";
+import { KpiCard } from "../../components/ui/KpiCard";
+import { StatusPill, type StatusPillVariant } from "../../components/ui/StatusPill";
 import * as api from "./estimation.api";
 import type { BOQProject } from "./types";
-
-const STATUS_COLORS: Record<string, string> = {
-  draft: "#6b7280",
-  in_progress: "#d97706",
-  WIP: "#d97706",
-  completed: "#059669",
-  submitted: "#2563eb",
-  estimated: "#8b5cf6",
-};
 
 function toStatusLabel(status: string) {
   if (status === "in_progress") return "WIP";
   return status.replace("_", " ");
 }
 
-function toStatusColorKey(status: string) {
-  if (status === "in_progress") return "WIP";
-  return status;
+function statusPillVariant(status: string): StatusPillVariant {
+  if (status === "completed") return "success";
+  if (status === "submitted" || status === "estimated") return "accent";
+  if (status === "in_progress" || status === "WIP") return "warning";
+  return "neutral";
 }
 
 interface ProjectWithType extends BOQProject {
@@ -51,17 +46,12 @@ export default function EstimationProjectsPage() {
       } catch (err) {
         console.error("Failed to load invited projects:", err);
       }
-      
-      // Mark own projects
+
       const marked = ownProjects.map((p) => ({ ...p, project_type: "own" as const }));
-      // Mark invited projects
       const invitedMarked = invitedProjects.map((p) => ({ ...p, project_type: "invited" as const }));
-      
-      // Combine and sort by updated_at
       const combined = [...marked, ...invitedMarked].sort(
         (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
       );
-      
       setProjects(combined);
     } catch (err) {
       console.error("Failed to load projects:", err);
@@ -91,60 +81,112 @@ export default function EstimationProjectsPage() {
     }
   }
 
-  const fmt = (n?: number) => (n != null ? formatINR(n, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : "—");
+  const fmt = (n?: number) =>
+    n != null ? formatINR(n, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : "—";
+
+  const totalItems = projects.reduce((sum, p) => sum + Number(p.item_count || 0), 0);
+  const invitedCount = projects.filter((p) => p.project_type === "invited").length;
+  const completedCount = projects.filter((p) => p.status === "completed").length;
 
   return (
-    <div style={pageStyles.page}>
-      <div style={{ ...pageStyles.card, width: "100%" }}>
-        <div style={pageStyles.header}>
-          <div>
-            <h1 style={pageStyles.title}>Rate Analysis & BOQ Estimation</h1>
-            <p style={pageStyles.subtitle}>TN PWD Schedule of Rates 2025-2026</p>
+    <div className="space-y-4">
+      {/* Header Panel */}
+      <div className="panel p-5 sm:p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+            PlanOHub.in · PWD SOR Estimation
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button style={pageStyles.secondaryBtn} onClick={() => navigate("templates")}>
-              Template Editor
-            </button>
-            <button style={pageStyles.primaryBtn} onClick={() => setShowCreate(!showCreate)}>
-              + New Project
-            </button>
-          </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
+            Rate Analysis &amp; BOQ Estimation
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+            TN PWD Schedule of Rates 2025–2026 workspace for building itemised BOQs and detailed rate analysis.
+          </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            onClick={() => navigate("templates")}
+          >
+            <Wrench size={15} />
+            Template Editor
+          </button>
+          <button
+            type="button"
+            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+            onClick={() => setShowCreate((v) => !v)}
+          >
+            <Plus size={15} />
+            {showCreate ? "Close Form" : "New Project"}
+          </button>
+        </div>
+      </div>
 
-        {showCreate && (
-          <form className="lively-form" onSubmit={handleCreate} style={{ ...pageStyles.formGrid, background: "#f8fafc", padding: 16, borderRadius: 12, border: "1px solid var(--border)" }}>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Project Name *</label>
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Estimation Projects" value={projects.length} accent="default" icon={<FolderKanban size={16} />} />
+        <KpiCard label="BOQ Line Items" value={totalItems} accent="olive" icon={<Layers size={16} />} />
+        <KpiCard label="From Architect" value={invitedCount} accent="orange" icon={<FileSpreadsheet size={16} />} />
+        <KpiCard label="Completed" value={completedCount} accent="success" icon={<FolderKanban size={16} />} />
+      </div>
+
+      {/* Create Form */}
+      {showCreate && (
+        <form onSubmit={handleCreate} className="panel p-5 sm:p-6 space-y-4">
+          <div className="border-b border-[#1e293b]/10 pb-3">
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              New Estimation Project
+            </h2>
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+              Create a blank TN PWD SOR estimation workspace.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <label htmlFor="est-name" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Project Name <span className="text-red-600">*</span>
+              </label>
               <input
-                style={pageStyles.input}
+                id="est-name"
+                className="posh-input"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="e.g. G+2 Residential Building"
                 required
               />
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Client Name</label>
+            <div className="space-y-1.5">
+              <label htmlFor="est-client" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Client Name
+              </label>
               <input
-                style={pageStyles.input}
+                id="est-client"
+                className="posh-input"
                 value={form.client_name}
                 onChange={(e) => setForm({ ...form, client_name: e.target.value })}
                 placeholder="Client name"
               />
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Location</label>
+            <div className="space-y-1.5">
+              <label htmlFor="est-location" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Location
+              </label>
               <input
-                style={pageStyles.input}
+                id="est-location"
+                className="posh-input"
                 value={form.project_location}
                 onChange={(e) => setForm({ ...form, project_location: e.target.value })}
                 placeholder="City / District"
               />
             </div>
-            <div style={pageStyles.field}>
-              <label style={pageStyles.label}>Terrain</label>
+            <div className="space-y-1.5">
+              <label htmlFor="est-terrain" className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
+                Terrain
+              </label>
               <select
-                style={pageStyles.select}
+                id="est-terrain"
+                className="posh-input"
                 value={form.terrain}
                 onChange={(e) => setForm({ ...form, terrain: e.target.value as any })}
               >
@@ -152,85 +194,119 @@ export default function EstimationProjectsPage() {
                 <option value="hills">Hills</option>
               </select>
             </div>
-            <div style={{ ...pageStyles.actions, gridColumn: "1/-1" }}>
-              <button type="button" style={pageStyles.secondaryBtn} onClick={() => setShowCreate(false)}>Cancel</button>
-              <button type="submit" style={pageStyles.primaryBtn}>Create Project</button>
-            </div>
-          </form>
-        )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              onClick={() => setShowCreate(false)}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="posh-btn-olive !min-h-[40px] !px-5 text-sm">
+              Create Project
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Projects Table */}
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              Projects ({projects.length})
+            </h2>
+            <p className="mt-0.5 text-sm font-medium text-[#64748b]">
+              Open any project to manage BOQ items, run rate analysis, and validate plinth area benchmarks.
+            </p>
+          </div>
+        </div>
 
         {loading ? (
-          <p style={{ textAlign: "center", color: "var(--muted)", padding: 40 }}>Loading projects...</p>
+          <div className="py-10 text-center text-sm font-medium text-[#64748b]">
+            Loading projects...
+          </div>
         ) : projects.length === 0 ? (
-          <div style={{ textAlign: "center", padding: 60, color: "var(--muted)" }}>
-            <p style={{ fontSize: 18, marginBottom: 8 }}>No estimation projects yet</p>
-            <p>Create your first project to start building a BOQ with TN PWD rates.</p>
+          <div className="rounded-2xl border border-dashed border-[#1e293b]/15 bg-[#f8fafc] px-6 py-12 text-center space-y-2">
+            <p className="text-base font-bold text-[#1e293b]">No estimation projects yet</p>
+            <p className="text-sm font-medium text-[#64748b]">
+              Create your first project to start building a BOQ with TN PWD rates.
+            </p>
           </div>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={pageStyles.table}>
+          <div className="overflow-x-auto rounded-2xl border border-[#1e293b]/10 bg-white">
+            <table className="w-full min-w-[760px] border-collapse text-left">
               <thead>
-                <tr>
-                  <th style={pageStyles.th}>Project</th>
-                  <th style={pageStyles.th}>Location</th>
-                  <th style={pageStyles.th}>Status</th>
-                  <th style={pageStyles.th}>Items</th>
-                  <th style={pageStyles.th}>Total</th>
-                  <th style={pageStyles.th}>Updated</th>
-                  <th style={pageStyles.th}>Actions</th>
+                <tr className="bg-[#f8fafc] border-b border-[#1e293b]/10">
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Project</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Location</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Status</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] text-center">Items</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] text-right">Total</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Updated</th>
+                  <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-[#1e293b]/10">
                 {projects.map((p, i) => (
-                  <tr key={p.id} style={i % 2 === 0 ? pageStyles.rowEven : pageStyles.rowOdd}>
-                    <td style={{ ...pageStyles.td, fontWeight: 600, cursor: "pointer", color: "var(--accent)" }}
-                      onClick={() => navigate(`/estimation/${p.id}`)}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                        {p.name}
-                        {p.project_type === "invited" && !!p.invitation_status && (
-                          <span style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            padding: "2px 8px",
-                            borderRadius: 999,
-                            background: "#dbeafe",
-                            color: "#0c4a6e",
-                          }}>
-                            From Architect
+                  <tr key={p.id} className={i % 2 === 0 ? "bg-white" : "bg-[#f8fafc]/60"}>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/estimation/${p.id}`)}
+                        className="text-left group"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 group-hover:text-[#f97316] break-words">
+                            {p.name}
                           </span>
-                        )}
-                      </div>
-                      {p.client_name && <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 400 }}>{p.client_name}</div>}
+                          {p.project_type === "invited" && !!p.invitation_status && (
+                            <StatusPill variant="accent">From Architect</StatusPill>
+                          )}
+                        </div>
+                        {p.client_name ? (
+                          <div className="mt-0.5 text-xs font-medium text-[#64748b] break-words">
+                            {p.client_name}
+                          </div>
+                        ) : null}
+                      </button>
                     </td>
-                    <td style={pageStyles.td}>{p.project_location || "—"}</td>
-                    <td style={pageStyles.td}>
-                      {(() => {
-                        const statusLabel = toStatusLabel(p.status);
-                        const statusColorKey = toStatusColorKey(p.status);
-                        return (
-                      <span style={{
-                        padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 600,
-                        background: `${STATUS_COLORS[statusColorKey] || "#64748b"}15`,
-                        color: STATUS_COLORS[statusColorKey] || "#64748b",
-                      }}>
-                        {statusLabel}
-                      </span>
-                        );
-                      })()}
+                    <td className="px-4 py-3 text-sm font-medium text-[#475569] break-words">
+                      {p.project_location || "—"}
                     </td>
-                    <td style={{ ...pageStyles.td, textAlign: "center" }}>{p.item_count ?? 0}</td>
-                    <td style={{ ...pageStyles.td, textAlign: "right", fontFamily: "monospace" }}>{fmt(p.total_amount)}</td>
-                    <td style={{ ...pageStyles.td, fontSize: 13, color: "var(--muted)" }}>
+                    <td className="px-4 py-3">
+                      <StatusPill variant={statusPillVariant(p.status)}>
+                        {toStatusLabel(p.status)}
+                      </StatusPill>
+                    </td>
+                    <td className="px-4 py-3 text-center text-sm font-semibold tabular-mono text-[#1e293b]">
+                      {p.item_count ?? 0}
+                    </td>
+                    <td className="px-4 py-3 text-right text-sm font-bold tabular-mono text-[#1e293b]">
+                      {fmt(p.total_amount)}
+                    </td>
+                    <td className="px-4 py-3 text-sm font-medium tabular-mono text-[#64748b] whitespace-nowrap">
                       {formatDate(p.updated_at)}
                     </td>
-                    <td style={pageStyles.td}>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button style={{ ...pageStyles.secondaryBtn, height: 32, fontSize: 13, padding: "0 12px" }}
-                          onClick={() => navigate(`/estimation/${p.id}`)}>Open</button>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="posh-btn-olive !min-h-[34px] !px-3.5 text-xs whitespace-nowrap"
+                          onClick={() => navigate(`/estimation/${p.id}`)}
+                        >
+                          Open
+                        </button>
                         {p.project_type === "own" && (
-                          <button style={{ ...pageStyles.secondaryBtn, height: 32, fontSize: 13, padding: "0 12px", color: "#dc2626" }}
-                            onClick={() => handleDelete(p.id)}>Delete</button>
+                          <button
+                            type="button"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap"
+                            onClick={() => handleDelete(p.id)}
+                          >
+                            <Trash2 size={12} />
+                            Delete
+                          </button>
                         )}
                       </div>
                     </td>
@@ -240,7 +316,7 @@ export default function EstimationProjectsPage() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
-  }
+}
