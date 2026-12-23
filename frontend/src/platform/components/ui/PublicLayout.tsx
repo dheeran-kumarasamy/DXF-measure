@@ -48,13 +48,10 @@ export function PublicLayout({
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo to="/" sizeClass="text-xl sm:text-2xl" />
-            <Link
-              to="/market-prices"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-[#1e293b]/10 bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#1e293b] shadow-sm transition-colors hover:border-[#f97316]/40 hover:text-[#f97316]"
-            >
+            <div className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-[#1e293b]/10 bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#1e293b] shadow-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-[#16a34a]" />
-              <span className="truncate max-w-[230px]">{tickerText}</span>
-            </Link>
+              <span>{tickerText}</span>
+            </div>
           </div>
 
           <nav className="hidden md:flex items-center gap-2.5" aria-label="Public navigation">

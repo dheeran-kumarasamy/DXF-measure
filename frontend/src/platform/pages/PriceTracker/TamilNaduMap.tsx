@@ -77,7 +77,15 @@ export default function TamilNaduMap({
   onDistrictClick,
 }: Props) {
   return (
-    <div className="pt-map-wrap">
+    <div className="panel p-4 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+          Interactive District Map
+        </div>
+        <span className="text-xs font-medium text-[#64748b]">
+          {districts.length} {districts.length === 1 ? "district" : "districts"}
+        </span>
+      </div>
       <MapContainer
         center={TN_CENTER}
         zoom={TN_ZOOM}
@@ -141,7 +149,7 @@ export default function TamilNaduMap({
           })}
       </MapContainer>
 
-      <p className="pt-map-hint">
+      <p className="text-xs font-medium text-[#64748b]">
         {compareMode ? "Compare mode — click up to 4 districts" : "Click a district to view prices"}
       </p>
     </div>

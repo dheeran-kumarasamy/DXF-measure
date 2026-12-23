@@ -1,229 +1,27 @@
 .pt-page {
   width: 100%;
-  max-width: 1280px;
-  margin: 0 auto;
+  max-width: 100%;
+  margin: 0;
   padding: 0;
   background-color: transparent;
   color: #1e293b;
-}
-
-.pt-page h1 {
-  color: #1e293b;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.pt-card,
-.pt-map-wrap {
-  color: #1e293b;
-}
-
-.pt-a2hs-banner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(168, 174, 138, 0.45);
-  background: rgba(168, 174, 138, 0.1);
-  margin-bottom: 12px;
-}
-
-.pt-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.pt-tab {
-  min-height: 42px;
-  background: #1e293b;
-  border: 1px solid transparent;
-  color: #ffffff;
-  border-radius: 12px;
-  font-weight: 600;
-  transition: background-color 150ms ease;
-}
-
-.pt-tab:hover {
-  background: #A8AE8A;
-}
-
-.pt-tab.active {
-  background: #A8AE8A;
-  border-color: transparent;
-  color: #ffffff;
-}
-
-.pt-controls {
-  margin-bottom: 10px;
-}
-
-.pt-selector-grid {
-  display: grid;
-  grid-template-columns: minmax(160px, 210px) minmax(180px, 230px) minmax(200px, 1fr) auto;
-  gap: 10px;
-  align-items: end;
-}
-
-.pt-selector-grid label {
-  display: grid;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.pt-selector-grid select {
-  min-height: 40px;
-  padding: 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 13px;
-  background: #ffffff;
-}
-
-.pt-compare-toggle {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-}
-
-.pt-dealer-form-wrap {
-  margin-bottom: 14px;
-}
-
-.pt-dealer-title {
-  margin: 0 0 6px;
-  font-size: 20px;
-}
-
-.pt-dealer-subtitle {
-  margin: 0 0 10px;
-  color: #334155;
-  font-size: 13px;
-}
-
-.pt-dealer-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(180px, 1fr));
-  gap: 10px;
-}
-
-.pt-dealer-form label {
-  display: grid;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.pt-dealer-form select,
-.pt-dealer-form input,
-.pt-dealer-form textarea {
-  min-height: 40px;
-  padding: 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 13px;
-}
-
-.pt-dealer-spec-label {
-  grid-column: 1 / -1;
-}
-
-.pt-dealer-error {
-  grid-column: 1 / -1;
-  color: #b91c1c;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.pt-dealer-success {
-  grid-column: 1 / -1;
-  color: #0f766e;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.pt-dealer-save-btn {
-  grid-column: 1 / -1;
-  min-height: 42px;
-  border: none;
-  border-radius: 10px;
-  background: #0f766e;
-  color: #fff;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.pt-dealer-price-list {
-  margin-top: 14px;
-}
-
-.pt-dealer-price-list h3 {
-  margin: 0 0 8px;
-}
-
-.table-wrapper {
-  overflow-x: auto;
-}
-
-.table-wrapper table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table-wrapper th,
-.table-wrapper td {
-  border: 1px solid #e2e8f0;
-  padding: 8px;
-  text-align: center;
-  vertical-align: middle;
-}
-
-.pt-dealer-table-wrap {
-  overflow-x: auto;
-}
-
-.pt-dealer-table-wrap table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.pt-dealer-table-wrap th,
-.pt-dealer-table-wrap td {
-  border: 1px solid #e2e8f0;
-  padding: 8px;
-  text-align: left;
-  vertical-align: top;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 .pt-main-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 460px) 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+  gap: 1rem;
   align-items: start;
-}
-
-.pt-map-wrap,
-.pt-card {
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #ffffff;
-  padding: 12px;
 }
 
 /* ── Leaflet map container ── */
 .pt-leaflet-map {
   width: 100%;
-  height: 480px;
-  border-radius: 10px;
-  z-index: 1;            /* keep below modals */
+  height: 460px;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(30, 41, 59, 0.1);
+  z-index: 1; /* keep below modals */
 }
 
 .pt-leaflet-map .leaflet-control-zoom a {
@@ -235,22 +33,23 @@
 
 /* ── District tooltip ── */
 .pt-district-tooltip {
-  background: #fff !important;
-  border: 1px solid #cbd5e1 !important;
-  border-radius: 8px !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(30, 41, 59, 0.14) !important;
+  border-radius: 10px !important;
   padding: 6px 10px !important;
-  box-shadow: 0 4px 12px rgba(0,0,0,.12) !important;
-  font-family: inherit;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1) !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   font-size: 13px;
   line-height: 1.4;
 }
+
 .pt-district-tooltip::before {
-  border-top-color: #cbd5e1 !important;
+  border-top-color: rgba(30, 41, 59, 0.14) !important;
 }
 
 .pt-tooltip-name {
-  font-weight: 600;
-  color: #0f172a;
+  font-weight: 700;
+  color: #1e293b;
   display: block;
 }
 
@@ -258,121 +57,95 @@
   display: inline-block;
   margin-top: 2px;
   font-size: 11px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
 }
+
 .pt-tooltip-badge.selected {
-  background: #ccfbf1;
-  color: #0f766e;
+  background: rgba(249, 115, 22, 0.12);
+  color: #c2410c;
 }
+
 .pt-tooltip-badge.compared {
-  background: #dbeafe;
-  color: #2563eb;
+  background: rgba(30, 41, 59, 0.1);
+  color: #1e293b;
 }
+
 .pt-tooltip-badge.bookmarked {
-  background: #fef9c3;
-  color: #a16207;
+  background: rgba(168, 174, 138, 0.22);
+  color: #4d5336;
 }
 
-/* ── Map hover pulse animation on CircleMarkers ── */
 .leaflet-interactive:hover {
-  filter: brightness(1.15);
+  filter: brightness(1.12);
 }
 
-.pt-map-hint {
-  font-size: 12px;
-  color: #475569;
-  margin-top: 8px;
-}
-
-.pt-panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-
-.pt-bookmark-btn,
-.pt-alert-open-btn {
-  min-height: 44px;
-}
-
-.pt-history-block {
-  margin-top: 12px;
-  border-top: 1px solid #e2e8f0;
-  padding-top: 12px;
-}
-
-.pt-alert-list {
-  display: grid;
-  gap: 8px;
-}
-
-.pt-alert-item {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 10px;
-}
-
-.pt-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.35);
-  display: grid;
-  place-items: center;
-  z-index: 1200;
-  padding: 16px;
-}
-
-.pt-modal {
-  width: min(440px, 100%);
-  background: #fff;
-  border-radius: 12px;
-  padding: 16px;
-  display: grid;
-  gap: 8px;
-  color: #0f172a;
-}
-
-.pt-modal h3,
-.pt-modal p,
-.pt-modal label {
-  color: #0f172a;
-}
-
-.pt-modal select,
-.pt-modal input {
-  min-height: 44px;
-  padding: 8px;
-  color: #0f172a;
+/* ── Scoped table polish (aligns with platformTheme.css) ── */
+.pt-page .table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(30, 41, 59, 0.1);
   background: #ffffff;
-  border: 1px solid #cbd5e1;
 }
 
-.pt-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+.pt-page .table-wrapper table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
 }
 
-@media (max-width: 768px) {
-  .pt-dealer-form {
-    grid-template-columns: 1fr;
-  }
+.pt-page .table-wrapper th {
+  text-align: left;
+  padding: 12px 14px;
+  background: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
 
+.pt-page .table-wrapper td {
+  text-align: left;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  color: #1e293b;
+  line-height: 1.45;
+}
+
+.pt-page .table-wrapper tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pt-page .table-wrapper tbody tr:hover td {
+  background: rgba(248, 250, 252, 0.85);
+}
+
+.pt-page .table-wrapper .num-header,
+.pt-page .table-wrapper .amount-header {
+  text-align: right;
+}
+
+.pt-page .table-wrapper .num-cell,
+.pt-page .table-wrapper .amount-cell {
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
   .pt-main-grid {
     grid-template-columns: 1fr;
   }
 
-  .pt-selector-grid {
-    grid-template-columns: 1fr;
-  }
-
   .pt-leaflet-map {
-    height: 350px;
+    height: 360px;
   }
 }

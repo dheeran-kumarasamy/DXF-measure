@@ -523,28 +523,43 @@ export default function PriceTrackerPage() {
   };
 
   return (
-    <div className="pt-page page-container space-y-4">
+    <div className="pt-page space-y-4">
       <AddToHomeScreenBanner />
       <div className="panel p-5 sm:p-6">
-        <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748b]">
-          Tamil Nadu Live Market Feed
+        <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#64748b]">
+          PlanOHub.in · Tamil Nadu Market Index
         </div>
-        <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
+        <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.15] text-[#1e293b]">
           TN Construction Material Price Tracker
         </h1>
+        <p className="mt-1.5 max-w-2xl text-sm font-medium leading-relaxed text-[#64748b]">
+          Compare district-level construction material rates, 90-day price trends, and regional supplier hubs across Tamil Nadu.
+        </p>
       </div>
 
-      {!isDealer && inquiryError ? <div className="pt-dealer-error">{inquiryError}</div> : null}
-      {!isDealer && inquirySuccess ? <div className="pt-dealer-success">{inquirySuccess}</div> : null}
+      {!isDealer && inquiryError ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+          {inquiryError}
+        </div>
+      ) : null}
+      {!isDealer && inquirySuccess ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
+          {inquirySuccess}
+        </div>
+      ) : null}
 
       {isDealer ? (
-        <section className="pt-card pt-dealer-form-wrap">
-          <h2 className="pt-dealer-title">Dealer Product Pricing</h2>
-          <p className="pt-dealer-subtitle">
-            Select a district on the map. Then enter your own price for products shown in that district. UOM defaults from district rate and can be changed.
-          </p>
+        <section className="panel p-5 sm:p-6 space-y-4">
+          <div className="border-b border-[#1e293b]/10 pb-3.5">
+            <h2 className="text-lg font-bold tracking-[-0.01em] text-[#1e293b]">
+              Dealer Product Pricing
+            </h2>
+            <p className="mt-1 text-sm font-medium text-[#64748b]">
+              Select a district on the map, then enter your own price for products shown in that district. UOM defaults from the district rate and can be changed.
+            </p>
+          </div>
 
-          <div className="pt-map-hint" style={{ marginBottom: 10 }}>
+          <div className="text-sm font-medium text-[#64748b]">
             {compareMode
               ? "Compare mode is ON. Turn it OFF to enter dealer prices for a single district."
               : selectedDistrict
@@ -552,10 +567,13 @@ export default function PriceTrackerPage() {
               : "Select a district to start entering prices."}
           </div>
 
-          <form className="pt-dealer-form lively-form" onSubmit={saveDealerPrice}>
-            <label>
-              Product / Material (from selected district rates)
+          <form className="grid grid-cols-1 gap-4 md:grid-cols-2" onSubmit={saveDealerPrice}>
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-semibold text-[#1e293b]">
+                Product / Material (from selected district rates)
+              </label>
               <select
+                className="posh-input"
                 value={dealerMaterialId}
                 onChange={(e) => {
                   const materialId = e.target.value;
@@ -574,11 +592,12 @@ export default function PriceTrackerPage() {
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
 
-            <label>
-              Price
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-semibold text-[#1e293b]">Price</label>
               <input
+                className="posh-input tabular-mono"
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -588,11 +607,14 @@ export default function PriceTrackerPage() {
                 disabled={!selectedDistrict || compareMode}
                 required
               />
-            </label>
+            </div>
 
-            <label>
-              UOM (required)
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-semibold text-[#1e293b]">
+                UOM (required)
+              </label>
               <input
+                className="posh-input"
                 type="text"
                 value={dealerUom}
                 onChange={(e) => setDealerUom(e.target.value)}
@@ -600,11 +622,14 @@ export default function PriceTrackerPage() {
                 disabled={!selectedDistrict || compareMode}
                 required
               />
-            </label>
+            </div>
 
-            <label>
-              Minimum Quantity
+            <div className="space-y-1.5">
+              <label className="block text-[13px] font-semibold text-[#1e293b]">
+                Minimum Quantity
+              </label>
               <input
+                className="posh-input tabular-mono"
                 type="number"
                 min="1"
                 step="1"
@@ -612,49 +637,69 @@ export default function PriceTrackerPage() {
                 onChange={(e) => setDealerMinimumQty(e.target.value)}
                 disabled={!selectedDistrict || compareMode}
               />
-            </label>
+            </div>
 
-            <label className="pt-dealer-spec-label">
-              Product Specification (free text)
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-[13px] font-semibold text-[#1e293b]">
+                Product Specification (free text)
+              </label>
               <textarea
+                className="posh-input min-h-[84px] py-2.5 resize-y"
                 value={dealerSpecs}
                 onChange={(e) => setDealerSpecs(e.target.value)}
                 rows={3}
                 placeholder="Example: Ultratech OPC 53 Grade, fresh stock, moisture-resistant packing"
                 disabled={!selectedDistrict || compareMode}
               />
-            </label>
+            </div>
 
             {selectedDealerMaterial ? (
-              <div className="pt-map-hint" style={{ gridColumn: "1 / -1" }}>
+              <div className="md:col-span-2 text-xs font-medium text-[#64748b]">
                 District reference rate for {selectedDealerMaterial.materialName}: ₹
-                {selectedDealerMaterial.price ? formatINR(selectedDealerMaterial.price, { minimumFractionDigits: 2, maximumFractionDigits: 2, withSymbol: false }) : "-"} per {selectedDealerMaterial.unit}
+                {selectedDealerMaterial.price
+                  ? formatINR(selectedDealerMaterial.price, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                      withSymbol: false,
+                    })
+                  : "-"}{" "}
+                per {selectedDealerMaterial.unit}
               </div>
             ) : null}
 
-            {dealerError ? <div className="pt-dealer-error">{dealerError}</div> : null}
-            {dealerSuccess ? <div className="pt-dealer-success">{dealerSuccess}</div> : null}
+            {dealerError ? (
+              <div className="md:col-span-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700">
+                {dealerError}
+              </div>
+            ) : null}
+            {dealerSuccess ? (
+              <div className="md:col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">
+                {dealerSuccess}
+              </div>
+            ) : null}
 
-            <button
-              type="submit"
-              className="pt-dealer-save-btn"
-              disabled={dealerSaving || !selectedDistrict || compareMode || prices.length === 0}
-            >
-              {dealerSaving ? "Saving..." : "Save Product Price"}
-            </button>
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                className="posh-btn-olive w-full text-sm disabled:opacity-50"
+                disabled={dealerSaving || !selectedDistrict || compareMode || prices.length === 0}
+              >
+                {dealerSaving ? "Saving..." : "Save Product Price"}
+              </button>
+            </div>
           </form>
 
-          <div className="pt-dealer-price-list">
-            <h3>Your Saved Prices</h3>
+          <div className="space-y-3 pt-2 border-t border-[#1e293b]/10">
+            <h3 className="text-base font-bold text-[#1e293b]">Your Saved Prices</h3>
             {dealerOwnPrices.length === 0 ? (
-              <p className="pt-map-hint">No product prices saved yet.</p>
+              <p className="text-sm font-medium text-[#64748b]">No product prices saved yet.</p>
             ) : (
-              <TableWrapper>
+              <TableWrapper freezeHeader freezeFirstColumn={false}>
                 <table>
                   <thead>
                     <tr>
                       <th>Product</th>
-                      <th>Price</th>
+                      <th className="amount-header">Price</th>
                       <th>UOM</th>
                       <th>Specification</th>
                     </tr>
@@ -662,8 +707,14 @@ export default function PriceTrackerPage() {
                   <tbody>
                     {dealerOwnPrices.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.materialName || row.materialId}</td>
-                        <td>{formatINR(row.price, { minimumFractionDigits: 2, maximumFractionDigits: 2, withSymbol: false })}</td>
+                        <td className="font-medium">{row.materialName || row.materialId}</td>
+                        <td className="amount-cell font-semibold">
+                          {formatINR(row.price, {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                            withSymbol: false,
+                          })}
+                        </td>
                         <td>{row.unitOfSale || "-"}</td>
                         <td>{row.notes || "-"}</td>
                       </tr>
@@ -675,16 +726,6 @@ export default function PriceTrackerPage() {
           </div>
         </section>
       ) : null}
-
-      <CategoryTabs
-        categories={categories}
-        activeCategoryId={activeCategoryId}
-        onSelect={(id) => {
-          setActiveCategoryId(id);
-          setCompareData(null);
-          setPrices([]);
-        }}
-      />
 
       {(() => {
         const normalizedQ = searchQuery.trim().toLowerCase();
@@ -703,24 +744,46 @@ export default function PriceTrackerPage() {
         return (
           <>
             {usingCatalogFallback ? (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f97316]/30 bg-[#fff7ed] px-4 py-2.5 text-xs font-medium text-[#9a3412]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
                 <span>
                   Loaded Tamil Nadu 31-district regional catalog. Live daily material quotes will appear once the API database finishes syncing.
                 </span>
                 <button
                   type="button"
                   onClick={() => void loadCatalogMetadata()}
-                  className="rounded-lg bg-[#1e293b] px-3 py-1 text-[11px] font-bold text-white transition hover:bg-[#A8AE8A]"
+                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs shrink-0"
                 >
                   Sync Live Rates
                 </button>
               </div>
             ) : null}
-            <div className="pt-controls">
-              <div className="pt-selector-grid">
-                <label>
-                  State
+
+            <div className="panel p-5 sm:p-6 space-y-4">
+              {categories.length > 0 ? (
+                <div className="border-b border-[#1e293b]/10 pb-4">
+                  <div className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                    Material Category
+                  </div>
+                  <CategoryTabs
+                    categories={categories}
+                    activeCategoryId={activeCategoryId}
+                    onSelect={(id) => {
+                      setActiveCategoryId(id);
+                      setCompareData(null);
+                      setPrices([]);
+                    }}
+                  />
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-[minmax(160px,200px)_minmax(180px,220px)_minmax(220px,1fr)_auto] lg:items-end">
+                <div className="space-y-1.5">
+                  <label htmlFor="pt-state-select" className="block text-[13px] font-semibold text-[#1e293b]">
+                    State
+                  </label>
                   <select
+                    id="pt-state-select"
+                    className="posh-input"
                     value={selectedState}
                     onChange={(e) => setSelectedState(e.target.value)}
                   >
@@ -731,11 +794,15 @@ export default function PriceTrackerPage() {
                       </option>
                     ))}
                   </select>
-                </label>
+                </div>
 
-                <label>
-                  District
+                <div className="space-y-1.5">
+                  <label htmlFor="pt-district-select" className="block text-[13px] font-semibold text-[#1e293b]">
+                    District
+                  </label>
                   <select
+                    id="pt-district-select"
+                    className="posh-input disabled:bg-[#f8fafc] disabled:text-[#64748b]"
                     value={selectedDistrictId || "map"}
                     onChange={(e) => onDistrictDropdownChange(e.target.value)}
                     disabled={compareMode}
@@ -747,22 +814,26 @@ export default function PriceTrackerPage() {
                       </option>
                     ))}
                   </select>
-                </label>
+                </div>
 
-                <label>
-                  Search State / District / Material
+                <div className="space-y-1.5">
+                  <label htmlFor="pt-search-input" className="block text-[13px] font-semibold text-[#1e293b]">
+                    Search State / District / Material
+                  </label>
                   <input
+                    id="pt-search-input"
                     type="search"
                     value={searchQuery}
                     onChange={(e) => handleSearchQueryChange(e.target.value)}
                     placeholder="e.g. Chennai, PIN 600, Cement..."
-                    className="min-h-[38px] w-full rounded-lg border border-[#1e293b]/15 bg-white px-3 py-1.5 text-sm font-medium text-[#1e293b] outline-none focus:border-[#f97316]"
+                    className="posh-input"
                   />
-                </label>
+                </div>
 
-                <label className="pt-compare-toggle">
+                <label className="flex min-h-[42px] cursor-pointer items-center gap-2.5 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-4 text-sm font-semibold text-[#1e293b] whitespace-nowrap">
                   <input
                     type="checkbox"
+                    className="h-4 w-4 accent-[#1e293b]"
                     checked={compareMode}
                     onChange={(e) => {
                       setCompareMode(e.target.checked);
