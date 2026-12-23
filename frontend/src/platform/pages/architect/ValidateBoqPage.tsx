@@ -50,11 +50,20 @@ export default function ValidateBoqPage() {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [showMaterialRates, setShowMaterialRates] = useState(false);
+  const [showOnlyFilled, setShowOnlyFilled] = useState(false);
   const [activeGroupIdx, setActiveGroupIdx] = useState(0);
   const [hoveredInsertKey, setHoveredInsertKey] = useState<string | null>(null);
   const [recentlyInsertedIdx, setRecentlyInsertedIdx] = useState<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const groupRowRefs = useRef<Record<number, HTMLTableSectionElement | null>>({});
+
+  const filledCount = useMemo(
+    () =>
+      items.filter(
+        (row) => String(row.qty ?? "").trim() !== "" || String(row.rate ?? "").trim() !== ""
+      ).length,
+    [items]
+  );
 
   // Group BOQ items consecutively by Stage + Heading while preserving original `items` indices.
   const boqGroups = useMemo(() => {
@@ -67,6 +76,13 @@ export default function ValidateBoqPage() {
     }> = [];
 
     items.forEach((row, idx) => {
+      if (showOnlyFilled) {
+        const hasQty = String(row.qty ?? "").trim() !== "";
+        const hasRate = String(row.rate ?? "").trim() !== "";
+        if (!hasQty && !hasRate && recentlyInsertedIdx !== idx) {
+          return;
+        }
+      }
       const stageName = String(row.stageName || "").trim();
       const heading1 = String(row.heading1 || "").trim();
       const heading2 = String(row.heading2 || "").trim();
@@ -93,7 +109,7 @@ export default function ValidateBoqPage() {
       }
     });
     return groups;
-  }, [items]);
+  }, [items, showOnlyFilled, recentlyInsertedIdx]);
 
   const distinctStages = useMemo(() => {
     const seen = new Set<string>();
@@ -521,9 +537,59 @@ export default function ValidateBoqPage() {
               )}
 
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <strong style={{ color: "#1e293b", fontSize: 13 }}>
-                  BOQ Line Items ({items.length})
-                </strong>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                  <strong style={{ color: "#1e293b", fontSize: 13 }}>
+                    BOQ Line Items ({showOnlyFilled ? `${filledCount} of ${items.length}` : items.length})
+                  </strong>
+                  <div
+                    role="group"
+                    aria-label="Filter BOQ line items"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      background: "#f1f5f9",
+                      borderRadius: 999,
+                      padding: 3,
+                      border: "1px solid rgba(30, 41, 59, 0.1)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setShowOnlyFilled(false)}
+                      style={{
+                        border: "none",
+                        borderRadius: 999,
+                        padding: "3px 10px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        background: !showOnlyFilled ? "#1e293b" : "transparent",
+                        color: !showOnlyFilled ? "#ffffff" : "#475569",
+                        transition: "all 140ms ease",
+                      }}
+                    >
+                      All Items ({items.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowOnlyFilled(true)}
+                      style={{
+                        border: "none",
+                        borderRadius: 999,
+                        padding: "3px 10px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        background: showOnlyFilled ? "#A8AE8A" : "transparent",
+                        color: showOnlyFilled ? "#ffffff" : "#475569",
+                        transition: "all 140ms ease",
+                      }}
+                    >
+                      Non-blank Only ({filledCount})
+                    </button>
+                  </div>
+                </div>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                   {distinctStages.length > 1 &&
                     distinctStages.map((st) => {
@@ -625,7 +691,8 @@ export default function ValidateBoqPage() {
                   style={{
                     width: "100%",
                     maxHeight: "65vh",
-                    overflow: "auto",
+                    overflowY: "auto",
+                    overflowX: "hidden",
                     WebkitOverflowScrolling: "touch",
                     paddingBottom: 14,
                   }}
@@ -634,7 +701,8 @@ export default function ValidateBoqPage() {
                     style={{
                       ...pageStyles.table,
                       width: "100%",
-                      minWidth: 1155,
+                      minWidth: 0,
+                      tableLayout: "fixed",
                       borderCollapse: "separate",
                       borderSpacing: 0,
                       fontSize: 11,
@@ -643,12 +711,12 @@ export default function ValidateBoqPage() {
                     <thead>
                       <tr>
                         {[
-                          { label: "Sl.No", width: 124, align: "left" as const },
-                          { label: "Item Description", width: 546, align: "left" as const },
-                          { label: "Qty", width: 130, align: "right" as const },
-                          { label: "UOM", width: 95, align: "left" as const },
-                          { label: "Rate", width: 130, align: "right" as const },
-                          { label: "Amount", width: 130, align: "right" as const },
+                          { label: "Sl.No", width: "12%", align: "left" as const },
+                          { label: "Item Description", width: "44%", align: "left" as const },
+                          { label: "Qty", width: "11%", align: "right" as const },
+                          { label: "UOM", width: "9%", align: "left" as const },
+                          { label: "Rate", width: "11%", align: "right" as const },
+                          { label: "Amount", width: "13%", align: "right" as const },
                         ].map((col) => (
                           <th
                             key={col.label}
@@ -661,10 +729,10 @@ export default function ValidateBoqPage() {
                               fontSize: 10,
                               letterSpacing: "0.06em",
                               padding: "7px 8px",
-                              minWidth: col.width,
                               width: col.width,
                               textAlign: col.align,
-                              whiteSpace: "nowrap",
+                              whiteSpace: "normal",
+                              wordBreak: "normal",
                               borderBottom: "1px solid #cbd5e1",
                             }}
                           >
@@ -673,6 +741,33 @@ export default function ValidateBoqPage() {
                         ))}
                       </tr>
                     </thead>
+                    {boqGroups.length === 0 && showOnlyFilled && (
+                      <tbody>
+                        <tr>
+                          <td
+                            colSpan={6}
+                            style={{
+                              padding: "24px 16px",
+                              textAlign: "center",
+                              color: "#64748b",
+                              fontSize: 13,
+                              background: "#f8fafc",
+                            }}
+                          >
+                            <div style={{ marginBottom: 10 }}>
+                              No non-blank items yet. Enter a Qty or Rate on any row, or switch back to all items.
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setShowOnlyFilled(false)}
+                              style={{ ...pageStyles.secondaryBtn, height: 32, fontSize: 12, padding: "0 12px" }}
+                            >
+                              Show All Items ({items.length})
+                            </button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    )}
                     {boqGroups.map((group, gIdx) => {
                       const groupIndices = group.entries.map((e) => e.idx);
                       const compactInput: React.CSSProperties = {
@@ -723,34 +818,34 @@ export default function ValidateBoqPage() {
                                   gap: 8,
                                 }}
                               >
-                                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em" }}>
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em", flex: "1 1 180px", minWidth: 0 }}>
                                   Stage
                                   <input
                                     type="text"
                                     value={group.stageName}
                                     onChange={(e) => updateGroupMeta(groupIndices, { stageName: e.target.value })}
                                     placeholder="Ground Floor"
-                                    style={{ ...groupInput, minWidth: 165 }}
+                                    style={{ ...groupInput, width: "100%", minWidth: 0 }}
                                   />
                                 </label>
-                                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em" }}>
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em", flex: "1 1 180px", minWidth: 0 }}>
                                   Heading
                                   <input
                                     type="text"
                                     value={group.heading1}
                                     onChange={(e) => updateGroupMeta(groupIndices, { heading1: e.target.value })}
                                     placeholder="Masonry / RCC"
-                                    style={{ ...groupInput, minWidth: 175 }}
+                                    style={{ ...groupInput, width: "100%", minWidth: 0 }}
                                   />
                                 </label>
-                                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em" }}>
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.06em", flex: "1 1 180px", minWidth: 0 }}>
                                   Sub-heading
                                   <input
                                     type="text"
                                     value={group.heading2}
                                     onChange={(e) => updateGroupMeta(groupIndices, { heading2: e.target.value })}
                                     placeholder="Section"
-                                    style={{ ...groupInput, minWidth: 185 }}
+                                    style={{ ...groupInput, width: "100%", minWidth: 0 }}
                                   />
                                 </label>
                                 <span style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>
@@ -766,7 +861,7 @@ export default function ValidateBoqPage() {
                               row.qty !== "" && row.rate !== "" && Number.isFinite(qNum) && Number.isFinite(rNum)
                                 ? (qNum * rNum).toFixed(2)
                                 : "—";
-                            const descRows = Math.max(1, Math.min(4, Math.ceil((row.item || "").length / 78)));
+                            const descRows = Math.max(1, Math.min(6, Math.ceil((row.item || "").length / 46)));
                             const topInsertKey = `${gIdx}-before-${idx}`;
                             const bottomInsertKey = `${gIdx}-after-${idx}`;
                             const showTopLine = hoveredInsertKey === topInsertKey;
@@ -822,7 +917,8 @@ export default function ValidateBoqPage() {
                                     overflow: "visible",
                                     fontSize: 11,
                                     color: "#475569",
-                                    whiteSpace: "nowrap",
+                                    whiteSpace: "normal",
+                                    wordBreak: "break-word",
                                   }}
                                 >
                                   {localIdx === 0 && (
@@ -850,7 +946,7 @@ export default function ValidateBoqPage() {
                                       minHeight: 28,
                                     }}
                                   >
-                                    <div style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+                                    <div style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 }}>
                                       <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                                         {row.slNo || idx + 1}
                                       </span>
@@ -918,7 +1014,7 @@ export default function ValidateBoqPage() {
                                     <Plus size={10} strokeWidth={2.75} />
                                   </button>
                                 </td>
-                                <td style={{ ...sharedCellStyle, minWidth: 546 }}>
+                                <td style={{ ...sharedCellStyle, overflowWrap: "anywhere", wordBreak: "break-word" }}>
                                   <textarea
                                     rows={descRows}
                                     value={row.item}
@@ -930,39 +1026,40 @@ export default function ValidateBoqPage() {
                                       resize: "vertical",
                                       fontFamily: "inherit",
                                       whiteSpace: "pre-wrap",
+                                      wordBreak: "break-word",
                                       overflowWrap: "anywhere",
                                     }}
                                     placeholder="BOQ work item"
                                   />
                                 </td>
-                                <td style={{ ...sharedCellStyle, minWidth: 130 }}>
+                                <td style={{ ...sharedCellStyle }}>
                                   <input
                                     type="number"
                                     step="any"
                                     min={0}
                                     value={row.qty}
                                     onChange={(e) => updateItem(idx, { qty: e.target.value })}
-                                    style={{ ...compactInput, textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}
+                                    style={{ ...compactInput, textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", padding: "4px 5px" }}
                                     placeholder="blank"
                                   />
                                 </td>
-                                <td style={{ ...sharedCellStyle, minWidth: 95 }}>
+                                <td style={{ ...sharedCellStyle }}>
                                   <input
                                     type="text"
                                     value={row.uom}
                                     onChange={(e) => updateItem(idx, { uom: e.target.value })}
-                                    style={compactInput}
+                                    style={{ ...compactInput, padding: "4px 5px" }}
                                     placeholder="cft/sft"
                                   />
                                 </td>
-                                <td style={{ ...sharedCellStyle, minWidth: 130 }}>
+                                <td style={{ ...sharedCellStyle }}>
                                   <input
                                     type="number"
                                     step="any"
                                     min={0}
                                     value={row.rate ?? ""}
                                     onChange={(e) => updateItem(idx, { rate: e.target.value })}
-                                    style={{ ...compactInput, textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}
+                                    style={{ ...compactInput, textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", padding: "4px 5px" }}
                                     placeholder="blank"
                                   />
                                 </td>
@@ -973,7 +1070,8 @@ export default function ValidateBoqPage() {
                                     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                                     textAlign: "right",
                                     color: "#334155",
-                                    whiteSpace: "nowrap",
+                                    whiteSpace: "normal",
+                                    wordBreak: "break-word",
                                   }}
                                 >
                                   {amt}
