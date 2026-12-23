@@ -131,14 +131,19 @@ function ArchitectPortalFrame({ children }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-bold text-[#1e293b]">Quick Cost Estimate</h3>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
+                  Instant Plinth Cost Tool
+                </div>
+                <h3 className="text-lg font-bold text-[#1e293b]">Quick Estimate</h3>
+              </div>
               <button
                 type="button"
                 aria-label="Close quick estimate"
                 onClick={() => setQuickEstimateOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b]"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] hover:bg-slate-50"
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
             <FingerInAirEstimator />
@@ -201,14 +206,19 @@ function BuilderPortalFrame({ children }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-bold text-[#1e293b]">Quick Cost Estimate</h3>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
+                  Instant Plinth Cost Tool
+                </div>
+                <h3 className="text-lg font-bold text-[#1e293b]">Quick Estimate</h3>
+              </div>
               <button
                 type="button"
                 aria-label="Close quick estimate"
                 onClick={() => setQuickEstimateOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b]"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] hover:bg-slate-50"
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
             <FingerInAirEstimator />

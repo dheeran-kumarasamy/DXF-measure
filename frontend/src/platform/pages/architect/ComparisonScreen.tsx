@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
+import { Star } from "lucide-react";
 import { apiUrl } from "../../services/api";
 import { pageStyles } from "../../layouts/pageStyles";
 import { formatINR } from "../../services/currency";
+import {
+  BuilderRatingModal,
+  type BuilderRatingRecord,
+} from "../../components/BuilderRatingModal";
 
 interface ComparisonRow {
   builder_org_id: string;
@@ -18,7 +23,25 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
   const [data, setData] = useState<ComparisonRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [awarding, setAwarding] = useState<string | null>(null);
+  const [existingRating, setExistingRating] = useState<BuilderRatingRecord | null>(null);
+  const [ratingModalOpen, setRatingModalOpen] = useState(false);
   const token = localStorage.getItem("token") || "";
+
+  async function fetchProjectRating() {
+    try {
+      const res = await fetch(
+        apiUrl(`/api/builder/projects/${encodeURIComponent(projectId)}/rating`),
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      if (!res.ok) return;
+      const json = await res.json();
+      setExistingRating(json?.rating || null);
+    } catch {
+      // Non-fatal
+    }
+  }
 
   useEffect(() => {
     async function fetchComparison() {
@@ -39,6 +62,7 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
     }
 
     fetchComparison();
+    void fetchProjectRating();
   }, [projectId, token]);
 
   async function handleAward(revisionId: string) {
@@ -97,18 +121,25 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
         <h2 style={pageStyles.title}>Builder Comparison</h2>
 
         {awardedRow ? (
-          <div
-            style={{
-              marginBottom: "0.9rem",
-              padding: "0.85rem 1rem",
-              borderRadius: "10px",
-              border: "1px solid #99f6e4",
-              background: "#f0fdfa",
-              color: "#115e59",
-              fontWeight: 600,
-            }}
-          >
-            Currently awarded builder: {awardedRow.builder_name || awardedRow.builder_org_id}
+          <div className="mb-4 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-sm font-semibold text-emerald-900">
+              Currently awarded builder:{" "}
+              <strong>{awardedRow.builder_name || awardedRow.builder_org_id}</strong>
+              {existingRating?.rating != null ? (
+                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#1e293b]">
+                  <Star size={12} className="fill-[#f97316] text-[#f97316]" />
+                  {existingRating.rating}/5
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="posh-btn-olive !min-h-[36px] !px-4 text-xs shrink-0"
+              onClick={() => setRatingModalOpen(true)}
+            >
+              <Star size={13} />
+              {existingRating ? "Edit Builder Rating" : "Rate Awarded Builder"}
+            </button>
           </div>
         ) : null}
 
@@ -169,6 +200,20 @@ export default function ComparisonScreen({ projectId }: { projectId: string }) {
           </table>
         </div>
       </div>
+
+      {awardedRow ? (
+        <BuilderRatingModal
+          open={ratingModalOpen}
+          projectId={projectId}
+          projectLabel="Awarded Project"
+          builderName={awardedRow.builder_name || awardedRow.builder_org_id}
+          existingRating={existingRating}
+          onClose={() => setRatingModalOpen(false)}
+          onSaved={() => {
+            void fetchProjectRating();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

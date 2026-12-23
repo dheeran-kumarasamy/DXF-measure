@@ -165,6 +165,33 @@ async def list_builders_for_architect(user: dict[str, Any] = Depends(get_current
     return await profile.list_builder_profiles_for_org(str(org_id))
 
 
+@router.get("/projects/{project_id}/rating")
+async def get_project_awarded_builder_rating(
+    project_id: str, user: dict[str, Any] = Depends(get_current_user)
+):
+    uid = _require_user_id(user)
+    org_id = user.get("organizationId")
+    if not org_id:
+        raise PlatformError(400, "No organization associated with this account")
+    return await profile.get_project_builder_rating(project_id, uid, str(org_id))
+
+
+@router.post("/projects/{project_id}/rating")
+@router.put("/projects/{project_id}/rating")
+async def submit_project_awarded_builder_rating(
+    project_id: str,
+    body: BuilderFlexibleBody,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    uid = _require_user_id(user)
+    org_id = user.get("organizationId")
+    if not org_id:
+        raise PlatformError(400, "No organization associated with this account")
+    return await profile.upsert_project_builder_rating(
+        project_id, uid, str(org_id), body.model_dump()
+    )
+
+
 @router.get("/available-projects")
 async def get_available_projects(user: dict[str, Any] = Depends(get_current_user)):
     uid = _require_user_id(user)

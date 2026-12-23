@@ -622,3 +622,219 @@ async def test_builder_bidding_deviations_optimizer_reviews_and_award(
     )
     assert award2.status_code == 200
     assert award2.json()["replaced"] is True
+
+
+@pytest.mark.asyncio
+async def test_builder_directory_includes_invited_builders_and_platform_ratings(
+    client: httpx.AsyncClient,
+):
+    from planohub.core.db import transaction
+
+    uid = uuid.uuid4().hex[:8]
+    async with transaction() as conn:
+        arch1_org = await (
+            await conn.execute(
+                "INSERT INTO organizations (name, type) VALUES (%s, 'architect') RETURNING id",
+                (f"Rating Arch One {uid}",),
+            )
+        ).fetchone()
+        arch2_org = await (
+            await conn.execute(
+                "INSERT INTO organizations (name, type) VALUES (%s, 'architect') RETURNING id",
+                (f"Rating Arch Two {uid}",),
+            )
+        ).fetchone()
+        b_org = await (
+            await conn.execute(
+                "INSERT INTO organizations (name, type) VALUES (%s, 'builder') RETURNING id",
+                (f"Rated Builders {uid}",),
+            )
+        ).fetchone()
+        arch1 = await (
+            await conn.execute(
+                "INSERT INTO users (email, role, organization_id, org_role) VALUES (%s, 'architect', %s, 'head') RETURNING id, email",
+                (f"r-arch1-{uid}@example.com", arch1_org["id"]),
+            )
+        ).fetchone()
+        arch2 = await (
+            await conn.execute(
+                "INSERT INTO users (email, role, organization_id, org_role) VALUES (%s, 'architect', %s, 'head') RETURNING id, email",
+                (f"r-arch2-{uid}@example.com", arch2_org["id"]),
+            )
+        ).fetchone()
+        builder = await (
+            await conn.execute(
+                "INSERT INTO users (email, role, organization_id) VALUES (%s, 'builder', %s) RETURNING id, email",
+                (f"r-builder-{uid}@example.com", b_org["id"]),
+            )
+        ).fetchone()
+        # Note: builder has NO builder_profiles row initially, and open unaccepted invite in arch1_org
+        proj1 = await (
+            await conn.execute(
+                "INSERT INTO projects (name, block_name, architect_id) VALUES (%s, 'Tower A', %s) RETURNING id",
+                (f"Villa Alpha {uid}", arch1["id"]),
+            )
+        ).fetchone()
+        proj_unawarded = await (
+            await conn.execute(
+                "INSERT INTO projects (name, architect_id) VALUES (%s, %s) RETURNING id",
+                (f"Unawarded Plot {uid}", arch1["id"]),
+            )
+        ).fetchone()
+        proj2 = await (
+            await conn.execute(
+                "INSERT INTO projects (name, block_name, architect_id) VALUES (%s, 'Block B', %s) RETURNING id",
+                (f"Secret Other Firm {uid}", arch2["id"]),
+            )
+        ).fetchone()
+        await conn.execute(
+            """
+            INSERT INTO user_invites (email, role, organization_id, project_id, token, expires_at)
+            VALUES (%s, 'builder', %s, %s, %s, NOW() + interval '7 days'),
+                   (%s, 'builder', %s, %s, %s, NOW() + interval '7 days')
+            """,
+            (
+                builder["email"],
+                arch1_org["id"],
+                proj1["id"],
+                f"rt1-{uid}",
+                builder["email"],
+                arch2_org["id"],
+                proj2["id"],
+                f"rt2-{uid}",
+            ),
+        )
+        # Awarded estimate on proj1 (arch1_org) and proj2 (arch2_org)
+        e1 = await (
+            await conn.execute(
+                "INSERT INTO estimates (project_id, builder_org_id, status) VALUES (%s, %s, 'awarded') RETURNING id",
+                (proj1["id"], b_org["id"]),
+            )
+        ).fetchone()
+        r1 = await (
+            await conn.execute(
+                "INSERT INTO estimate_revisions (estimate_id, revision_number, source, pricing_snapshot, grand_total) VALUES (%s, 1, 'builder', '[]'::jsonb, 1200000) RETURNING id",
+                (e1["id"],),
+            )
+        ).fetchone()
+        await conn.execute(
+            "INSERT INTO awards (project_id, estimate_revision_id, approved_by) VALUES (%s, %s, %s)",
+            (proj1["id"], r1["id"], arch1["id"]),
+        )
+        e2 = await (
+            await conn.execute(
+                "INSERT INTO estimates (project_id, builder_org_id, status) VALUES (%s, %s, 'awarded') RETURNING id",
+                (proj2["id"], b_org["id"]),
+            )
+        ).fetchone()
+        r2 = await (
+            await conn.execute(
+                "INSERT INTO estimate_revisions (estimate_id, revision_number, source, pricing_snapshot, grand_total) VALUES (%s, 1, 'builder', '[]'::jsonb, 2500000) RETURNING id",
+                (e2["id"],),
+            )
+        ).fetchone()
+        await conn.execute(
+            "INSERT INTO awards (project_id, estimate_revision_id, approved_by) VALUES (%s, %s, %s)",
+            (proj2["id"], r2["id"], arch2["id"]),
+        )
+
+    arch1_headers = {
+        "Authorization": f"Bearer {sign_auth_token(user_id=str(arch1['id']), role='architect', organization_id=str(arch1_org['id']), org_role='head')}"
+    }
+    arch2_headers = {
+        "Authorization": f"Bearer {sign_auth_token(user_id=str(arch2['id']), role='architect', organization_id=str(arch2_org['id']), org_role='head')}"
+    }
+
+    # Builder appears in directory even without builder_profiles row or is_visible_to_architects=true
+    dir_before = await client.get("/api/builder/directory", headers=arch1_headers)
+    assert dir_before.status_code == 200
+    matches = [b for b in dir_before.json() if b["userId"] == str(builder["id"])]
+    assert len(matches) == 1
+    b_entry = matches[0]
+    assert b_entry["email"] == builder["email"]
+    assert b_entry["companyName"] == f"Rated Builders {uid}"
+    assert b_entry["profileComplete"] is False
+    assert b_entry["orgAwardedProjectsCount"] == 1
+    assert b_entry["platformAwardedProjectsCount"] == 2
+    assert "Awarded" in b_entry["relationshipTags"]
+    assert b_entry["awardedProjects"][0]["projectId"] == str(proj1["id"])
+
+    # Unawarded project cannot be rated -> 400
+    unawarded_res = await client.post(
+        f"/api/builder/projects/{proj_unawarded['id']}/rating",
+        json={"rating": 5},
+        headers=arch1_headers,
+    )
+    assert unawarded_res.status_code == 400
+
+    # Invalid star rating -> 400
+    bad_star = await client.post(
+        f"/api/builder/projects/{proj1['id']}/rating",
+        json={"rating": 6},
+        headers=arch1_headers,
+    )
+    assert bad_star.status_code == 400
+
+    # Cross-org architect cannot rate proj1 -> 403
+    forbid_res = await client.post(
+        f"/api/builder/projects/{proj1['id']}/rating",
+        json={"rating": 4},
+        headers=arch2_headers,
+    )
+    assert forbid_res.status_code == 403
+
+    # arch1 rates proj1 as 5, arch2 rates proj2 as 3 -> platform avg is 4.0 across 2 ratings
+    r1_res = await client.post(
+        f"/api/builder/projects/{proj1['id']}/rating",
+        json={
+            "rating": 5,
+            "qualityRating": 5,
+            "timelinessRating": 4,
+            "budgetRating": 5,
+            "communicationRating": 5,
+            "reviewComment": "Excellent finish and BOQ discipline",
+        },
+        headers=arch1_headers,
+    )
+    assert r1_res.status_code == 200
+    assert r1_res.json()["ratingSummary"]["averageRating"] == 5.0
+
+    r2_res = await client.post(
+        f"/api/builder/projects/{proj2['id']}/rating",
+        json={
+            "rating": 3,
+            "qualityRating": 3,
+            "timelinessRating": 2,
+            "reviewComment": "Good structure, minor schedule delay",
+        },
+        headers=arch2_headers,
+    )
+    assert r2_res.status_code == 200
+
+    # arch1 fetches directory: sees 4.0 platform average, 2 reviews, and masks arch2's project name
+    dir_after = await client.get("/api/builder/directory", headers=arch1_headers)
+    assert dir_after.status_code == 200
+    updated_entry = [b for b in dir_after.json() if b["userId"] == str(builder["id"])][0]
+    summary = updated_entry["ratingSummary"]
+    assert summary["averageRating"] == 4.0
+    assert summary["ratingCount"] == 2
+    assert summary["avgQuality"] == 4.0
+    assert summary["avgTimeliness"] == 3.0
+    assert summary["avgBudget"] == 5.0
+
+    own_reviews = [r for r in updated_entry["reviews"] if r["isOwnOrg"]]
+    other_reviews = [r for r in updated_entry["reviews"] if not r["isOwnOrg"]]
+    assert len(own_reviews) == 1
+    assert own_reviews[0]["projectName"] == f"Villa Alpha {uid}"
+    assert len(other_reviews) == 1
+    assert other_reviews[0]["projectName"] == "Platform Awarded Project"
+    assert other_reviews[0]["projectBlockName"] is None
+
+    # GET project rating returns own rating and platform summary
+    proj_rating_res = await client.get(
+        f"/api/builder/projects/{proj1['id']}/rating", headers=arch1_headers
+    )
+    assert proj_rating_res.status_code == 200
+    assert proj_rating_res.json()["awarded"] is True
+    assert proj_rating_res.json()["rating"]["rating"] == 5
+    assert proj_rating_res.json()["ratingSummary"]["averageRating"] == 4.0

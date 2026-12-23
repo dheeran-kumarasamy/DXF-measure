@@ -1,6 +1,7 @@
 import React from "react";
+import { Calculator, CheckCircle2, RotateCcw } from "lucide-react";
 import { apiUrl } from "../services/api";
-import { pageStyles } from "../layouts/pageStyles";
+import { formatINR } from "../services/currency";
 
 type EstimateResult = {
   status: string;
@@ -19,26 +20,8 @@ type EstimateResult = {
   };
 };
 
-const formRowStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 12,
-  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-};
-
-const fieldStackStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 6,
-};
-
-const fieldLabelStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 700,
-  color: "#0f172a",
-  letterSpacing: "0.2px",
-};
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <label style={fieldLabelStyle}>{children}</label>;
+interface FingerInAirEstimatorProps {
+  showHeader?: boolean;
 }
 
 const BUILDING_CLASS_DESCRIPTIONS: Record<string, string> = {
@@ -53,16 +36,23 @@ const BUILDING_CLASS_DESCRIPTIONS: Record<string, string> = {
   "IV-B": "Temporary structure with a tin or plain metal sheet roof — very basic and low-cost.",
 };
 
-function formatINR(value: number | null | undefined) {
-  if (value == null) return "-";
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(value);
+function formatCurrency(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return formatINR(Number(value), { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 }
 
-export default function FingerInAirEstimator() {
+function FieldLabel({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]"
+    >
+      {children}
+    </label>
+  );
+}
+
+export default function FingerInAirEstimator({ showHeader = false }: FingerInAirEstimatorProps) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<EstimateResult | null>(null);
@@ -78,7 +68,23 @@ export default function FingerInAirEstimator() {
   const [contingencyPercent, setContingencyPercent] = React.useState("");
   const [escalationPercent, setEscalationPercent] = React.useState("");
 
-  async function runEstimate() {
+  function handleReset() {
+    setBuildingClass("I-A");
+    setRoofType("RCC Slab");
+    setPlinthAreaSqm("");
+    setNumFloors("2");
+    setLocationZone("");
+    setQualityGrade("");
+    setIncludeServices(true);
+    setIncludeExternalWorks(true);
+    setContingencyPercent("");
+    setEscalationPercent("");
+    setError("");
+    setResult(null);
+  }
+
+  async function runEstimate(e?: React.FormEvent) {
+    e?.preventDefault();
     try {
       setLoading(true);
       setError("");
@@ -120,29 +126,47 @@ export default function FingerInAirEstimator() {
     }
   }
 
-  return (
-    <div
-      style={{
-        border: "1px solid #bae6fd",
-        borderRadius: 14,
-        background: "#f0f9ff",
-        padding: 16,
-        display: "grid",
-        gap: 12,
-      }}
-    >
-      <div>
-        <h3 style={{ margin: 0, fontSize: 20, color: "#0f172a" }}>Quick Estimate</h3>
-        <p style={{ margin: "6px 0 0", color: "#475569", fontSize: 14 }}>
-          Quick PWD-based per sq.ft and total project cost estimate from high-level inputs.
-        </p>
-      </div>
+  const breakupRows = result?.breakup
+    ? ([
+        ["Base Construction Cost", result.breakup.base_cost],
+        ["Internal Services", result.breakup.services_amount],
+        ["External Works", result.breakup.external_works_amount],
+        ["Contingency", result.breakup.contingency_amount],
+        ["Escalation", result.breakup.escalation_amount],
+      ] as Array<[string, number]>).filter(([, amount]) => Number.isFinite(Number(amount)) && Number(amount) > 0)
+    : [];
 
-      <div style={{ display: "grid", gap: 12 }}>
-        <div style={formRowStyle}>
-          <div style={fieldStackStyle}>
-            <FieldLabel>Building Class</FieldLabel>
-            <select style={pageStyles.select} value={buildingClass} onChange={(e) => setBuildingClass(e.target.value)}>
+  return (
+    <form className="space-y-5" onSubmit={runEstimate}>
+      {showHeader ? (
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
+            Instant Plinth Cost Tool
+          </div>
+          <h3 className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
+            Quick Estimate
+          </h3>
+          <p className="mt-1 text-sm font-medium leading-relaxed text-[#64748b]">
+            Quick PWD-based per sq.ft and total project cost estimate from high-level building inputs.
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm font-medium leading-relaxed text-[#64748b]">
+          Quick PWD-based per sq.ft and total project cost estimate from high-level building inputs.
+        </p>
+      )}
+
+      {/* Inputs Surface */}
+      <div className="rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] p-4 sm:p-5 space-y-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-building-class">Building Class</FieldLabel>
+            <select
+              id="qe-building-class"
+              className="posh-input"
+              value={buildingClass}
+              onChange={(e) => setBuildingClass(e.target.value)}
+            >
               <option value="I-A">I-A — Apartment / Office (RCC flat roof)</option>
               <option value="I-B">I-B — Bungalow / House (RCC + tile roof)</option>
               <option value="II-A">II-A — Brick house, flat concrete roof</option>
@@ -153,16 +177,21 @@ export default function FingerInAirEstimator() {
               <option value="IV-A">IV-A — Temporary hut (thatched roof)</option>
               <option value="IV-B">IV-B — Temporary structure (tin sheet roof)</option>
             </select>
-            {BUILDING_CLASS_DESCRIPTIONS[buildingClass] && (
-              <p style={{ margin: 0, fontSize: 11, color: "#475569", lineHeight: 1.5 }}>
+            {BUILDING_CLASS_DESCRIPTIONS[buildingClass] ? (
+              <p className="text-xs font-medium leading-relaxed text-[#64748b]">
                 {BUILDING_CLASS_DESCRIPTIONS[buildingClass]}
               </p>
-            )}
+            ) : null}
           </div>
 
-          <div style={fieldStackStyle}>
-            <FieldLabel>Roof Type</FieldLabel>
-            <select style={pageStyles.select} value={roofType} onChange={(e) => setRoofType(e.target.value)}>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-roof-type">Roof Type</FieldLabel>
+            <select
+              id="qe-roof-type"
+              className="posh-input"
+              value={roofType}
+              onChange={(e) => setRoofType(e.target.value)}
+            >
               <option value="RCC Slab">RCC Slab</option>
               <option value="Mangalore Tile">Mangalore Tile</option>
               <option value="AC Sheet">AC Sheet</option>
@@ -173,22 +202,28 @@ export default function FingerInAirEstimator() {
             </select>
           </div>
 
-          <div style={fieldStackStyle}>
-            <FieldLabel>Plinth Area (sqm)</FieldLabel>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-plinth-area">Plinth Area (sqm)</FieldLabel>
             <input
-              style={pageStyles.input}
+              id="qe-plinth-area"
+              className="posh-input tabular-mono"
               type="number"
-              placeholder="111.48"
+              min="0"
+              step="any"
+              placeholder="e.g. 111.48"
               value={plinthAreaSqm}
               onChange={(e) => setPlinthAreaSqm(e.target.value)}
             />
           </div>
-        </div>
 
-        <div style={formRowStyle}>
-          <div style={fieldStackStyle}>
-            <FieldLabel>Floors</FieldLabel>
-            <select style={pageStyles.select} value={numFloors} onChange={(e) => setNumFloors(e.target.value)}>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-floors">Floors</FieldLabel>
+            <select
+              id="qe-floors"
+              className="posh-input"
+              value={numFloors}
+              onChange={(e) => setNumFloors(e.target.value)}
+            >
               <option value="1">1</option>
               <option value="2">2</option>
               <option value="3">3</option>
@@ -197,9 +232,14 @@ export default function FingerInAirEstimator() {
             </select>
           </div>
 
-          <div style={fieldStackStyle}>
-            <FieldLabel>Location Zone</FieldLabel>
-            <select style={pageStyles.select} value={locationZone} onChange={(e) => setLocationZone(e.target.value)}>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-location-zone">Location Zone</FieldLabel>
+            <select
+              id="qe-location-zone"
+              className="posh-input"
+              value={locationZone}
+              onChange={(e) => setLocationZone(e.target.value)}
+            >
               <option value="">Normal</option>
               <option value="normal">Normal</option>
               <option value="urban">Urban</option>
@@ -208,111 +248,186 @@ export default function FingerInAirEstimator() {
             </select>
           </div>
 
-          <div style={fieldStackStyle}>
-            <FieldLabel>Quality Grade</FieldLabel>
-            <select style={pageStyles.select} value={qualityGrade} onChange={(e) => setQualityGrade(e.target.value)}>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-quality-grade">Quality Grade</FieldLabel>
+            <select
+              id="qe-quality-grade"
+              className="posh-input"
+              value={qualityGrade}
+              onChange={(e) => setQualityGrade(e.target.value)}
+            >
               <option value="">Standard</option>
               <option value="economy">Economy</option>
               <option value="standard">Standard</option>
               <option value="premium">Premium</option>
             </select>
           </div>
-        </div>
 
-        <div style={formRowStyle}>
-          <div style={fieldStackStyle}>
-            <FieldLabel>Contingency (%)</FieldLabel>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-contingency">Contingency (%)</FieldLabel>
             <input
-              style={pageStyles.input}
+              id="qe-contingency"
+              className="posh-input tabular-mono"
               type="number"
-              placeholder="5"
+              min="0"
+              step="any"
+              placeholder="e.g. 5"
               value={contingencyPercent}
               onChange={(e) => setContingencyPercent(e.target.value)}
             />
           </div>
 
-          <div style={fieldStackStyle}>
-            <FieldLabel>Escalation (%)</FieldLabel>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="qe-escalation">Escalation (%)</FieldLabel>
             <input
-              style={pageStyles.input}
+              id="qe-escalation"
+              className="posh-input tabular-mono"
               type="number"
-              placeholder="0"
+              min="0"
+              step="any"
+              placeholder="e.g. 0"
               value={escalationPercent}
               onChange={(e) => setEscalationPercent(e.target.value)}
             />
           </div>
 
-          <div style={{ ...fieldStackStyle, alignContent: "end" }}>
-            <FieldLabel>Options</FieldLabel>
-            <div
-              style={{
-                display: "grid",
-                gap: 10,
-                minHeight: 42,
-                alignContent: "center",
-                padding: "10px 12px",
-                border: "1px solid #cbd5e1",
-                borderRadius: 10,
-                background: "#ffffff",
-              }}
-            >
-              <label style={{ display: "flex", gap: 8, alignItems: "center", color: "#0f172a", fontSize: 13 }}>
-                <input type="checkbox" checked={includeServices} onChange={(e) => setIncludeServices(e.target.checked)} />
-                Include services
+          <div className="space-y-1.5">
+            <FieldLabel>Scope Inclusions</FieldLabel>
+            <div className="flex min-h-[42px] flex-col justify-center gap-2 rounded-xl border border-[#1e293b]/10 bg-white px-3.5 py-2.5">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#1e293b]">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0"
+                  checked={includeServices}
+                  onChange={(e) => setIncludeServices(e.target.checked)}
+                />
+                <span>Include services</span>
               </label>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", color: "#0f172a", fontSize: 13 }}>
-                <input type="checkbox" checked={includeExternalWorks} onChange={(e) => setIncludeExternalWorks(e.target.checked)} />
-                Include external works
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#1e293b]">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0"
+                  checked={includeExternalWorks}
+                  onChange={(e) => setIncludeExternalWorks(e.target.checked)}
+                />
+                <span>Include external works</span>
               </label>
             </div>
           </div>
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+      {/* Actions */}
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
-          type="button"
-          style={{
-            ...pageStyles.primaryBtn,
-            background: "#0f172a",
-            color: "#ffffff",
-            fontWeight: 800,
-            minHeight: 44,
-            minWidth: 220,
-            padding: "0 18px",
-            border: "1px solid #0f172a",
-            boxShadow: "0 10px 24px rgba(15, 23, 42, 0.22)",
-          }}
-          onClick={runEstimate}
+          type="submit"
+          className="posh-btn-olive !min-h-[42px] !px-6 text-sm"
           disabled={loading}
         >
+          <Calculator size={16} />
           {loading ? "Calculating..." : "Get Quick Estimate"}
+        </button>
+        <button
+          type="button"
+          className="posh-btn-ghost !min-h-[42px] !px-4 text-sm"
+          onClick={handleReset}
+          disabled={loading}
+        >
+          <RotateCcw size={15} />
+          Reset
         </button>
       </div>
 
-      {error && <div style={pageStyles.error}>{error}</div>}
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+        >
+          {error}
+        </div>
+      ) : null}
 
-      {result && (
-        <div style={{ borderTop: "1px solid #bae6fd", paddingTop: 12, display: "grid", gap: 8, color: "#0f172a" }}>
-          <div style={{ fontWeight: 700, color: "#0f172a" }}>{result.message}</div>
-          <div style={{ display: "grid", gap: 6, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 10, color: "#0f172a" }}>
-              <div style={{ color: "#475569", fontSize: 12 }}>Per sq.ft rate</div>
-              <div style={{ fontWeight: 800, fontSize: 20, color: "#0f172a" }}>{formatINR(result.per_sqft_rate)}</div>
-            </div>
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 10, color: "#0f172a" }}>
-              <div style={{ color: "#475569", fontSize: 12 }}>Total project cost</div>
-              <div style={{ fontWeight: 800, fontSize: 20, color: "#0f172a" }}>{formatINR(result.total_project_cost)}</div>
-            </div>
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 10, color: "#0f172a" }}>
-              <div style={{ color: "#475569", fontSize: 12 }}>Total area</div>
-              <div style={{ fontWeight: 700, color: "#0f172a" }}>
-                {(result.total_area_sqft || 0).toLocaleString("en-IN")} sq.ft
+      {/* Result Summary */}
+      {result ? (
+        <div className="rounded-2xl border border-[#A8AE8A]/45 bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-start gap-2.5 border-b border-[#1e293b]/10 pb-3">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+              <CheckCircle2 size={15} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#788054]">
+                Estimated Summary
+              </div>
+              <div className="mt-0.5 text-sm font-bold leading-snug text-[#1e293b] break-words">
+                {result.message}
               </div>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4">
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                Per sq.ft Rate
+              </div>
+              <div className="mt-1.5 text-2xl font-extrabold tracking-tight tabular-mono text-[#1e293b]">
+                {formatCurrency(result.per_sqft_rate)}
+              </div>
+              {result.per_sqm_rate != null ? (
+                <div className="mt-1 text-xs font-medium text-[#64748b] tabular-mono">
+                  {formatCurrency(result.per_sqm_rate)} / sqm
+                </div>
+              ) : null}
+            </div>
+
+            <div className="rounded-xl border border-[#f97316]/25 bg-[#f8fafc] p-4">
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                Total Project Cost
+              </div>
+              <div className="mt-1.5 text-2xl font-extrabold tracking-tight tabular-mono text-[#f97316]">
+                {formatCurrency(result.total_project_cost)}
+              </div>
+              <div className="mt-1 text-xs font-medium text-[#64748b]">
+                Indicative PWD-based total
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4">
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+                Total Area
+              </div>
+              <div className="mt-1.5 text-2xl font-extrabold tracking-tight tabular-mono text-[#1e293b]">
+                {(result.total_area_sqft || 0).toLocaleString("en-IN")} sq.ft
+              </div>
+              {result.total_area_sqm != null ? (
+                <div className="mt-1 text-xs font-medium text-[#64748b] tabular-mono">
+                  {Number(result.total_area_sqm).toLocaleString("en-IN", { maximumFractionDigits: 2 })} sqm
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {breakupRows.length > 0 ? (
+            <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-3.5 sm:p-4 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                Cost Breakdown
+              </div>
+              <div className="divide-y divide-[#1e293b]/10">
+                {breakupRows.map(([label, amount]) => (
+                  <div
+                    key={label}
+                    className="flex items-center justify-between gap-3 py-2 text-sm"
+                  >
+                    <span className="font-medium text-[#475569]">{label}</span>
+                    <span className="font-bold tabular-mono text-[#1e293b]">
+                      {formatCurrency(amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
-      )}
-    </div>
+      ) : null}
+    </form>
   );
 }

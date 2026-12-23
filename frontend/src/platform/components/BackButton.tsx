@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { X } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import FingerInAirEstimator from "./FingerInAirEstimator";
 
@@ -270,47 +271,27 @@ export function BackButton() {
         <div
           role="dialog"
           aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(2, 6, 23, 0.6)",
-            zIndex: 1300,
-            display: "grid",
-            placeItems: "center",
-            padding: "16px",
-          }}
+          className="fixed inset-0 z-[1300] grid place-items-center bg-slate-900/50 p-4"
           onClick={() => setQuickEstimateOpen(false)}
         >
           <div
-            style={{
-              width: "min(980px, 100%)",
-              maxHeight: "92vh",
-              overflow: "auto",
-              background: "#ffffff",
-              borderRadius: "14px",
-              border: "1px solid #cbd5e1",
-              padding: "14px",
-            }}
+            className="panel max-h-[90vh] w-full max-w-4xl overflow-auto p-5 sm:p-6 shadow-elevated"
             onClick={(event) => event.stopPropagation()}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <h3 style={{ margin: 0, color: "#0f172a" }}>Quick Estimate</h3>
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
+                  Instant Plinth Cost Tool
+                </div>
+                <h3 className="text-lg font-bold text-[#1e293b]">Quick Estimate</h3>
+              </div>
               <button
                 type="button"
                 aria-label="Close quick estimate"
-                style={{
-                  ...({} as any),
-                  minWidth: 36,
-                  width: 36,
-                  height: 36,
-                  padding: 0,
-                  borderRadius: 999,
-                  fontSize: 18,
-                  lineHeight: 1,
-                }}
                 onClick={() => setQuickEstimateOpen(false)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] hover:bg-slate-50"
               >
-                ×
+                <X size={18} />
               </button>
             </div>
             <FingerInAirEstimator />
