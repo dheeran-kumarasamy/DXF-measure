@@ -2,7 +2,6 @@ import React, { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  Building2,
   Calculator,
   ChevronDown,
   ChevronRight,
@@ -13,7 +12,6 @@ import {
   LogOut,
   Menu,
   Package,
-  Scale,
   ShieldCheck,
   TrendingUp,
   UserCheck,
@@ -64,8 +62,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       items: [
         { label: "Projects", path: "/architect", icon: <FolderKanban size={16} />, matchPrefixes: ["/architect/projects", "/architect/project/", "/architect/create", "/architect/takeoff"] },
         { label: "Invitations", path: "/architect/invite", icon: <UserPlus size={16} /> },
-        { label: "Received Estimates", path: "/architect/received", icon: <FileSpreadsheet size={16} /> },
-        { label: "Comparison", path: "/architect/comparison", icon: <Scale size={16} />, matchPrefixes: ["/architect/comparison/"] },
+        { label: "Received Estimates", path: "/architect/received", icon: <FileSpreadsheet size={16} />, matchPrefixes: ["/architect/comparison"] },
       ],
     },
     {
@@ -85,7 +82,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       id: "builder-core",
       label: "Builder Operations",
       items: [
-        { label: "Pipeline Dashboard", path: "/builder", icon: <LayoutDashboard size={16} /> },
+        { label: "Dashboard", path: "/builder", icon: <LayoutDashboard size={16} /> },
         { label: "Base Pricing", path: "/builder/base-pricing", icon: <Package size={16} /> },
         { label: "Apply Base Rates", path: "/builder/apply-pricing", icon: <ClipboardCheck size={16} /> },
         { label: "Margin Engine", path: "/builder/margins", icon: <TrendingUp size={16} /> },
@@ -95,10 +92,9 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
     },
     {
       id: "builder-tools",
-      label: "Reference & Profile",
+      label: "Reference & Tools",
       items: [
         { label: "TN Material Prices", path: "/builder/prices", icon: <TrendingUp size={16} /> },
-        { label: "Company Profile", path: "/builder/profile", icon: <Building2 size={16} />, matchPrefixes: ["/builder/profile/setup"] },
         { label: "PWD SOR Estimation", path: "/builder/estimation", icon: <Calculator size={16} /> },
       ],
     },
