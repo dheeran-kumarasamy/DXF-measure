@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { FileSpreadsheet, FolderKanban, Layers, Plus, Trash2, Wrench } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, FolderKanban, Layers, Plus, Trash2, Wrench } from "lucide-react";
 import { formatINR } from "../../services/currency";
 import { formatDate } from "../../services/dateTime";
 import { KpiCard } from "../../components/ui/KpiCard";
@@ -258,8 +258,9 @@ export default function EstimationProjectsPage() {
                         className="text-left group"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 group-hover:text-[#f97316] break-words">
-                            {p.name}
+                          <span className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1.5 text-sm font-bold text-[#1e293b] transition-colors group-hover:bg-[#A8AE8A]/15 group-hover:text-[#f97316] break-words">
+                            <span>{p.name}</span>
+                            <ChevronRight size={14} className="text-[#788054] shrink-0" />
                           </span>
                           {p.project_type === "invited" && !!p.invitation_status && (
                             <StatusPill variant="accent">From Architect</StatusPill>

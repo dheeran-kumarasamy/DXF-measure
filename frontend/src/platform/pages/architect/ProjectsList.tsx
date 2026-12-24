@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Clock, FolderKanban, Plus, Ruler } from "lucide-react";
+import { CheckCircle2, ChevronRight, Clock, FolderKanban, Plus, Ruler } from "lucide-react";
 import { apiUrl } from "../../services/api";
 import { safeReadJson } from "../../services/platformApi.js";
 import { KpiCard } from "../../components/ui/KpiCard";
@@ -116,7 +116,7 @@ export default function ProjectsList() {
             PlanOHub.in · Architect Workspace
           </div>
           <h1 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] leading-[1.1] text-[#1e293b]">
-            Projects &amp; DXF-to-BOQ Pipeline
+            Projects
           </h1>
           <p className="mt-1.5 text-sm font-medium text-[#64748b]">
             Workflow: Create Project → Upload DXF for Takeoff &amp; BOQ → Validate BOQ → Send to Builder → Review Estimates.
@@ -218,13 +218,14 @@ export default function ProjectsList() {
                       <td className="px-4 py-3 text-sm break-words">
                         <a
                           href="#"
-                          className="font-semibold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 hover:text-[#f97316]"
+                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold text-[#1e293b] transition-colors hover:bg-[#A8AE8A]/15 hover:text-[#f97316] cursor-pointer"
                           onClick={(e) => {
                             e.preventDefault();
                             navigate(`/architect/project/${p.id}`);
                           }}
                         >
-                          {p.name}
+                          <span>{p.name}</span>
+                          <ChevronRight size={14} className="text-[#788054] shrink-0" />
                         </a>
                       </td>
                       <td className="px-4 py-3 text-sm font-medium text-[#475569] break-words">

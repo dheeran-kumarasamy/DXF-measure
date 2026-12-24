@@ -631,7 +631,7 @@ export default function ProjectDetailsPage() {
                             <button
                               type="button"
                               onClick={() => navigate(validateHref)}
-                              className="text-sm font-bold tabular-mono text-[#1e293b] underline underline-offset-2 hover:text-[#788054]"
+                              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1.5 text-sm font-bold tabular-mono text-[#1e293b] transition-colors hover:bg-[#A8AE8A]/15 hover:text-[#f97316] cursor-pointer"
                             >
                               v{version.version}
                             </button>

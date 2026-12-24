@@ -97,6 +97,33 @@ body {
     box-shadow: var(--app-shadow-soft);
   }
 
+  /* Compact page heading boxes (~75% height reduction across the site) */
+  .panel:has(> h1):not(:has(input)):not(:has(table)),
+  .panel:has(> div > h1):not(:has(input)):not(:has(table)),
+  .panel:has(> div > div > h1):not(:has(input)):not(:has(table)) {
+    padding: 0.45rem 1rem !important;
+    gap: 0.5rem !important;
+  }
+
+  .panel:has(> h1):not(:has(input)):not(:has(table)) h1,
+  .panel:has(> div > h1):not(:has(input)):not(:has(table)) h1,
+  .panel:has(> div > div > h1):not(:has(input)):not(:has(table)) h1 {
+    font-size: 1.0625rem !important;
+    line-height: 1.2 !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  .panel:has(> h1):not(:has(input)):not(:has(table)) > div > .text-\[11px\],
+  .panel:has(> div > h1):not(:has(input)):not(:has(table)) > div > .text-\[11px\],
+  .panel:has(> div > div > h1):not(:has(input)):not(:has(table)) > div > div > .text-\[11px\],
+  .panel:has(> h1):not(:has(input)):not(:has(table)) > div > span.text-\[10px\],
+  .panel:has(> div > h1):not(:has(input)):not(:has(table)) > div > span.text-\[10px\],
+  .panel:has(> div > h1):not(:has(input)):not(:has(table)) > div > p,
+  .panel:has(> h1):not(:has(input)):not(:has(table)) > p {
+    display: none !important;
+  }
+
   .posh-nav {
     background: rgba(248, 250, 252, 0.88);
     backdrop-filter: blur(12px);

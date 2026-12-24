@@ -447,7 +447,7 @@ export default function SubmitEstimate({ embedded = false }: { embedded?: boolea
                           <button
                             type="button"
                             onClick={() => setSelectedRevision(revision)}
-                            className="font-semibold text-[#1e293b] underline decoration-[#A8AE8A] underline-offset-2 hover:text-[#788054]"
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold text-[#1e293b] transition-colors hover:bg-[#A8AE8A]/15 hover:text-[#f97316] cursor-pointer"
                           >
                             Rev {revision.revision_number}
                           </button>
