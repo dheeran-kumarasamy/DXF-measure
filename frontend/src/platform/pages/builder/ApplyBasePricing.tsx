@@ -1661,22 +1661,23 @@ export default function ApplyBasePricing({
     );
   }
 
+  const hasArchitectGuidance = Boolean(
+    boqSpecContext &&
+      (boqSpecContext.materialSpecification.trim() ||
+        boqSpecContext.brandGuidance.trim() ||
+        boqSpecContext.specDocumentUrl.trim())
+  );
+  const needsSpecConfirmation = hasArchitectGuidance && !boqSpecContext?.confirmation;
+
   async function handleSubmit() {
     if (!selectedProjectId) {
       alert("Please select a project");
       return;
     }
 
-    const hasArchitectGuidance = Boolean(
-      boqSpecContext &&
-        (boqSpecContext.materialSpecification.trim() ||
-          boqSpecContext.brandGuidance.trim() ||
-          boqSpecContext.specDocumentUrl.trim())
-    );
-
-    if (hasArchitectGuidance && !boqSpecContext?.confirmation) {
+    if (needsSpecConfirmation) {
       alert(
-        "Please review architect material specifications and save your confirmation (with comments if any substitutes) before submitting the estimate."
+        "Please complete the Architect Material Specification Review and save your confirmation before submitting the estimate."
       );
       return;
     }
@@ -1934,7 +1935,11 @@ export default function ApplyBasePricing({
                 type="button"
                 onClick={handleSubmit}
                 disabled={loading || isUiLocked}
-                className="posh-btn-olive !min-h-[36px] text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-disabled={needsSpecConfirmation}
+                title={needsSpecConfirmation ? "Complete Architect Material Specification Review first" : undefined}
+                className={`posh-btn-olive !min-h-[36px] text-xs disabled:opacity-50 disabled:cursor-not-allowed ${
+                  needsSpecConfirmation ? "!opacity-50 !cursor-not-allowed" : ""
+                }`}
               >
                 {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
               </button>
@@ -2050,7 +2055,11 @@ export default function ApplyBasePricing({
             type="button"
             onClick={handleSubmit}
             disabled={loading || isUiLocked}
-            className="posh-btn-olive w-full disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-disabled={needsSpecConfirmation}
+            title={needsSpecConfirmation ? "Complete Architect Material Specification Review first" : undefined}
+            className={`posh-btn-olive w-full disabled:opacity-50 disabled:cursor-not-allowed ${
+              needsSpecConfirmation ? "!opacity-50 !cursor-not-allowed" : ""
+            }`}
           >
             {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
           </button>
@@ -2357,7 +2366,7 @@ export default function ApplyBasePricing({
                     <div className="space-y-3 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] p-4">
                       <div className="space-y-1.5">
                         <label htmlFor="abp-confirm-msg" className="block text-[13px] font-semibold text-[#1e293b]">
-                          Confirmation Message
+                          Confirmation Message<span className="ml-0.5 text-red-600">*</span>
                         </label>
                         <textarea
                           id="abp-confirm-msg"
@@ -2418,7 +2427,13 @@ export default function ApplyBasePricing({
                           className="posh-btn-charcoal disabled:opacity-50"
                         >
                           <ClipboardCheck size={15} />
-                          {savingBoqSpecConfirmation ? "Saving..." : "Confirm Specification Review"}
+                          {savingBoqSpecConfirmation ? (
+                            "Saving..."
+                          ) : (
+                            <span>
+                              Confirm Specification Review<span className="ml-0.5 text-red-400" aria-hidden="true">*</span>
+                            </span>
+                          )}
                         </button>
                         {boqSpecContext.confirmation ? (
                           <StatusPill variant="success">
@@ -3223,7 +3238,11 @@ export default function ApplyBasePricing({
                     type="button"
                     onClick={handleSubmit}
                     disabled={loading || isUiLocked}
-                    className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
+                    aria-disabled={needsSpecConfirmation}
+                    title={needsSpecConfirmation ? "Complete Architect Material Specification Review first" : undefined}
+                    className={`posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed ${
+                      needsSpecConfirmation ? "!opacity-50 !cursor-not-allowed" : ""
+                    }`}
                   >
                     {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
                   </button>
