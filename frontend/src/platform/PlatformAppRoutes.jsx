@@ -191,11 +191,11 @@ function BuilderPortalFrame({ children }) {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/builder/apply-pricing')}
+              onClick={() => navigate('/builder/takeoff')}
               className="posh-btn-olive !min-h-[38px] !px-3 text-xs"
             >
-              <ClipboardCheck size={14} />
-              <span className="hidden sm:inline">Apply Rates</span>
+              <Ruler size={14} />
+              <span className="hidden sm:inline">DXF Takeoff</span>
             </button>
           </div>
         }
@@ -350,6 +350,23 @@ export default function PlatformAppRoutes({
         <Route path="/builder/apply-pricing" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><ApplyBasePricing /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/margins" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><MarginEngine /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/submit" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><SubmitEstimate /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
+        <Route
+          path="/builder/takeoff"
+          element={
+            <RequireAuth role="builder">
+              <RequireBuilderProfile>
+                <BuilderPortalFrame>
+                  <ArchitectDxfTakeoffPage
+                    result={latestAnalysis}
+                    setResult={setLatestAnalysis}
+                    onRequirementsSaved={onRequirementsSaved}
+                    allowBoqGeneration={false}
+                  />
+                </BuilderPortalFrame>
+              </RequireBuilderProfile>
+            </RequireAuth>
+          }
+        />
         <Route path="/builder/bbs" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BbsVerificationPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/bbs/:projectId" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><BbsVerificationPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />
         <Route path="/builder/prices" element={<RequireAuth role="builder"><RequireBuilderProfile><BuilderPortalFrame><PriceTrackerPage /></BuilderPortalFrame></RequireBuilderProfile></RequireAuth>} />

@@ -61,6 +61,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
     {
       id: "arch-workflow",
       label: "Architect Workflow",
+      collapsible: true,
       items: [
         { label: "Projects", path: "/architect", icon: <FolderKanban size={16} />, matchPrefixes: ["/architect/projects", "/architect/project/", "/architect/create", "/architect/takeoff"] },
         { label: "Invitations", path: "/architect/invite", icon: <UserPlus size={16} /> },
@@ -70,6 +71,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
     {
       id: "arch-tools",
       label: "Rates & Governance",
+      collapsible: true,
       items: [
         { label: "TN Material Prices", path: "/architect/prices", icon: <TrendingUp size={16} /> },
         { label: "Builder Directory", path: "/architect/builders", icon: <Users size={16} /> },
@@ -85,7 +87,6 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
       label: "Builder Operations",
       items: [
         { label: "Dashboard", path: "/builder", icon: <LayoutDashboard size={16} /> },
-        { label: "Base Pricing", path: "/builder/base-pricing", icon: <Package size={16} /> },
         { label: "Apply Base Rates", path: "/builder/apply-pricing", icon: <ClipboardCheck size={16} /> },
         { label: "Margin Engine", path: "/builder/margins", icon: <TrendingUp size={16} /> },
         { label: "Submit Estimate", path: "/builder/submit", icon: <FileSpreadsheet size={16} /> },
@@ -204,7 +205,7 @@ export function PortalShell({
 
   const meta = PORTAL_META[portal];
   const groups = navGroups || DEFAULT_NAV_GROUPS[portal];
-  const canCollapseSidebar = portal === "architect" || portal === "builder";
+  const canCollapseSidebar = portal === "builder";
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("planohub:sidebar-collapsed") === "1";

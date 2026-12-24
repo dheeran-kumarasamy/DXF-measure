@@ -22,6 +22,7 @@ export default function ResultsPanel({
   activeFloorLabel = '',
   floorList = [],
   floorTakeoffs = null,
+  allowBoqGeneration = true,
 }) {
   // One authoritative geometry report (flat schema). Defensive fallback for the
   // older nested {geometry} shape.
@@ -147,15 +148,17 @@ export default function ResultsPanel({
             units={units}
           />
           <ComparisonTable analysisResult={result} />
-          <PushToBoqPanel
-            result={result}
-            onRequirementsSaved={onRequirementsSaved}
-            initialProjectId={initialProjectId}
-            onBoqGenerated={onBoqGenerated}
-            activeFloorLabel={activeFloorLabel}
-            floorList={floorList}
-            floorTakeoffs={floorTakeoffs}
-          />
+          {allowBoqGeneration ? (
+            <PushToBoqPanel
+              result={result}
+              onRequirementsSaved={onRequirementsSaved}
+              initialProjectId={initialProjectId}
+              onBoqGenerated={onBoqGenerated}
+              activeFloorLabel={activeFloorLabel}
+              floorList={floorList}
+              floorTakeoffs={floorTakeoffs}
+            />
+          ) : null}
         </div>
         {showDrawing && (
           <div className="space-y-2 lg:sticky lg:top-4 lg:order-2">

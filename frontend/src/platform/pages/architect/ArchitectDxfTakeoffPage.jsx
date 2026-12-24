@@ -46,6 +46,7 @@ export default function ArchitectDxfTakeoffPage({
   result,
   setResult,
   onRequirementsSaved,
+  allowBoqGeneration = true,
 }) {
   const { id: routeProjectId } = useParams()
   const [searchParams] = useSearchParams()
@@ -79,7 +80,8 @@ export default function ArchitectDxfTakeoffPage({
       setProjectsLoading(true)
       try {
         const token = localStorage.getItem('token') || ''
-        const res = await fetch(apiUrl('/api/projects'), {
+        const projectsEndpoint = allowBoqGeneration ? '/api/projects' : '/api/builder/available-projects'
+        const res = await fetch(apiUrl(projectsEndpoint), {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (!res.ok) return
@@ -100,11 +102,11 @@ export default function ArchitectDxfTakeoffPage({
     return () => {
       cancelled = true
     }
-  }, [initialProjectId])
+  }, [initialProjectId, allowBoqGeneration])
 
   // Ensure exact floor metadata (floors_above_ground / floors_below_ground) for the active project
   useEffect(() => {
-    if (!selectedProjectId) {
+    if (!selectedProjectId || !allowBoqGeneration) {
       setProjectDetail(null)
       return undefined
     }
@@ -257,46 +259,62 @@ export default function ArchitectDxfTakeoffPage({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
-              <FileUp size={12} className="text-[#f97316]" /> Architect DXF-to-BOQ Pipeline
+              <FileUp size={12} className="text-[#f97316]" />{' '}
+              {allowBoqGeneration ? 'Architect DXF-to-BOQ Pipeline' : 'Builder DXF Takeoff'}
             </span>
             <h1 className="mt-2 text-2xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
-              {activeProject
-                ? `DXF Takeoff & BOQ Generation — ${activeProject.name}`
-                : 'Upload DXF Drawing & Generate BOQ'}
+              {allowBoqGeneration
+                ? activeProject
+                  ? `DXF Takeoff & BOQ Generation — ${activeProject.name}`
+                  : 'Upload DXF Drawing & Generate BOQ'
+                : activeProject
+                  ? `DXF Takeoff — ${activeProject.name}`
+                  : 'Upload DXF Drawing for Takeoff'}
             </h1>
             <p className="mt-1 text-sm font-medium text-[#64748b]">
-              Upload a CAD floor plan (.dxf) for each floor of the project to extract authoritative measurements, add or replace floor drawings, and generate a combined BOQ for validation.
+              {allowBoqGeneration
+                ? 'Upload a CAD floor plan (.dxf) for each floor of the project to extract authoritative measurements, add or replace floor drawings, and generate a combined BOQ for validation.'
+                : 'Upload a CAD floor plan (.dxf) for each floor to extract authoritative geometry measurements, inspect plan views, and export measurement takeoffs.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {selectedProjectId && (
+          {allowBoqGeneration ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedProjectId && (
+                <Link
+                  to={`/architect/project/${selectedProjectId}`}
+                  className="posh-btn-ghost !min-h-[36px] !px-3 text-xs"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <FolderOpen size={13} /> Project Overview
+                </Link>
+              )}
               <Link
-                to={`/architect/project/${selectedProjectId}`}
-                className="posh-btn-ghost !min-h-[36px] !px-3 text-xs"
+                to="/architect/create"
+                className="posh-btn-olive !min-h-[36px] !px-3 text-xs"
                 style={{ textDecoration: 'none' }}
               >
-                <FolderOpen size={13} /> Project Overview
+                <Plus size={13} /> New Project
               </Link>
-            )}
-            <Link
-              to="/architect/create"
-              className="posh-btn-olive !min-h-[36px] !px-3 text-xs"
-              style={{ textDecoration: 'none' }}
-            >
-              <Plus size={13} /> New Project
-            </Link>
-          </div>
+            </div>
+          ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <WorkflowStepPill number="1" label="Architect Login" active={false} done={true} />
-          <WorkflowStepPill number="2" label="Upload Floor DXFs" active={stepStage === 1} done={stepStage > 1} />
-          <WorkflowStepPill number="3" label="Generate Draft BOQ" active={stepStage === 2} done={stepStage > 2} />
-          <WorkflowStepPill number="4" label="Architect Validates BOQ" active={stepStage === 3} done={false} />
-          <WorkflowStepPill number="5" label="Send to Builder" active={false} done={false} />
-          <WorkflowStepPill number="6" label="Architect Review" active={false} done={false} />
-        </div>
+        {allowBoqGeneration ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <WorkflowStepPill number="1" label="Architect Login" active={false} done={true} />
+            <WorkflowStepPill number="2" label="Upload Floor DXFs" active={stepStage === 1} done={stepStage > 1} />
+            <WorkflowStepPill number="3" label="Generate Draft BOQ" active={stepStage === 2} done={stepStage > 2} />
+            <WorkflowStepPill number="4" label="Architect Validates BOQ" active={stepStage === 3} done={false} />
+            <WorkflowStepPill number="5" label="Send to Builder" active={false} done={false} />
+            <WorkflowStepPill number="6" label="Architect Review" active={false} done={false} />
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <WorkflowStepPill number="1" label="Upload Floor DXFs" active={!anyFloorUploaded} done={anyFloorUploaded} />
+            <WorkflowStepPill number="2" label="Review & Export Takeoff" active={anyFloorUploaded} done={false} />
+          </div>
+        )}
 
         {!routeProjectId && (
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 text-xs">
@@ -321,7 +339,7 @@ export default function ArchitectDxfTakeoffPage({
                 )}
               </select>
             </label>
-            {activeProject?.boq_validation_status === 'pending_validation' && (
+            {allowBoqGeneration && activeProject?.boq_validation_status === 'pending_validation' && (
               <button
                 type="button"
                 onClick={() => navigate(`/architect/project/${activeProject.id}/validate-boq`)}
@@ -494,7 +512,7 @@ export default function ArchitectDxfTakeoffPage({
         </section>
       )}
 
-      {generatedBoq?.boq && (
+      {allowBoqGeneration && generatedBoq?.boq && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-4 text-xs text-emerald-900 shadow-sm">
           <div className="flex items-center gap-2 font-medium">
             <CheckCircle2 size={16} className="shrink-0 text-emerald-700" />
@@ -537,6 +555,7 @@ export default function ArchitectDxfTakeoffPage({
           activeFloorLabel={activeFloor?.label || ''}
           floorList={floorList}
           floorTakeoffs={floorTakeoffs}
+          allowBoqGeneration={allowBoqGeneration}
           onBoqGenerated={(res) => {
             setGeneratedBoq(res)
             if (res?.boq?.project_id) {
@@ -544,7 +563,7 @@ export default function ArchitectDxfTakeoffPage({
             }
           }}
         />
-      ) : anyFloorUploaded && fallbackCombinedResult ? (
+      ) : allowBoqGeneration && anyFloorUploaded && fallbackCombinedResult ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-border bg-white px-5 py-4 text-xs text-[#64748b] shadow-sm">
             No DXF uploaded yet for <strong>{activeFloor?.label}</strong>. Upload a drawing above for this floor, or generate a combined BOQ below from the {uploadedFloorsCount} uploaded floor{uploadedFloorsCount === 1 ? '' : 's'}.
