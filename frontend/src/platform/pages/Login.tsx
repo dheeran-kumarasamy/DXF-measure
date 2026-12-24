@@ -317,7 +317,7 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setQuickEstimateOpen(true)}
-                  className="posh-btn-ghost !min-h-[38px] !px-2.5 text-xs"
+                  className="posh-btn-ghost !px-2.5 text-xs"
                 >
                   <Calculator size={14} className="text-[#f97316]" />
                   Quick Estimate
@@ -325,7 +325,7 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => navigate("/market-prices")}
-                  className="posh-btn-ghost !min-h-[38px] !px-2.5 text-xs"
+                  className="posh-btn-ghost !px-2.5 text-xs"
                 >
                   <TrendingUp size={14} className="text-[#788054]" />
                   Material Prices

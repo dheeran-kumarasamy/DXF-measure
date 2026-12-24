@@ -360,7 +360,7 @@ export default function Landing() {
                   ))}
                 </select>
               )}
-              <Link to="/market-prices" className="posh-btn-olive !min-h-[42px] text-xs">
+              <Link to="/market-prices" className="posh-btn-olive text-xs">
                 Full Material Board
                 <ArrowRight size={14} />
               </Link>

@@ -125,7 +125,7 @@ export default function ProjectsList() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] text-xs"
+            className="posh-btn-charcoal text-xs"
             onClick={() => navigate("/architect/takeoff")}
           >
             <Ruler size={15} />
@@ -133,7 +133,7 @@ export default function ProjectsList() {
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] text-xs"
+            className="posh-btn-olive text-xs"
             onClick={() => navigate("/architect/create")}
           >
             <Plus size={15} />

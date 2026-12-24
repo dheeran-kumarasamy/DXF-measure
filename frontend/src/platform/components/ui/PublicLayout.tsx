@@ -59,14 +59,14 @@ export function PublicLayout({
             <button
               type="button"
               onClick={openQuickEstimate}
-              className="posh-btn-ghost !min-h-[38px] !px-3.5 !py-1.5 text-xs"
+              className="posh-btn-ghost !py-1.5 text-xs"
             >
               <Calculator size={14} className="text-[#f97316]" />
               Quick Estimate
             </button>
             <Link
               to="/market-prices"
-              className="posh-btn-ghost !min-h-[38px] !px-3.5 !py-1.5 text-xs"
+              className="posh-btn-ghost !py-1.5 text-xs"
             >
               <TrendingUp size={14} className="text-[#788054]" />
               Material Prices
@@ -74,7 +74,7 @@ export function PublicLayout({
             <button
               type="button"
               onClick={() => navigate(dashboardPath)}
-              className="posh-btn-olive !min-h-[38px] !px-4 !py-1.5 text-xs"
+              className="posh-btn-olive !py-1.5 text-xs"
             >
               {user ? "Open Dashboard" : "Sign In"}
             </button>

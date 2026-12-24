@@ -260,7 +260,7 @@ export default function CreateProject() {
         </div>
         <button
           type="button"
-          className="posh-btn-ghost !min-h-[40px] !px-4 text-sm shrink-0"
+          className="posh-btn-ghost shrink-0"
           onClick={() => navigate("/architect")}
         >
           <ArrowLeft size={15} />
@@ -367,7 +367,7 @@ export default function CreateProject() {
                 />
                 <button
                   type="button"
-                  className="posh-btn-olive !min-h-[38px] !px-4 text-xs shrink-0"
+                  className="posh-btn-olive text-xs shrink-0"
                   onClick={() => void searchLocations(searchQuery)}
                   disabled={searchingLocations}
                 >
@@ -618,14 +618,14 @@ export default function CreateProject() {
             <button
               type="button"
               onClick={() => navigate(-1)}
-              className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm"
+              className="posh-btn-charcoal"
               disabled={loading}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="posh-btn-olive !min-h-[42px] !px-6 text-sm"
+              className="posh-btn-olive"
               disabled={loading}
             >
               {loading ? "Creating..." : "Create Project"}

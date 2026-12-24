@@ -115,7 +115,7 @@ export default function PlinthAreaValidator({ projectId }: Props) {
         <div className="sm:col-span-2">
           <button
             type="button"
-            className="posh-btn-olive w-full !min-h-[42px] !px-4 text-sm disabled:opacity-50"
+            className="posh-btn-olive w-full disabled:opacity-50"
             onClick={handleValidate}
             disabled={loading}
           >

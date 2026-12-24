@@ -577,14 +577,14 @@ export default function BbsVerificationPage() {
                 ))}
               </select>
             )}
-            <button type="button" onClick={() => setUploadOpen((v) => !v)} className="posh-btn-charcoal !min-h-[38px] !px-3.5 text-xs">
+            <button type="button" onClick={() => setUploadOpen((v) => !v)} className="posh-btn-charcoal text-xs">
               <FileUp size={14} /> Upload Structural DXF
             </button>
             <button
               type="button"
               disabled={!bundle || saving || !readiness?.can_approve || bundle?.project?.status === 'approved'}
               onClick={() => applyPatch({ status: 'approved' }, 'BBS approved! Ready for Phase 5 calculation.')}
-              className="posh-btn-olive !min-h-[38px] !px-3.5 text-xs disabled:opacity-45"
+              className="posh-btn-olive text-xs disabled:opacity-45"
               title={readiness?.can_approve ? 'Approve BBS' : 'Resolve all blockers first'}
             >
               <ShieldCheck size={14} />
@@ -679,7 +679,7 @@ export default function BbsVerificationPage() {
         <div className="panel p-10 text-center space-y-3">
           <p className="text-sm font-semibold text-[#1e293b]">No BBS project selected yet.</p>
           <p className="text-xs text-[#64748b]">Upload a combined structural `.dxf` drawing to inspect entities, reinforcement extraction, and structural classification.</p>
-          <button type="button" onClick={() => setUploadOpen(true)} className="posh-btn-olive !min-h-[40px] px-5 text-xs">
+          <button type="button" onClick={() => setUploadOpen(true)} className="posh-btn-olive px-5 text-xs">
             <FileUp size={14} /> Upload Structural DXF
           </button>
         </div>
@@ -1136,7 +1136,7 @@ export default function BbsVerificationPage() {
                     type="button"
                     disabled={saving}
                     onClick={() => handleCalculate({ allowPreliminary: false })}
-                    className="posh-btn-olive !min-h-[36px] !px-3.5 text-xs"
+                    className="posh-btn-olive !min-h-[36px] text-xs"
                   >
                     <Calculator size={14} /> Calculate Final BBS
                   </button>
@@ -1145,7 +1145,7 @@ export default function BbsVerificationPage() {
                     type="button"
                     disabled={saving}
                     onClick={() => handleCalculate({ allowPreliminary: true })}
-                    className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs"
+                    className="posh-btn-ghost !min-h-[36px] text-xs"
                   >
                     <Calculator size={14} className="text-[#f97316]" /> Calculate Preliminary BBS
                   </button>
@@ -1154,7 +1154,7 @@ export default function BbsVerificationPage() {
                   type="button"
                   disabled={!schedule || saving}
                   onClick={() => downloadBbsExcel(bundle.project.id, bundle.project.name)}
-                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs disabled:opacity-40"
+                  className="posh-btn-charcoal !min-h-[36px] text-xs disabled:opacity-40"
                 >
                   <Download size={14} /> Export Excel
                 </button>
@@ -1162,7 +1162,7 @@ export default function BbsVerificationPage() {
                   type="button"
                   disabled={!schedule || saving}
                   onClick={() => downloadBbsPdf(bundle.project.id, bundle.project.name)}
-                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs disabled:opacity-40"
+                  className="posh-btn-charcoal !min-h-[36px] text-xs disabled:opacity-40"
                 >
                   <Download size={14} /> Export PDF
                 </button>
@@ -1273,7 +1273,7 @@ export default function BbsVerificationPage() {
                   type="button"
                   disabled={!schedule || saving}
                   onClick={handleOptimize}
-                  className="posh-btn-olive !min-h-[34px] !px-3.5 text-xs disabled:opacity-40"
+                  className="posh-btn-olive !min-h-[34px] text-xs disabled:opacity-40"
                 >
                   Run Optimisation
                 </button>

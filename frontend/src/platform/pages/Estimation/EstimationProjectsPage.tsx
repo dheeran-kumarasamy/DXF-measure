@@ -106,7 +106,7 @@ export default function EstimationProjectsPage() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-charcoal"
             onClick={() => navigate("templates")}
           >
             <Wrench size={15} />
@@ -114,7 +114,7 @@ export default function EstimationProjectsPage() {
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-olive"
             onClick={() => setShowCreate((v) => !v)}
           >
             <Plus size={15} />
@@ -198,12 +198,12 @@ export default function EstimationProjectsPage() {
           <div className="flex flex-wrap justify-end gap-2.5 pt-1">
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-ghost"
               onClick={() => setShowCreate(false)}
             >
               Cancel
             </button>
-            <button type="submit" className="posh-btn-olive !min-h-[40px] !px-5 text-sm">
+            <button type="submit" className="posh-btn-olive">
               Create Project
             </button>
           </div>
@@ -293,7 +293,7 @@ export default function EstimationProjectsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          className="posh-btn-olive !min-h-[34px] !px-3.5 text-xs whitespace-nowrap"
+                          className="posh-btn-olive !min-h-[34px] text-xs whitespace-nowrap"
                           onClick={() => navigate(`/estimation/${p.id}`)}
                         >
                           Open

@@ -324,7 +324,7 @@ export default function BuilderProfileSetupPage() {
           {profileComplete ? (
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-ghost"
               onClick={() => navigate("/builder")}
             >
               <ArrowLeft size={15} />
@@ -682,7 +682,7 @@ export default function BuilderProfileSetupPage() {
             {profileComplete ? (
               <button
                 type="button"
-                className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm"
+                className="posh-btn-charcoal"
                 onClick={() => navigate("/builder")}
                 disabled={loading}
               >
@@ -691,7 +691,7 @@ export default function BuilderProfileSetupPage() {
             ) : null}
             <button
               type="submit"
-              className="posh-btn-olive !min-h-[42px] !px-6 text-sm"
+              className="posh-btn-olive"
               disabled={loading}
             >
               {loading ? "Saving..." : "Save & Go to Dashboard"}

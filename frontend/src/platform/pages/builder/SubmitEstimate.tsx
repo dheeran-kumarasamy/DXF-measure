@@ -225,7 +225,7 @@ export default function SubmitEstimate({ embedded = false }: { embedded?: boolea
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-charcoal"
             onClick={fetchSubmittedEstimates}
           >
             <RefreshCw size={15} />
@@ -233,7 +233,7 @@ export default function SubmitEstimate({ embedded = false }: { embedded?: boolea
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-olive"
             onClick={() => navigate("/builder/apply-pricing")}
           >
             <ClipboardCheck size={15} />
@@ -291,7 +291,7 @@ export default function SubmitEstimate({ embedded = false }: { embedded?: boolea
             </p>
             <button
               type="button"
-              className="posh-btn-olive text-sm"
+              className="posh-btn-olive"
               onClick={() => navigate("/builder/apply-pricing")}
             >
               <ClipboardCheck size={15} />

@@ -209,7 +209,7 @@ export default function MarginEngine() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-charcoal"
             onClick={() => navigate("/builder/base-pricing")}
           >
             <Package size={15} />
@@ -217,7 +217,7 @@ export default function MarginEngine() {
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-olive"
             onClick={() => navigate("/builder/apply-pricing")}
           >
             <ClipboardCheck size={15} />
@@ -290,7 +290,7 @@ export default function MarginEngine() {
               onClick={() =>
                 applyMargins(DEFAULT_MARGIN, DEFAULT_LABOR_UPLIFT, DEFAULT_MACHINERY_UPLIFT)
               }
-              className="posh-btn-ghost !min-h-[38px] !px-3.5 text-sm"
+              className="posh-btn-ghost"
             >
               <RotateCcw size={14} />
               Reset
@@ -315,7 +315,7 @@ export default function MarginEngine() {
                 type="button"
                 aria-label="Decrease overall margin"
                 onClick={() => applyMargins(overallMargin - 1, laborUplift, machineryUplift)}
-                className="posh-btn-charcoal !min-h-[42px] !w-11 !px-0 text-base shrink-0"
+                className="posh-btn-charcoal !w-11 !px-0 text-base shrink-0"
               >
                 −
               </button>
@@ -332,7 +332,7 @@ export default function MarginEngine() {
                 type="button"
                 aria-label="Increase overall margin"
                 onClick={() => applyMargins(overallMargin + 1, laborUplift, machineryUplift)}
-                className="posh-btn-olive !min-h-[42px] !w-11 !px-0 text-base shrink-0"
+                className="posh-btn-olive !w-11 !px-0 text-base shrink-0"
               >
                 +
               </button>
@@ -355,7 +355,7 @@ export default function MarginEngine() {
                 type="button"
                 aria-label="Decrease labour uplift"
                 onClick={() => applyMargins(overallMargin, laborUplift - 1, machineryUplift)}
-                className="posh-btn-charcoal !min-h-[42px] !w-11 !px-0 text-base shrink-0"
+                className="posh-btn-charcoal !w-11 !px-0 text-base shrink-0"
               >
                 −
               </button>
@@ -372,7 +372,7 @@ export default function MarginEngine() {
                 type="button"
                 aria-label="Increase labour uplift"
                 onClick={() => applyMargins(overallMargin, laborUplift + 1, machineryUplift)}
-                className="posh-btn-olive !min-h-[42px] !w-11 !px-0 text-base shrink-0"
+                className="posh-btn-olive !w-11 !px-0 text-base shrink-0"
               >
                 +
               </button>
@@ -395,7 +395,7 @@ export default function MarginEngine() {
                 type="button"
                 aria-label="Decrease machinery uplift"
                 onClick={() => applyMargins(overallMargin, laborUplift, machineryUplift - 1)}
-                className="posh-btn-charcoal !min-h-[42px] !w-11 !px-0 text-base shrink-0"
+                className="posh-btn-charcoal !w-11 !px-0 text-base shrink-0"
               >
                 −
               </button>
@@ -412,7 +412,7 @@ export default function MarginEngine() {
                 type="button"
                 aria-label="Increase machinery uplift"
                 onClick={() => applyMargins(overallMargin, laborUplift, machineryUplift + 1)}
-                className="posh-btn-olive !min-h-[42px] !w-11 !px-0 text-base shrink-0"
+                className="posh-btn-olive !w-11 !px-0 text-base shrink-0"
               >
                 +
               </button>
@@ -446,7 +446,7 @@ export default function MarginEngine() {
             </p>
             <button
               type="button"
-              className="posh-btn-olive !min-h-[38px] !px-4 text-sm shrink-0"
+              className="posh-btn-olive shrink-0"
               onClick={() => navigate("/builder/apply-pricing")}
             >
               Open Apply Base Rates

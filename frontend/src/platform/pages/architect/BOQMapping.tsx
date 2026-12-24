@@ -103,7 +103,7 @@ export default function BOQMapping() {
         <div className="flex justify-end border-t border-[#1e293b]/10 pt-4">
           <button
             type="button"
-            className="posh-btn-olive !min-h-[42px] !px-6 text-sm"
+            className="posh-btn-olive"
             onClick={handleApprove}
           >
             <CheckCircle2 size={16} />

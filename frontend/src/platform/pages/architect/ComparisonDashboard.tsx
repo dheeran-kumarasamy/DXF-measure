@@ -84,7 +84,7 @@ export default function ComparisonDashboard() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-ghost"
             onClick={() => setRefreshTick((n) => n + 1)}
             disabled={!selectedProjectId}
           >
@@ -93,7 +93,7 @@ export default function ComparisonDashboard() {
           </button>
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-charcoal"
             onClick={() =>
               navigate(
                 selectedProjectId

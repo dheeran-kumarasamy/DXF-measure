@@ -1920,7 +1920,7 @@ export default function ApplyBasePricing({
                 type="button"
                 onClick={handleSubmit}
                 disabled={loading || isUiLocked}
-                className="posh-btn-olive !min-h-[36px] !px-4 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                className="posh-btn-olive !min-h-[36px] text-xs disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
               </button>
@@ -2036,7 +2036,7 @@ export default function ApplyBasePricing({
             type="button"
             onClick={handleSubmit}
             disabled={loading || isUiLocked}
-            className="posh-btn-olive w-full !min-h-[42px] text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="posh-btn-olive w-full disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
           </button>
@@ -2068,7 +2068,7 @@ export default function ApplyBasePricing({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-ghost"
               onClick={() => navigate("/builder/submit")}
             >
               <FileSpreadsheet size={15} />
@@ -2076,14 +2076,14 @@ export default function ApplyBasePricing({
             </button>
             <button
               type="button"
-              className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-charcoal"
               onClick={() => setSubmittedMaterialScreen(null)}
             >
               Create Another Estimate
             </button>
             <button
               type="button"
-              className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-olive"
               onClick={() => navigate("/builder")}
             >
               <ArrowLeft size={15} />
@@ -2165,7 +2165,7 @@ export default function ApplyBasePricing({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-charcoal"
               onClick={() => navigate("/builder/base-pricing")}
             >
               <Package size={15} />
@@ -2173,7 +2173,7 @@ export default function ApplyBasePricing({
             </button>
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-ghost"
               onClick={() => navigate("/builder/submit")}
             >
               <FileSpreadsheet size={15} />
@@ -2401,7 +2401,7 @@ export default function ApplyBasePricing({
                           type="button"
                           onClick={confirmBoqSpecificationReview}
                           disabled={isUiLocked || savingBoqSpecConfirmation}
-                          className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm disabled:opacity-50"
+                          className="posh-btn-charcoal disabled:opacity-50"
                         >
                           <ClipboardCheck size={15} />
                           {savingBoqSpecConfirmation ? "Saving..." : "Confirm Specification Review"}
@@ -2498,7 +2498,7 @@ export default function ApplyBasePricing({
                     type="button"
                     onClick={handleGenerateSuggestions}
                     disabled={isUiLocked}
-                    className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm disabled:opacity-50"
+                    className="posh-btn-charcoal disabled:opacity-50"
                   >
                     <Sparkles size={15} />
                     {optimizerLoading ? "Generating..." : "AI Assist Rates"}
@@ -2559,7 +2559,7 @@ export default function ApplyBasePricing({
                             type="button"
                             onClick={handleAcceptAllLlmSuggestions}
                             disabled={isUiLocked}
-                            className="posh-btn-olive !min-h-[38px] !px-4 text-sm disabled:opacity-50"
+                            className="posh-btn-olive disabled:opacity-50"
                           >
                             Accept All LLM Recommendations ({actionableLlmSuggestionCount})
                           </button>
@@ -2642,7 +2642,7 @@ export default function ApplyBasePricing({
                                   type="button"
                                   onClick={() => applyExpenseRecommendation(recommendation.head, "increase")}
                                   disabled={isUiLocked}
-                                  className="posh-btn-olive !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                  className="posh-btn-olive !min-h-[36px] text-xs disabled:opacity-50"
                                 >
                                   Increase (
                                   {formatINR(increaseAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2652,7 +2652,7 @@ export default function ApplyBasePricing({
                                   type="button"
                                   onClick={() => applyExpenseRecommendation(recommendation.head, "decrease")}
                                   disabled={isUiLocked}
-                                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                  className="posh-btn-charcoal !min-h-[36px] text-xs disabled:opacity-50"
                                 >
                                   Decrease (
                                   {formatINR(decreaseAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2662,7 +2662,7 @@ export default function ApplyBasePricing({
                                   type="button"
                                   onClick={() => applyExpenseRecommendation(recommendation.head, "base")}
                                   disabled={isUiLocked}
-                                  className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                  className="posh-btn-ghost !min-h-[36px] text-xs disabled:opacity-50"
                                 >
                                   0% Base (
                                   {formatINR(Number(recommendation.suggestedAmount || 0), {
@@ -2675,7 +2675,7 @@ export default function ApplyBasePricing({
                                   type="button"
                                   onClick={() => ignoreExpenseRecommendation(recommendation.head)}
                                   disabled={isUiLocked}
-                                  className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs disabled:opacity-50"
+                                  className="posh-btn-ghost !min-h-[36px] text-xs disabled:opacity-50"
                                 >
                                   Ignore
                                 </button>
@@ -2734,7 +2734,7 @@ export default function ApplyBasePricing({
                   </div>
                   <button
                     type="button"
-                    className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm shrink-0"
+                    className="posh-btn-charcoal shrink-0"
                     onClick={addBuilderLineItem}
                     disabled={isUiLocked}
                   >
@@ -3078,7 +3078,7 @@ export default function ApplyBasePricing({
                                                 handleSuggestionDecision(llmSuggestion.suggestionId, "accepted")
                                               }
                                               disabled={isUiLocked || llmSuggestion.decision === "accepted"}
-                                              className="posh-btn-olive !min-h-[34px] !px-3.5 text-xs disabled:opacity-50"
+                                              className="posh-btn-olive !min-h-[34px] text-xs disabled:opacity-50"
                                             >
                                               {llmSuggestion.decision === "accepted" ? "Accepted" : "Accept"}
                                             </button>
@@ -3088,7 +3088,7 @@ export default function ApplyBasePricing({
                                                 handleSuggestionDecision(llmSuggestion.suggestionId, "declined")
                                               }
                                               disabled={isUiLocked || llmSuggestion.decision === "declined"}
-                                              className="posh-btn-ghost !min-h-[34px] !px-3.5 text-xs disabled:opacity-50"
+                                              className="posh-btn-ghost !min-h-[34px] text-xs disabled:opacity-50"
                                             >
                                               {llmSuggestion.decision === "declined" ? "Declined" : "Decline"}
                                             </button>
@@ -3201,7 +3201,7 @@ export default function ApplyBasePricing({
                     type="button"
                     onClick={handleSubmit}
                     disabled={loading || isUiLocked}
-                    className="posh-btn-olive !min-h-[44px] !px-8 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
                   </button>
@@ -3302,7 +3302,7 @@ export default function ApplyBasePricing({
                         setActiveRecommendationId(null);
                       }}
                       disabled={isUiLocked || activeRecommendation.decision === "accepted"}
-                      className="posh-btn-olive !min-h-[38px] !px-4 text-sm disabled:opacity-50"
+                      className="posh-btn-olive disabled:opacity-50"
                     >
                       {activeRecommendation.decision === "accepted" ? "Accepted" : "Accept"}
                     </button>
@@ -3313,7 +3313,7 @@ export default function ApplyBasePricing({
                         setActiveRecommendationId(null);
                       }}
                       disabled={isUiLocked || activeRecommendation.decision === "declined"}
-                      className="posh-btn-ghost !min-h-[38px] !px-4 text-sm disabled:opacity-50"
+                      className="posh-btn-ghost disabled:opacity-50"
                     >
                       {activeRecommendation.decision === "declined" ? "Declined" : "Decline"}
                     </button>

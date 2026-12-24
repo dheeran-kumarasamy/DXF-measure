@@ -132,14 +132,14 @@ export default function AlertDialog({ open, materials, district, onClose, onSave
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-ghost"
             onClick={onClose}
           >
             Cancel
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] !px-5 text-sm"
+            className="posh-btn-olive"
             onClick={submit}
           >
             Save Alert

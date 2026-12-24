@@ -264,7 +264,7 @@ export default function ArchitectBuilderDirectory() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-ghost"
             onClick={loadBuilders}
             disabled={loading}
           >
@@ -273,7 +273,7 @@ export default function ArchitectBuilderDirectory() {
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-olive"
             onClick={() => navigate("/architect/invite?role=builder")}
           >
             <UserPlus size={15} />
@@ -379,7 +379,7 @@ export default function ArchitectBuilderDirectory() {
           {builders.length === 0 ? (
             <button
               type="button"
-              className="posh-btn-olive !min-h-[40px] !px-5 text-sm"
+              className="posh-btn-olive"
               onClick={() => navigate("/architect/invite?role=builder")}
             >
               <UserPlus size={15} />
@@ -388,7 +388,7 @@ export default function ArchitectBuilderDirectory() {
           ) : (
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[38px] !px-4 text-sm"
+              className="posh-btn-ghost"
               onClick={() => {
                 setSearchText("");
                 setFilterSpecialty("");

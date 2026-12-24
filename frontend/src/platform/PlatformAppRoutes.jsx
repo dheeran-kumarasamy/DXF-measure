@@ -101,7 +101,7 @@ function ArchitectPortalFrame({ children }) {
             <button
               type="button"
               onClick={() => setQuickEstimateOpen(true)}
-              className="posh-btn-ghost !min-h-[38px] !px-3 text-xs"
+              className="posh-btn-ghost !px-3 text-xs"
             >
               <Calculator size={14} className="text-[#f97316]" />
               <span className="hidden sm:inline">Quick Estimate</span>
@@ -109,7 +109,7 @@ function ArchitectPortalFrame({ children }) {
             <button
               type="button"
               onClick={() => navigate('/architect/takeoff')}
-              className="posh-btn-charcoal !min-h-[38px] !px-3 text-xs"
+              className="posh-btn-charcoal !px-3 text-xs"
             >
               <Ruler size={14} />
               <span className="hidden sm:inline">DXF Takeoff</span>
@@ -117,7 +117,7 @@ function ArchitectPortalFrame({ children }) {
             <button
               type="button"
               onClick={() => navigate('/architect/create')}
-              className="posh-btn-olive !min-h-[38px] !px-3 text-xs"
+              className="posh-btn-olive !px-3 text-xs"
             >
               <Plus size={14} />
               <span className="hidden sm:inline">New Project</span>
@@ -176,7 +176,7 @@ function BuilderPortalFrame({ children }) {
             <button
               type="button"
               onClick={() => setQuickEstimateOpen(true)}
-              className="posh-btn-ghost !min-h-[38px] !px-3 text-xs"
+              className="posh-btn-ghost !px-3 text-xs"
             >
               <Calculator size={14} className="text-[#f97316]" />
               <span className="hidden sm:inline">Quick Estimate</span>
@@ -184,7 +184,7 @@ function BuilderPortalFrame({ children }) {
             <button
               type="button"
               onClick={() => navigate('/builder/base-pricing')}
-              className="posh-btn-charcoal !min-h-[38px] !px-3 text-xs"
+              className="posh-btn-charcoal !px-3 text-xs"
             >
               <Package size={14} />
               <span className="hidden sm:inline">Base Pricing</span>
@@ -192,7 +192,7 @@ function BuilderPortalFrame({ children }) {
             <button
               type="button"
               onClick={() => navigate('/builder/takeoff')}
-              className="posh-btn-olive !min-h-[38px] !px-3 text-xs"
+              className="posh-btn-olive !px-3 text-xs"
             >
               <Ruler size={14} />
               <span className="hidden sm:inline">DXF Takeoff</span>

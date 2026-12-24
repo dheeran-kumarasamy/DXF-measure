@@ -199,7 +199,7 @@ export default function AuditTrail() {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-ghost"
               onClick={loadApprovalLogs}
               disabled={loading}
             >
@@ -269,7 +269,7 @@ export default function AuditTrail() {
               <button
                 type="submit"
                 disabled={savePhoneLoading}
-                className="posh-btn-olive !min-h-[42px] !px-5 text-sm shrink-0"
+                className="posh-btn-olive shrink-0"
               >
                 {savePhoneLoading ? "Saving..." : "Save Phone"}
               </button>

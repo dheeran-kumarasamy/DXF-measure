@@ -321,7 +321,7 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="submit"
-          className="posh-btn-olive !min-h-[42px] !px-6 text-sm"
+          className="posh-btn-olive"
           disabled={loading}
         >
           <Calculator size={16} />
@@ -329,7 +329,7 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
         </button>
         <button
           type="button"
-          className="posh-btn-ghost !min-h-[42px] !px-4 text-sm"
+          className="posh-btn-ghost"
           onClick={handleReset}
           disabled={loading}
         >

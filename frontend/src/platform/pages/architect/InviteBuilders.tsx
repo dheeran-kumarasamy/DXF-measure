@@ -497,7 +497,7 @@ export default function InviteBuilders() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-ghost"
             onClick={loadInvites}
             disabled={loadingInvites}
           >
@@ -506,7 +506,7 @@ export default function InviteBuilders() {
           </button>
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-charcoal"
             onClick={() => navigate("/architect/builders")}
           >
             <Users size={15} />
@@ -648,7 +648,7 @@ export default function InviteBuilders() {
                   ? "Send invitation"
                   : "Validate the BOQ first before sending to a builder"
               }
-              className="posh-btn-olive w-full !min-h-[42px] !px-4 text-sm disabled:opacity-55 disabled:cursor-not-allowed"
+              className="posh-btn-olive w-full disabled:opacity-55 disabled:cursor-not-allowed"
             >
               {inviteRole === "builder" ? <Send size={15} /> : <UserPlus size={15} />}
               {sendingInvite
@@ -672,7 +672,7 @@ export default function InviteBuilders() {
             </div>
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs shrink-0"
+              className="posh-btn-ghost !min-h-[36px] text-xs shrink-0"
               onClick={() =>
                 navigate(
                   availableVersions.length === 0
@@ -715,7 +715,7 @@ export default function InviteBuilders() {
           {hasActiveFilters ? (
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[36px] !px-3.5 text-xs"
+              className="posh-btn-ghost !min-h-[36px] text-xs"
               onClick={clearFilters}
             >
               <RotateCcw size={13} />

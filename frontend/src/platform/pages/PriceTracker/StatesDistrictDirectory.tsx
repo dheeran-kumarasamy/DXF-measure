@@ -103,7 +103,7 @@ export default function StatesDistrictDirectory({
                 <button
                   type="button"
                   onClick={onClearSearch}
-                  className="posh-btn-charcoal !min-h-[38px] !px-4 text-sm"
+                  className="posh-btn-charcoal"
                 >
                   Reset Filters
                 </button>

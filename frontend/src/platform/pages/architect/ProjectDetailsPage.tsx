@@ -347,7 +347,7 @@ export default function ProjectDetailsPage() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-ghost"
             onClick={() => navigate("/architect")}
           >
             <ArrowLeft size={15} />
@@ -357,7 +357,7 @@ export default function ProjectDetailsPage() {
             !hasAnyBoq ? (
               <button
                 type="button"
-                className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+                className="posh-btn-olive"
                 onClick={() => navigate(`/architect/project/${encodeURIComponent(projectRef)}/takeoff`)}
               >
                 <Ruler size={15} />
@@ -366,7 +366,7 @@ export default function ProjectDetailsPage() {
             ) : isPendingValidation ? (
               <button
                 type="button"
-                className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+                className="posh-btn-olive"
                 onClick={() => navigate(`/architect/project/${encodeURIComponent(projectRef)}/validate-boq`)}
               >
                 <ClipboardCheck size={15} />
@@ -375,7 +375,7 @@ export default function ProjectDetailsPage() {
             ) : (
               <button
                 type="button"
-                className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+                className="posh-btn-olive"
                 onClick={() =>
                   navigate(
                     `/architect/invite?projectId=${encodeURIComponent(projectRef)}${latestVersionNum ? `&version=${latestVersionNum}` : ""}`
@@ -493,7 +493,7 @@ export default function ProjectDetailsPage() {
 
               <button
                 type="button"
-                className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+                className="posh-btn-ghost"
                 onClick={() => navigate(getBoqEntryPath(project))}
               >
                 <FileSpreadsheet size={15} />
@@ -510,7 +510,7 @@ export default function ProjectDetailsPage() {
                         ? "Send validated BOQ to builder for estimates"
                         : "Validate BOQ first before sending to builders"
                     }
-                    className="posh-btn-olive !min-h-[40px] !px-4 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
                     onClick={() =>
                       navigate(
                         `/architect/invite?projectId=${encodeURIComponent(projectRef)}${latestVersionNum ? `&version=${latestVersionNum}` : ""}`
@@ -523,7 +523,7 @@ export default function ProjectDetailsPage() {
 
                   <button
                     type="button"
-                    className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+                    className="posh-btn-charcoal"
                     onClick={() => navigate(`/architect/received?projectId=${encodeURIComponent(projectRef)}`)}
                   >
                     <ClipboardCheck size={15} />
@@ -532,7 +532,7 @@ export default function ProjectDetailsPage() {
 
                   <button
                     type="button"
-                    className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+                    className="posh-btn-ghost"
                     onClick={() => navigate(`/architect/comparison?projectId=${encodeURIComponent(projectRef)}`)}
                   >
                     <Scale size={15} />
@@ -700,7 +700,7 @@ export default function ProjectDetailsPage() {
               </div>
               <button
                 type="button"
-                className="posh-btn-olive !min-h-[40px] !px-4 text-sm shrink-0"
+                className="posh-btn-olive shrink-0"
                 onClick={() => {
                   setInviteMessage("");
                   setInviteIsError(false);
@@ -829,7 +829,7 @@ export default function ProjectDetailsPage() {
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
-                className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+                className="posh-btn-ghost"
                 onClick={() => setShowInviteModal(false)}
                 disabled={inviting}
               >
@@ -837,7 +837,7 @@ export default function ProjectDetailsPage() {
               </button>
               <button
                 type="submit"
-                className="posh-btn-olive !min-h-[40px] !px-5 text-sm"
+                className="posh-btn-olive"
                 disabled={inviting}
               >
                 {inviting ? "Sending..." : "Send Invitation"}

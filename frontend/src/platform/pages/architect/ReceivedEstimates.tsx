@@ -375,7 +375,7 @@ export default function ReceivedEstimates() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-charcoal"
             onClick={() =>
               navigate(
                 selectedProjectId
@@ -728,7 +728,7 @@ export default function ReceivedEstimates() {
             <div className="flex flex-wrap gap-2.5">
               <button
                 type="button"
-                className="posh-btn-ghost !min-h-[38px] !px-4 text-sm"
+                className="posh-btn-ghost"
                 disabled={reviewLoading}
                 onClick={() => submitReview("commented")}
               >
@@ -736,7 +736,7 @@ export default function ReceivedEstimates() {
               </button>
               <button
                 type="button"
-                className="posh-btn-charcoal !min-h-[38px] !px-4 text-sm"
+                className="posh-btn-charcoal"
                 disabled={reviewLoading}
                 onClick={() => submitReview("changes_requested")}
               >
@@ -744,7 +744,7 @@ export default function ReceivedEstimates() {
               </button>
               <button
                 type="button"
-                className="posh-btn-olive !min-h-[38px] !px-4 text-sm"
+                className="posh-btn-olive"
                 disabled={reviewLoading}
                 onClick={() => submitReview("approved")}
               >

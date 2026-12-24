@@ -681,7 +681,7 @@ export default function PriceTrackerPage() {
             <div className="md:col-span-2">
               <button
                 type="submit"
-                className="posh-btn-olive w-full text-sm disabled:opacity-50"
+                className="posh-btn-olive w-full disabled:opacity-50"
                 disabled={dealerSaving || !selectedDistrict || compareMode || prices.length === 0}
               >
                 {dealerSaving ? "Saving..." : "Save Product Price"}
@@ -751,7 +751,7 @@ export default function PriceTrackerPage() {
                 <button
                   type="button"
                   onClick={() => void loadCatalogMetadata()}
-                  className="posh-btn-charcoal !min-h-[36px] !px-3.5 text-xs shrink-0"
+                  className="posh-btn-charcoal !min-h-[36px] text-xs shrink-0"
                 >
                   Sync Live Rates
                 </button>

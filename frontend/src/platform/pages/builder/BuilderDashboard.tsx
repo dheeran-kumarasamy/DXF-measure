@@ -144,7 +144,7 @@ export default function BuilderDashboard() {
                   <div className="flex items-center justify-end">
                     <button
                       type="button"
-                      className="posh-btn-olive !min-h-[38px] !px-4 text-sm w-full sm:w-auto"
+                      className="posh-btn-olive w-full sm:w-auto"
                       onClick={() =>
                         navigate(`/builder/apply-pricing?projectId=${encodeURIComponent(project.id)}${versionQuery}`)
                       }
@@ -179,7 +179,7 @@ export default function BuilderDashboard() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-ghost"
             onClick={loadPipeline}
           >
             <RefreshCw size={15} />
@@ -187,7 +187,7 @@ export default function BuilderDashboard() {
           </button>
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-charcoal"
             onClick={() => navigate("/builder/base-pricing")}
           >
             <Package size={15} />
@@ -195,7 +195,7 @@ export default function BuilderDashboard() {
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-olive"
             onClick={() => navigate("/builder/submit")}
           >
             <FileSpreadsheet size={15} />
@@ -222,7 +222,7 @@ export default function BuilderDashboard() {
           </div>
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[38px] !px-4 text-sm w-fit"
+            className="posh-btn-ghost w-fit"
             onClick={() => navigate("/builder/profile")}
           >
             <Building2 size={15} />

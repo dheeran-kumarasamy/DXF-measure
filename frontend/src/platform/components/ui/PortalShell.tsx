@@ -223,6 +223,11 @@ export function PortalShell({
   const isSidebarCollapsed = canCollapseSidebar && sidebarCollapsed;
 
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const isAllArchitectGroupsCollapsed =
+    portal === "architect" &&
+    groups.some((g) => g.collapsible) &&
+    groups.every((g) => !g.collapsible || Boolean(collapsedGroups[g.id]));
+  const isFullWidthMain = isSidebarCollapsed || isAllArchitectGroupsCollapsed;
 
   useEffect(() => {
     setMobileOpen(false);
@@ -376,7 +381,7 @@ export function PortalShell({
                           <Link
                             key={item.path}
                             to={item.path}
-                            className={`relative flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${itemClasses}`}
+                            className={`relative flex min-h-[34px] items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${itemClasses}`}
                             style={{ textDecoration: "none" }}
                           >
                             {active && meta.navStyle === "rail" ? (
@@ -430,10 +435,49 @@ export function PortalShell({
     <div className={`${meta.surfaceClass} min-h-screen text-[#1e293b]`}>
       <div
         className={`mx-auto grid grid-cols-1 gap-4 p-4 ${
-          isSidebarCollapsed ? "max-w-[1600px]" : "max-w-7xl lg:grid-cols-[260px_1fr]"
+          isFullWidthMain ? "max-w-[1600px]" : "max-w-7xl lg:grid-cols-[260px_1fr]"
         }`}
       >
-        {!isSidebarCollapsed ? (
+        {isAllArchitectGroupsCollapsed ? (
+          <aside className="hidden lg:flex panel items-center justify-between gap-4 px-4 py-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandLogo to="/" sizeClass="text-lg" />
+              <span className="rounded-full bg-[#1e293b] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.1em] text-white">
+                {meta.badge}
+              </span>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => navigate(profilePath)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#1e293b]/10 bg-[#f8fafc] px-2.5 py-1 text-xs font-semibold text-[#1e293b] hover:border-[#A8AE8A]"
+                >
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#A8AE8A]/25 text-[10px] font-bold uppercase text-[#1e293b]">
+                    {(user.email || "U").slice(0, 2)}
+                  </span>
+                  <span className="truncate max-w-[180px]">{user.email}</span>
+                </button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {groups.map((group) => (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() =>
+                    setCollapsedGroups((prev) => ({
+                      ...prev,
+                      [group.id]: false,
+                    }))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1e293b]/15 bg-[#f8fafc] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] hover:border-[#A8AE8A] hover:text-[#1e293b] cursor-pointer"
+                >
+                  <span>{group.label}</span>
+                  <ChevronRight size={13} />
+                </button>
+              ))}
+            </div>
+          </aside>
+        ) : !isSidebarCollapsed ? (
           <aside className="hidden lg:flex panel sticky top-4 max-h-[calc(100vh-2rem)] flex-col overflow-y-auto">
             {renderSidebarContent(false)}
           </aside>

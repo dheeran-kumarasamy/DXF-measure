@@ -28,7 +28,7 @@ export default function AddToHomeScreenBanner() {
       <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
-          className="posh-btn-olive !min-h-[34px] !px-3.5 text-xs"
+          className="posh-btn-olive !min-h-[34px] text-xs"
           onClick={async () => {
             await deferredPrompt.prompt();
             await deferredPrompt.userChoice;
@@ -39,7 +39,7 @@ export default function AddToHomeScreenBanner() {
         </button>
         <button
           type="button"
-          className="posh-btn-ghost !min-h-[34px] !px-3.5 text-xs"
+          className="posh-btn-ghost !min-h-[34px] text-xs"
           onClick={() => setVisible(false)}
         >
           Dismiss

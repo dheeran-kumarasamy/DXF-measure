@@ -492,7 +492,7 @@ export default function BuilderBasePricing() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="posh-btn-charcoal disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={handleDownloadTemplateCsv}
             disabled={templateLoading || !templateCsv}
           >
@@ -501,7 +501,7 @@ export default function BuilderBasePricing() {
           </button>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[40px] !px-4 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={handleLoadStarterTemplate}
             disabled={templateLoading || boqLoading || templateRows.length === 0}
           >
@@ -657,7 +657,7 @@ export default function BuilderBasePricing() {
                 type="button"
                 onClick={handleAdd}
                 disabled={!isManualMode}
-                className="posh-btn-olive !min-h-[42px] !px-5 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Plus size={16} />
                 Add Item
@@ -796,7 +796,7 @@ export default function BuilderBasePricing() {
                   type="button"
                   onClick={resetUpload}
                   disabled={!isUploadMode}
-                  className="posh-btn-ghost !min-h-[40px] !px-4 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="posh-btn-ghost disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -804,7 +804,7 @@ export default function BuilderBasePricing() {
                   type="button"
                   onClick={handleConfirmUpload}
                   disabled={!isUploadMode || !columnMapping.item || !columnMapping.rate}
-                  className="posh-btn-olive !min-h-[40px] !px-5 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Confirm &amp; Upload
                 </button>
@@ -932,7 +932,7 @@ export default function BuilderBasePricing() {
               <button
                 type="button"
                 onClick={handleClear}
-                className="posh-btn-charcoal !min-h-[42px] !px-4 text-sm shrink-0"
+                className="posh-btn-charcoal shrink-0"
               >
                 <Trash2 size={15} />
                 Clear All
@@ -948,7 +948,7 @@ export default function BuilderBasePricing() {
             </p>
             <button
               type="button"
-              className="posh-btn-olive text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={handleLoadStarterTemplate}
               disabled={templateLoading || boqLoading || templateRows.length === 0}
             >

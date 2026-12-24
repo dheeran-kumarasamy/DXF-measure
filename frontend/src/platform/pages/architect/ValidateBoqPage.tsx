@@ -431,14 +431,14 @@ export default function ValidateBoqPage() {
           <div className="flex flex-wrap gap-2.5 shrink-0">
             <button
               type="button"
-              className="posh-btn-charcoal !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-charcoal"
               onClick={() => navigate(`/architect/project/${projectId}/takeoff`)}
             >
               Upload New DXF / Takeoff
             </button>
             <button
               type="button"
-              className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+              className="posh-btn-ghost"
               onClick={() => navigate(`/architect/project/${projectId}`)}
             >
               Back to Project
@@ -465,7 +465,7 @@ export default function ValidateBoqPage() {
               <div>
                 <button
                   type="button"
-                  className="posh-btn-olive !min-h-[40px] !px-5 text-sm"
+                  className="posh-btn-olive"
                   onClick={() => navigate(`/architect/project/${projectId}/takeoff`)}
                 >
                   Upload DXF &amp; Generate BOQ
@@ -712,7 +712,7 @@ export default function ValidateBoqPage() {
                             <button
                               type="button"
                               onClick={() => setShowOnlyFilled(false)}
-                              className="posh-btn-ghost !min-h-[34px] !px-3.5 text-xs"
+                              className="posh-btn-ghost !min-h-[34px] text-xs"
                             >
                               Show All Items ({items.length})
                             </button>
@@ -1129,7 +1129,7 @@ export default function ValidateBoqPage() {
                     type="button"
                     disabled={savingDraft || validating}
                     onClick={handleSaveDraft}
-                    className="posh-btn-ghost !min-h-[42px] !px-4 text-sm disabled:opacity-50"
+                    className="posh-btn-ghost disabled:opacity-50"
                   >
                     {savingDraft ? "Saving Draft…" : "Save Changes (Draft)"}
                   </button>
@@ -1137,7 +1137,7 @@ export default function ValidateBoqPage() {
                     type="button"
                     disabled={savingDraft || validating}
                     onClick={handleValidateBoq}
-                    className="posh-btn-charcoal !min-h-[42px] !px-5 text-sm disabled:opacity-50"
+                    className="posh-btn-charcoal disabled:opacity-50"
                   >
                     {validating
                       ? "Validating BOQ…"
@@ -1160,7 +1160,7 @@ export default function ValidateBoqPage() {
                       `/architect/invite?projectId=${encodeURIComponent(projectId)}&version=${encodeURIComponent(String(resolvedVersion))}`
                     )
                   }
-                  className="posh-btn-olive !min-h-[42px] !px-5 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="posh-btn-olive disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Send Validated BOQ to Builder →
                 </button>

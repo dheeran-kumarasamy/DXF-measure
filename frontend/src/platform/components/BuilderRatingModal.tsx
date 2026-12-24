@@ -215,7 +215,7 @@ export function BuilderRatingModal({
         <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
           <button
             type="button"
-            className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
+            className="posh-btn-ghost"
             onClick={onClose}
             disabled={saving}
           >
@@ -223,7 +223,7 @@ export function BuilderRatingModal({
           </button>
           <button
             type="submit"
-            className="posh-btn-olive !min-h-[40px] !px-5 text-sm"
+            className="posh-btn-olive"
             disabled={saving}
           >
             {saving ? "Saving..." : existingRating ? "Update Rating" : "Submit Rating"}

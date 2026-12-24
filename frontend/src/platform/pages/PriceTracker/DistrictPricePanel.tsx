@@ -77,7 +77,7 @@ export default function DistrictPricePanel({
           <BookmarkButton isBookmarked={isBookmarked} onToggle={onBookmarkToggle} />
           <button
             type="button"
-            className="posh-btn-olive !min-h-[38px] !px-3.5 text-sm"
+            className="posh-btn-olive"
             onClick={onOpenAlertDialog}
           >
             <Bell size={14} />

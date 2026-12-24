@@ -152,7 +152,7 @@ export default function ComparisonScreen({
           </div>
           <button
             type="button"
-            className="posh-btn-olive !min-h-[36px] !px-4 text-xs shrink-0"
+            className="posh-btn-olive !min-h-[36px] text-xs shrink-0"
             onClick={() => setRatingModalOpen(true)}
           >
             <Star size={13} />
