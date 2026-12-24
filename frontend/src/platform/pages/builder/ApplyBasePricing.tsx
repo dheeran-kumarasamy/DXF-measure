@@ -1896,7 +1896,7 @@ export default function ApplyBasePricing({
   const renderCostBreakdownPanel = () => {
     if (isFloatingBreakdownCollapsed) {
       return (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-hidden shadow-[0_10px_28px_rgba(15,23,42,0.18)]">
           <div className="flex flex-wrap items-center justify-between gap-4 bg-[#1e293b] px-5 py-3.5 text-white border-b-2 border-[#f97316]">
             <div className="flex flex-wrap items-center gap-4">
               <div>
@@ -3209,11 +3209,11 @@ export default function ApplyBasePricing({
               </div>
             </div>
 
-            {/* Cost Summary Column (top bar when collapsed, sticky right column when expanded) */}
+            {/* Cost Summary Column (floating top bar when collapsed, sticky right column when expanded) */}
             <div
               className={
                 isFloatingBreakdownCollapsed
-                  ? "order-first"
+                  ? "order-first sticky top-24 z-30"
                   : "order-first xl:order-last xl:sticky xl:top-24"
               }
             >
