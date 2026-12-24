@@ -374,6 +374,8 @@ export default function ApplyBasePricing({
   const [submittedMaterialScreen, setSubmittedMaterialScreen] = useState<SubmittedMaterialScreen | null>(null);
   const [pwdStageRules, setPwdStageRules] = useState<PwdStageRule[]>(PWD_STAGE_RULES);
   const [isFloatingBreakdownCollapsed, setIsFloatingBreakdownCollapsed] = useState(false);
+  const [hoveredInsertKey, setHoveredInsertKey] = useState<string | null>(null);
+  const [recentlyInsertedIdx, setRecentlyInsertedIdx] = useState<number | null>(null);
   const suggestionsContainerRef = useRef<HTMLDivElement | null>(null);
   const rateInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -1210,7 +1212,11 @@ export default function ApplyBasePricing({
     setPricedItems((prev) => [...prev, createBuilderAddedRow()]);
   }
 
-  function createBuilderAddedRow(): BOQItem {
+  function createBuilderAddedRow(meta?: {
+    stageName?: string | null;
+    heading1?: string | null;
+    heading2?: string | null;
+  }): BOQItem {
     return {
       id: Date.now() + Math.floor(Math.random() * 1000),
       item: "",
@@ -1221,16 +1227,28 @@ export default function ApplyBasePricing({
       category: "Material",
       rateSource: "Builder Added Item",
       lineItemOrigin: "builder_added",
+      stageName: meta?.stageName ?? null,
+      heading1: meta?.heading1 ?? null,
+      heading2: meta?.heading2 ?? null,
     };
   }
 
-  function insertBuilderLineItemAfter(index: number) {
-    const newRow = createBuilderAddedRow();
+  function insertBuilderLineItemAt(
+    insertIdx: number,
+    meta?: { stageName?: string | null; heading1?: string | null; heading2?: string | null }
+  ) {
+    const newRow = createBuilderAddedRow(meta);
+    const clampedIdx = Math.max(0, insertIdx);
     setPricedItems((prev) => {
       const next = [...prev];
-      next.splice(Math.max(0, index + 1), 0, newRow);
+      next.splice(Math.min(clampedIdx, next.length), 0, newRow);
       return next;
     });
+    setHoveredInsertKey(null);
+    setRecentlyInsertedIdx(clampedIdx);
+    window.setTimeout(() => {
+      setRecentlyInsertedIdx((curr) => (curr === clampedIdx ? null : curr));
+    }, 1500);
   }
 
   function removeBuilderLineItem(index: number) {
@@ -1875,43 +1893,69 @@ export default function ApplyBasePricing({
   const laborMarginAmount = totals.laborWithUplift - totals.laborTotal;
   const machineryMarginAmount = totals.machineryWithUplift - totals.machineryTotal;
 
-  const renderCostBreakdownPanel = () => (
-    <div className="panel overflow-hidden">
-      <div className="flex items-center justify-between gap-2 bg-[#1e293b] px-4 py-3 text-white border-b-2 border-[#f97316]">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1]">
-            Live Calculation
+  const renderCostBreakdownPanel = () => {
+    if (isFloatingBreakdownCollapsed) {
+      return (
+        <div className="panel overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-[#1e293b] px-5 py-3.5 text-white border-b-2 border-[#f97316]">
+            <div className="flex flex-wrap items-center gap-4">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1]">
+                  Live Calculation
+                </div>
+                <h3 className="text-sm font-bold text-white">Cost Summary</h3>
+              </div>
+              <div className="hidden sm:block h-8 w-px bg-white/15" />
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1]">
+                  Grand Total
+                </span>
+                <span className="text-xl font-extrabold tabular-mono text-white">
+                  {formatINR(totals.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={loading || isUiLocked}
+                className="posh-btn-olive !min-h-[36px] !px-4 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFloatingBreakdownCollapsed(false)}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8AE8A] hover:border-transparent"
+              >
+                Expand <ChevronDown size={14} />
+              </button>
+            </div>
           </div>
-          <h3 className="text-sm font-bold text-white">Cost Summary</h3>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsFloatingBreakdownCollapsed((prev) => !prev)}
-          className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8AE8A] hover:border-transparent"
-        >
-          {isFloatingBreakdownCollapsed ? (
-            <>
-              Expand <ChevronDown size={14} />
-            </>
-          ) : (
-            <>
-              Collapse <ChevronUp size={14} />
-            </>
-          )}
-        </button>
-      </div>
+      );
+    }
 
-      <div className="p-4 space-y-3">
-        {isFloatingBreakdownCollapsed ? (
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#64748b]">
-              Grand Total
-            </span>
-            <span className="text-xl font-extrabold tabular-mono text-[#1e293b]">
-              {formatINR(totals.grandTotal, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
+    return (
+      <div className="panel overflow-hidden">
+        <div className="flex items-center justify-between gap-2 bg-[#1e293b] px-4 py-3 text-white border-b-2 border-[#f97316]">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#cbd5e1]">
+              Live Calculation
+            </div>
+            <h3 className="text-sm font-bold text-white">Cost Summary</h3>
           </div>
-        ) : (
+          <button
+            type="button"
+            onClick={() => setIsFloatingBreakdownCollapsed(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8AE8A] hover:border-transparent"
+          >
+            Collapse <ChevronUp size={14} />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-3">
           <div className="space-y-2.5 text-[13.5px]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[#64748b] font-medium">Material</span>
@@ -1987,19 +2031,19 @@ export default function ApplyBasePricing({
               </div>
             </div>
           </div>
-        )}
 
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={loading || isUiLocked}
-          className="posh-btn-olive w-full !min-h-[42px] text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
-        </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={loading || isUiLocked}
+            className="posh-btn-olive w-full !min-h-[42px] text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {loading ? "Submitting..." : isUiLocked ? "AI Processing..." : "Submit Estimation"}
+          </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const zeroRateItemCount = pricedItems.filter((item) => Number(item.rate || 0) <= 0).length;
 
@@ -2382,8 +2426,14 @@ export default function ApplyBasePricing({
             </div>
           )}
 
-          {/* Main Pricing Workspace Grid + Sticky Right Cost Summary */}
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
+          {/* Main Pricing Workspace Grid + Sticky Cost Summary */}
+          <div
+            className={
+              isFloatingBreakdownCollapsed
+                ? "grid grid-cols-1 gap-4"
+                : "grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px] items-start"
+            }
+          >
             {/* Left Main Column */}
             <div className="min-w-0 space-y-4">
               {/* Target Price Optimizer */}
@@ -2701,18 +2751,19 @@ export default function ApplyBasePricing({
                     maxHeight: "calc(100vh - 240px)",
                     overflowY: "auto",
                     overscrollBehavior: "contain",
+                    paddingBottom: 14,
                     marginBottom: 0,
                   }}
                 >
-                  <table className="w-full min-w-[960px] text-sm">
+                  <table className="w-full min-w-[900px] text-sm">
                     <thead>
                       <tr>
-                        <th className="num-header px-3.5 py-3 w-[56px]">#</th>
+                        <th className="num-header px-3.5 py-3 w-[76px]">Sl.No</th>
                         <th className="px-3.5 py-3 min-w-[290px]">Item Description</th>
                         <th className="num-header px-3.5 py-3 min-w-[96px]">Qty</th>
                         <th className="px-3.5 py-3 min-w-[84px]">UOM</th>
                         <th className="amount-header px-3.5 py-3 min-w-[136px]">Rate (₹)</th>
-                        <th className="px-3.5 py-3 min-w-[190px]">Rate Source &amp; Actions</th>
+                        <th className="px-3.5 py-3 min-w-[140px]">Rate Source</th>
                         <th className="amount-header px-3.5 py-3 min-w-[130px]">Total (₹)</th>
                       </tr>
                     </thead>
@@ -2800,15 +2851,109 @@ export default function ApplyBasePricing({
                           const { item, index, serial } = entry;
                           const llmSuggestion = llmSuggestionByBoqItem.get(item.id);
                           const sourceTone = getBoqSourceTone(item.lineItemOrigin || null);
+                          const isFirstInSection = entryIdx === 0 || tableEntries[entryIdx - 1]?.type !== "item";
+                          const topInsertKey = `before-${index}`;
+                          const bottomInsertKey = `after-${index}`;
+                          const showTopLine = hoveredInsertKey === topInsertKey;
+                          const showBottomLine = hoveredInsertKey === bottomInsertKey;
+                          const isJustInserted = recentlyInsertedIdx === index;
+                          const rowBg = isJustInserted
+                            ? "rgba(168, 174, 138, 0.16)"
+                            : sourceTone
+                              ? sourceTone.rowBg
+                              : index % 2 === 0
+                                ? "#ffffff"
+                                : "#f8fafc";
+                          const lineHighlightShadow =
+                            [
+                              showTopLine ? "inset 0 2px 0 #A8AE8A" : "",
+                              showBottomLine ? "inset 0 -2px 0 #A8AE8A" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(", ") || undefined;
+                          const seamBtnStyle = (active: boolean, edge: "top" | "bottom"): React.CSSProperties => ({
+                            position: "absolute",
+                            [edge]: -9,
+                            left: 8,
+                            zIndex: active ? 5 : 4,
+                            width: 17,
+                            height: 17,
+                            borderRadius: 999,
+                            border: `1.5px solid ${active ? "#1e293b" : "#A8AE8A"}`,
+                            background: active ? "#A8AE8A" : "#ffffff",
+                            color: active ? "#ffffff" : "#5f6640",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            padding: 0,
+                            cursor: isUiLocked ? "not-allowed" : "pointer",
+                            boxShadow: active
+                              ? "0 0 0 2px rgba(168, 174, 138, 0.28)"
+                              : "0 1px 2px rgba(15, 23, 42, 0.12)",
+                            transform: active ? "scale(1.12)" : "scale(1)",
+                            transition: "all 120ms ease",
+                            opacity: isUiLocked ? 0.45 : 1,
+                          });
+                          const sectionMeta = {
+                            stageName: item.stageName ?? null,
+                            heading1: item.heading1 ?? null,
+                            heading2: item.heading2 ?? null,
+                          };
 
                           return (
                             <Fragment key={item.id}>
-                              <tr
-                                style={sourceTone ? { backgroundColor: sourceTone.rowBg } : undefined}
-                                className={!sourceTone ? (index % 2 === 0 ? "bg-white" : "bg-[#f8fafc]") : undefined}
-                              >
-                                <td className="num-cell px-3.5 py-3 text-[13.5px] text-[#64748b] whitespace-nowrap">
-                                  {serial}
+                              <tr style={{ backgroundColor: rowBg, boxShadow: lineHighlightShadow, transition: "background-color 180ms ease" }}>
+                                <td
+                                  className="num-cell px-3.5 py-3 text-[13.5px] text-[#64748b] whitespace-nowrap"
+                                  style={{ position: "relative", overflow: "visible" }}
+                                >
+                                  {isFirstInSection ? (
+                                    <button
+                                      type="button"
+                                      title={`Insert row above ${serial}`}
+                                      aria-label={`Insert row above ${serial}`}
+                                      disabled={isUiLocked}
+                                      onMouseEnter={() => setHoveredInsertKey(topInsertKey)}
+                                      onMouseLeave={() => setHoveredInsertKey((k) => (k === topInsertKey ? null : k))}
+                                      onFocus={() => setHoveredInsertKey(topInsertKey)}
+                                      onBlur={() => setHoveredInsertKey((k) => (k === topInsertKey ? null : k))}
+                                      onClick={() => insertBuilderLineItemAt(index, sectionMeta)}
+                                      style={seamBtnStyle(showTopLine, "top")}
+                                    >
+                                      <Plus size={10} strokeWidth={2.75} />
+                                    </button>
+                                  ) : null}
+
+                                  <div className="flex items-center justify-between gap-1.5 min-h-[26px]">
+                                    <span className="font-semibold tabular-mono text-[#475569]">{serial}</span>
+                                    {item.lineItemOrigin === "builder_added" ? (
+                                      <button
+                                        type="button"
+                                        title={`Remove row ${serial}`}
+                                        aria-label={`Remove row ${serial}`}
+                                        onClick={() => removeBuilderLineItem(index)}
+                                        disabled={isUiLocked}
+                                        className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[5px] border border-red-300/60 bg-white text-red-600 transition-colors hover:border-red-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                                      >
+                                        <Trash2 size={11} strokeWidth={2.2} />
+                                      </button>
+                                    ) : null}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    title={`Insert row below ${serial}`}
+                                    aria-label={`Insert row below ${serial}`}
+                                    disabled={isUiLocked}
+                                    onMouseEnter={() => setHoveredInsertKey(bottomInsertKey)}
+                                    onMouseLeave={() => setHoveredInsertKey((k) => (k === bottomInsertKey ? null : k))}
+                                    onFocus={() => setHoveredInsertKey(bottomInsertKey)}
+                                    onBlur={() => setHoveredInsertKey((k) => (k === bottomInsertKey ? null : k))}
+                                    onClick={() => insertBuilderLineItemAt(index + 1, sectionMeta)}
+                                    style={seamBtnStyle(showBottomLine, "bottom")}
+                                  >
+                                    <Plus size={10} strokeWidth={2.75} />
+                                  </button>
                                 </td>
                                 <td className="px-3.5 py-3 text-[13.5px] leading-relaxed text-[#1e293b]">
                                   {item.lineItemOrigin === "builder_added" ? (
@@ -2869,33 +3014,9 @@ export default function ApplyBasePricing({
                                   />
                                 </td>
                                 <td className="px-3.5 py-3">
-                                  <div className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-medium text-[#334155]">
-                                      {item.rateSource || "PWD"}
-                                    </span>
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <button
-                                        type="button"
-                                        className="posh-btn-ghost !min-h-[30px] !px-2.5 !py-0.5 text-xs"
-                                        onClick={() => insertBuilderLineItemAfter(index)}
-                                        disabled={isUiLocked}
-                                        title="Insert a BOQ item below this row"
-                                      >
-                                        + Insert Below
-                                      </button>
-                                      {item.lineItemOrigin === "builder_added" ? (
-                                        <button
-                                          type="button"
-                                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 min-h-[30px] text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-                                          onClick={() => removeBuilderLineItem(index)}
-                                          disabled={isUiLocked}
-                                        >
-                                          <Trash2 size={12} />
-                                          Remove
-                                        </button>
-                                      ) : null}
-                                    </div>
-                                  </div>
+                                  <span className="text-[13px] font-medium text-[#334155]">
+                                    {item.rateSource || "PWD"}
+                                  </span>
                                 </td>
                                 <td className="amount-cell px-3.5 py-3 text-[13.5px] font-semibold text-[#1e293b] whitespace-nowrap">
                                   {formatINR(item.total, {
@@ -3088,8 +3209,14 @@ export default function ApplyBasePricing({
               </div>
             </div>
 
-            {/* Right Sticky Cost Summary Column */}
-            <div className="xl:sticky xl:top-24">
+            {/* Cost Summary Column (top bar when collapsed, sticky right column when expanded) */}
+            <div
+              className={
+                isFloatingBreakdownCollapsed
+                  ? "order-first"
+                  : "order-first xl:order-last xl:sticky xl:top-24"
+              }
+            >
               {renderCostBreakdownPanel()}
             </div>
           </div>
