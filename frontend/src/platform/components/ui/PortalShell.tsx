@@ -12,8 +12,6 @@ import {
   LogOut,
   Menu,
   Package,
-  PanelLeftClose,
-  PanelLeftOpen,
   ShieldCheck,
   TrendingUp,
   UserCheck,
@@ -85,6 +83,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
     {
       id: "builder-core",
       label: "Builder Operations",
+      collapsible: true,
       items: [
         { label: "Dashboard", path: "/builder", icon: <LayoutDashboard size={16} /> },
         { label: "Apply Base Rates", path: "/builder/apply-pricing", icon: <ClipboardCheck size={16} /> },
@@ -96,6 +95,7 @@ const DEFAULT_NAV_GROUPS: Record<PortalVariant, PortalNavGroup[]> = {
     {
       id: "builder-tools",
       label: "Reference & Tools",
+      collapsible: true,
       items: [
         { label: "TN Material Prices", path: "/builder/prices", icon: <TrendingUp size={16} /> },
         { label: "PWD SOR Estimation", path: "/builder/estimation", icon: <Calculator size={16} /> },
@@ -205,29 +205,12 @@ export function PortalShell({
 
   const meta = PORTAL_META[portal];
   const groups = navGroups || DEFAULT_NAV_GROUPS[portal];
-  const canCollapseSidebar = portal === "builder";
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("planohub:sidebar-collapsed") === "1";
-  });
-
-  useEffect(() => {
-    if (!canCollapseSidebar) return;
-    try {
-      localStorage.setItem("planohub:sidebar-collapsed", sidebarCollapsed ? "1" : "0");
-    } catch {
-      // ignore storage errors
-    }
-  }, [canCollapseSidebar, sidebarCollapsed]);
-
-  const isSidebarCollapsed = canCollapseSidebar && sidebarCollapsed;
-
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-  const isAllArchitectGroupsCollapsed =
-    portal === "architect" &&
+  const isAllGroupsCollapsed =
+    (portal === "architect" || portal === "builder") &&
     groups.some((g) => g.collapsible) &&
     groups.every((g) => !g.collapsible || Boolean(collapsedGroups[g.id]));
-  const isFullWidthMain = isSidebarCollapsed || isAllArchitectGroupsCollapsed;
+  const isFullWidthMain = isAllGroupsCollapsed;
 
   useEffect(() => {
     setMobileOpen(false);
@@ -298,16 +281,6 @@ export function PortalShell({
                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#1e293b]/10 bg-white text-[#1e293b]"
               >
                 <X size={18} />
-              </button>
-            ) : canCollapseSidebar ? (
-              <button
-                type="button"
-                aria-label="Collapse sidebar"
-                title="Collapse sidebar"
-                onClick={() => setSidebarCollapsed(true)}
-                className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#1e293b]/10 bg-white text-[#475569] transition-colors hover:border-[#A8AE8A] hover:text-[#1e293b] cursor-pointer"
-              >
-                <PanelLeftClose size={16} />
               </button>
             ) : null}
           </div>
@@ -438,7 +411,7 @@ export function PortalShell({
           isFullWidthMain ? "max-w-[1600px]" : "max-w-7xl lg:grid-cols-[260px_1fr]"
         }`}
       >
-        {isAllArchitectGroupsCollapsed ? (
+        {isAllGroupsCollapsed ? (
           <aside className="hidden lg:flex panel items-center justify-between gap-4 px-4 py-2.5">
             <div className="flex items-center gap-3 min-w-0">
               <BrandLogo to="/" sizeClass="text-lg" />
@@ -477,27 +450,16 @@ export function PortalShell({
               ))}
             </div>
           </aside>
-        ) : !isSidebarCollapsed ? (
+        ) : (
           <aside className="hidden lg:flex panel sticky top-4 max-h-[calc(100vh-2rem)] flex-col overflow-y-auto">
             {renderSidebarContent(false)}
           </aside>
-        ) : null}
+        )}
 
         <div className="min-w-0 space-y-4">
           <div className="sticky top-0 z-40 -mt-4 pt-4 bg-[#f8fafc]/95 backdrop-blur-sm pb-0.5">
             <header className="panel px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {isSidebarCollapsed ? (
-                <button
-                  type="button"
-                  onClick={() => setSidebarCollapsed(false)}
-                  aria-label="Expand sidebar"
-                  title="Expand sidebar"
-                  className="hidden lg:inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#1e293b]/15 bg-white text-[#1e293b] transition-colors hover:border-[#A8AE8A] hover:bg-[#f8fafc] cursor-pointer"
-                >
-                  <PanelLeftOpen size={18} />
-                </button>
-              ) : null}
               <div className="flex items-center gap-2.5 lg:hidden">
                 <button
                   type="button"

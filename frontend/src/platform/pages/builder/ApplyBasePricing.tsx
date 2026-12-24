@@ -373,7 +373,7 @@ export default function ApplyBasePricing({
   const [activeRecommendationId, setActiveRecommendationId] = useState<string | null>(null);
   const [submittedMaterialScreen, setSubmittedMaterialScreen] = useState<SubmittedMaterialScreen | null>(null);
   const [pwdStageRules, setPwdStageRules] = useState<PwdStageRule[]>(PWD_STAGE_RULES);
-  const [isFloatingBreakdownCollapsed, setIsFloatingBreakdownCollapsed] = useState(false);
+  const [isFloatingBreakdownCollapsed, setIsFloatingBreakdownCollapsed] = useState(true);
   const [hoveredInsertKey, setHoveredInsertKey] = useState<string | null>(null);
   const [recentlyInsertedIdx, setRecentlyInsertedIdx] = useState<number | null>(null);
   const suggestionsContainerRef = useRef<HTMLDivElement | null>(null);

@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import {
   Award,
   Building2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Images,
   Mail,
@@ -133,6 +135,7 @@ export default function ArchitectBuilderDirectory() {
   const [filterLocation, setFilterLocation] = useState("");
   const [quickFilter, setQuickFilter] = useState<DirectoryFilter>("all");
   const [sortBy, setSortBy] = useState<DirectorySort>("rating");
+  const [expandedBuilderId, setExpandedBuilderId] = useState<string | null>(null);
   const [ratingTarget, setRatingTarget] = useState<{
     projectId: string;
     projectLabel: string;
@@ -401,11 +404,15 @@ export default function ArchitectBuilderDirectory() {
           )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {filtered.map((b) => (
             <BuilderCard
               key={b.id}
               builder={b}
+              expanded={expandedBuilderId === b.id}
+              onToggle={() =>
+                setExpandedBuilderId((prev) => (prev === b.id ? null : b.id))
+              }
               onRateProject={(awarded) =>
                 setRatingTarget({
                   projectId: awarded.projectId,
@@ -436,9 +443,13 @@ export default function ArchitectBuilderDirectory() {
 
 function BuilderCard({
   builder: b,
+  expanded,
+  onToggle,
   onRateProject,
 }: {
   builder: BuilderProfile;
+  expanded: boolean;
+  onToggle: () => void;
   onRateProject: (awarded: AwardedProjectItem) => void;
 }) {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -461,6 +472,86 @@ function BuilderCard({
   const awardedProjects = Array.isArray(b.awardedProjects) ? b.awardedProjects : [];
   const reviews = Array.isArray(b.reviews) ? b.reviews : [];
   const displayName = b.companyName || b.organizationName || b.email || "Unnamed Builder";
+
+  if (!expanded) {
+    return (
+      <article
+        onClick={onToggle}
+        className="panel px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between cursor-pointer transition-colors hover:border-[#A8AE8A]"
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-extrabold tracking-[-0.01em] text-[#1e293b] break-words">
+              {displayName}
+            </h2>
+            {(b.relationshipTags || []).map((tag) => (
+              <StatusPill
+                key={tag}
+                variant={tag === "Awarded" ? "success" : tag === "Submitted Bid" ? "accent" : "neutral"}
+              >
+                {tag}
+              </StatusPill>
+            ))}
+            {!b.profileComplete ? (
+              <StatusPill variant="warning">Profile Incomplete</StatusPill>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-[#475569]">
+            {b.contactPhone ? (
+              <span className="inline-flex items-center gap-1 tabular-mono">
+                <Phone size={12} className="shrink-0 text-[#64748b]" />
+                {b.contactPhone}
+              </span>
+            ) : null}
+            {b.email ? (
+              <span className="inline-flex items-center gap-1 break-all">
+                <Mail size={12} className="shrink-0 text-[#64748b]" />
+                {b.email}
+              </span>
+            ) : null}
+            {locations.length > 0 ? (
+              <span className="inline-flex items-center gap-1 break-words">
+                <MapPin size={12} className="shrink-0 text-[#64748b]" />
+                {locations.slice(0, 2).join(", ")}
+                {locations.length > 2 ? ` +${locations.length - 2}` : ""}
+              </span>
+            ) : null}
+            {specialties.length > 0 ? (
+              <span className="text-[#64748b] break-words">
+                {specialties.slice(0, 2).join(" · ")}
+                {specialties.length > 2 ? ` +${specialties.length - 2}` : ""}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-2.5 py-1.5 flex items-center gap-2 text-xs">
+            <Star size={13} className="text-[#f97316] fill-[#f97316]" />
+            <span className="font-extrabold tabular-mono text-[#1e293b]">
+              {ratingSummary.averageRating != null ? ratingSummary.averageRating.toFixed(1) : "—"}
+            </span>
+            <span className="text-[#64748b] whitespace-nowrap">
+              ({ratingSummary.ratingCount}) · {b.platformAwardedProjectsCount || 0} awarded
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle();
+            }}
+            className="posh-btn-ghost"
+            aria-expanded={false}
+          >
+            <span>Details</span>
+            <ChevronDown size={14} />
+          </button>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className="panel p-5 sm:p-6 space-y-5">
@@ -520,26 +611,37 @@ function BuilderCard({
           </div>
         </div>
 
-        {/* Platform Rating Badge */}
-        <div className="rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] px-4 py-3 flex items-center gap-3 shrink-0 self-start">
-          <div className="text-center">
-            <div className="text-2xl font-extrabold leading-none tabular-mono text-[#1e293b]">
-              {ratingSummary.averageRating != null ? ratingSummary.averageRating.toFixed(1) : "—"}
+        {/* Platform Rating Badge & Collapse */}
+        <div className="flex flex-wrap items-center gap-3 shrink-0 self-start">
+          <div className="rounded-2xl border border-[#1e293b]/10 bg-[#f8fafc] px-4 py-3 flex items-center gap-3">
+            <div className="text-center">
+              <div className="text-2xl font-extrabold leading-none tabular-mono text-[#1e293b]">
+                {ratingSummary.averageRating != null ? ratingSummary.averageRating.toFixed(1) : "—"}
+              </div>
+              <div className="mt-1">
+                <StarRow score={ratingSummary.averageRating || 0} size={13} />
+              </div>
             </div>
-            <div className="mt-1">
-              <StarRow score={ratingSummary.averageRating || 0} size={13} />
+            <div className="border-l border-[#1e293b]/10 pl-3 text-xs font-medium leading-snug text-[#475569]">
+              <div className="font-bold text-[#1e293b]">
+                {ratingSummary.ratingCount > 0
+                  ? `${ratingSummary.ratingCount} Rating${ratingSummary.ratingCount === 1 ? "" : "s"}`
+                  : "No ratings yet"}
+              </div>
+              <div className="mt-0.5 text-[#64748b]">
+                {b.platformAwardedProjectsCount || 0} Awarded on Platform
+              </div>
             </div>
           </div>
-          <div className="border-l border-[#1e293b]/10 pl-3 text-xs font-medium leading-snug text-[#475569]">
-            <div className="font-bold text-[#1e293b]">
-              {ratingSummary.ratingCount > 0
-                ? `${ratingSummary.ratingCount} Rating${ratingSummary.ratingCount === 1 ? "" : "s"}`
-                : "No ratings yet"}
-            </div>
-            <div className="mt-0.5 text-[#64748b]">
-              {b.platformAwardedProjectsCount || 0} Awarded on Platform
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={onToggle}
+            className="posh-btn-ghost"
+            aria-expanded={true}
+          >
+            <span>Collapse</span>
+            <ChevronUp size={14} />
+          </button>
         </div>
       </div>
 
