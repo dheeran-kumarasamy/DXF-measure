@@ -1255,9 +1255,16 @@ async def get_finger_in_air_estimate(payload: dict[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError):
             return fb
 
+    SQFT_PER_SQM = 10.7639104167
     b_class = _normalize_building_class(payload.get("building_class") or "I-A")
     roof = _normalize_roof_type(payload.get("roof_type") or "RCC Slab")
-    area_sqm = _pos(payload.get("plinth_area_sqm"), 111.48)
+    raw_sqft = payload.get("plinth_area_sqft")
+    if raw_sqft is not None and _pos(raw_sqft, 0.0) > 0:
+        area_sqft = _pos(raw_sqft, 1200.0)
+        area_sqm = area_sqft / SQFT_PER_SQM
+    else:
+        area_sqm = _pos(payload.get("plinth_area_sqm"), 111.48)
+        area_sqft = area_sqm * SQFT_PER_SQM
     floors = max(1, round(_pos(payload.get("num_floors"), 2)))
     loc_zone = payload.get("location_zone") if payload.get("location_zone") in {"normal", "urban", "metro", "rural"} else "normal"
     qual = payload.get("quality_grade") if payload.get("quality_grade") in {"economy", "standard", "premium"} else "standard"
@@ -1363,10 +1370,11 @@ async def get_finger_in_air_estimate(payload: dict[str, Any]) -> dict[str, Any]:
     esc_amt = (adjusted_base + services_amt + ext_amt + cont_amt) * (esc_pct / 100.0)
     total = adjusted_base + services_amt + ext_amt + cont_amt + esc_amt
 
-    tot_sqm = area_sqm * floors
-    tot_sqft = tot_sqm * 10.7639
-    per_sqm = total / tot_sqm if tot_sqm > 0 else 0.0
-    per_sqft = total / tot_sqft if tot_sqft > 0 else 0.0
+    tot_sqft = round2(area_sqft * floors)
+    tot_sqm = round2(tot_sqft / SQFT_PER_SQM)
+    per_sqft = round2(total / tot_sqft) if tot_sqft > 0 else 0.0
+    exact_total = round2(per_sqft * tot_sqft) if tot_sqft > 0 else round2(total)
+    per_sqm = round2(exact_total / tot_sqm) if tot_sqm > 0 else 0.0
 
     used_fallback = applied_class != b_class or applied_roof != roof
     roof_label = "any available roof type" if applied_roof == "ANY" else applied_roof
@@ -1384,11 +1392,11 @@ async def get_finger_in_air_estimate(payload: dict[str, Any]) -> dict[str, Any]:
             "ground_floor_rate_per_sqm": round2(g_rate),
             "upper_floor_rate_per_sqm": round2(u_rate),
         },
-        "total_area_sqm": round2(tot_sqm),
-        "total_area_sqft": round2(tot_sqft),
-        "per_sqm_rate": round2(per_sqm),
-        "per_sqft_rate": round2(per_sqft),
-        "total_project_cost": round2(total),
+        "total_area_sqm": tot_sqm,
+        "total_area_sqft": tot_sqft,
+        "per_sqm_rate": per_sqm,
+        "per_sqft_rate": per_sqft,
+        "total_project_cost": exact_total,
         "breakup": {
             "base_cost": round2(adjusted_base),
             "services_amount": round2(services_amt),

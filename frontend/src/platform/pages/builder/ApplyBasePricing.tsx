@@ -1324,6 +1324,20 @@ export default function ApplyBasePricing({
     );
   }
 
+  function handleMarketBrandChange(index: number, nextBrand: string) {
+    setMarketRates((prev) =>
+      prev.map((entry, idx) =>
+        idx === index
+          ? {
+              ...entry,
+              brandName: nextBrand,
+              source: entry.source === "manual" ? "manual" : entry.source || "manual",
+            }
+          : entry
+      )
+    );
+  }
+
   async function handleGenerateSuggestions() {
     if (!selectedProjectId) {
       setOptimizerError("Select a project first");
@@ -3140,14 +3154,22 @@ export default function ApplyBasePricing({
                       ) : (
                         marketRates.slice(0, 120).map((rate, idx) => (
                           <tr
-                            key={`${normalizeText(rate.materialName)}|${normalizeText(rate.brandName || "")}|${normalizeText(rate.unit)}|${idx}`}
+                            key={`${normalizeText(rate.materialName)}|${normalizeText(rate.unit)}|${idx}`}
                             className={idx % 2 === 0 ? "bg-white" : "bg-[#f8fafc]"}
                           >
                             <td className="px-4 py-3 text-[13.5px] font-medium text-[#1e293b]">
                               {rate.materialName || "-"}
                             </td>
-                            <td className="px-4 py-3 text-[13.5px] text-[#1e293b]">
-                              {rate.brandName || "-"}
+                            <td className="px-4 py-3">
+                              <input
+                                type="text"
+                                value={rate.brandName || ""}
+                                disabled={isUiLocked}
+                                placeholder="Add brand name"
+                                aria-label={`Brand name for ${rate.materialName || "material"}`}
+                                onChange={(e) => handleMarketBrandChange(idx, e.target.value)}
+                                className="posh-input !min-h-[38px] !px-2.5 w-full min-w-[140px]"
+                              />
                             </td>
                             <td className="amount-cell px-4 py-3">
                               <input

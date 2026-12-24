@@ -36,9 +36,12 @@ const BUILDING_CLASS_DESCRIPTIONS: Record<string, string> = {
   "IV-B": "Temporary structure with a tin or plain metal sheet roof — very basic and low-cost.",
 };
 
-function formatCurrency(value: number | null | undefined): string {
+function formatCurrency(value: number | null | undefined, decimals = 2): string {
   if (value == null || !Number.isFinite(Number(value))) return "—";
-  return formatINR(Number(value), { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return formatINR(Number(value), {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 }
 
 function FieldLabel({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) {
@@ -59,7 +62,7 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
 
   const [buildingClass, setBuildingClass] = React.useState("I-A");
   const [roofType, setRoofType] = React.useState("RCC Slab");
-  const [plinthAreaSqm, setPlinthAreaSqm] = React.useState("");
+  const [plinthAreaSqft, setPlinthAreaSqft] = React.useState("");
   const [numFloors, setNumFloors] = React.useState("2");
   const [locationZone, setLocationZone] = React.useState("");
   const [qualityGrade, setQualityGrade] = React.useState("");
@@ -71,7 +74,7 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
   function handleReset() {
     setBuildingClass("I-A");
     setRoofType("RCC Slab");
-    setPlinthAreaSqm("");
+    setPlinthAreaSqft("");
     setNumFloors("2");
     setLocationZone("");
     setQualityGrade("");
@@ -97,7 +100,7 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
 
       if (buildingClass.trim()) payload.building_class = buildingClass.trim();
       if (roofType.trim()) payload.roof_type = roofType.trim();
-      if (plinthAreaSqm.trim()) payload.plinth_area_sqm = Number(plinthAreaSqm);
+      if (plinthAreaSqft.trim()) payload.plinth_area_sqft = Number(plinthAreaSqft);
       if (numFloors.trim()) payload.num_floors = Number(numFloors);
       if (locationZone.trim()) payload.location_zone = locationZone;
       if (qualityGrade.trim()) payload.quality_grade = qualityGrade;
@@ -203,17 +206,26 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
           </div>
 
           <div className="space-y-1.5">
-            <FieldLabel htmlFor="qe-plinth-area">Plinth Area (sqm)</FieldLabel>
+            <FieldLabel htmlFor="qe-plinth-area">Plinth Area (sq.ft)</FieldLabel>
             <input
               id="qe-plinth-area"
               className="posh-input tabular-mono"
               type="number"
               min="0"
               step="any"
-              placeholder="e.g. 111.48"
-              value={plinthAreaSqm}
-              onChange={(e) => setPlinthAreaSqm(e.target.value)}
+              placeholder="e.g. 1200"
+              value={plinthAreaSqft}
+              onChange={(e) => setPlinthAreaSqft(e.target.value)}
             />
+            {Number(plinthAreaSqft) > 0 ? (
+              <p className="text-[11px] font-medium text-[#64748b] tabular-mono">
+                ≈ {(Number(plinthAreaSqft) / 10.7639104167).toLocaleString("en-IN", { maximumFractionDigits: 2 })} sqm (for reference)
+              </p>
+            ) : (
+              <p className="text-[11px] font-medium text-[#64748b]">
+                Default: 1,200 sq.ft (≈ 111.48 sqm) per floor
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -370,11 +382,11 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
                 Per sq.ft Rate
               </div>
               <div className="mt-1.5 text-2xl font-extrabold tracking-tight tabular-mono text-[#1e293b]">
-                {formatCurrency(result.per_sqft_rate)}
+                {formatCurrency(result.per_sqft_rate, 2)}
               </div>
               {result.per_sqm_rate != null ? (
-                <div className="mt-1 text-xs font-medium text-[#64748b] tabular-mono">
-                  {formatCurrency(result.per_sqm_rate)} / sqm
+                <div className="mt-1 text-[11px] font-medium text-[#64748b] tabular-mono">
+                  {formatCurrency(result.per_sqm_rate, 2)} / sqm (ref)
                 </div>
               ) : null}
             </div>
@@ -384,10 +396,10 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
                 Total Project Cost
               </div>
               <div className="mt-1.5 text-2xl font-extrabold tracking-tight tabular-mono text-[#f97316]">
-                {formatCurrency(result.total_project_cost)}
+                {formatCurrency(result.total_project_cost, 2)}
               </div>
               <div className="mt-1 text-xs font-medium text-[#64748b]">
-                Indicative PWD-based total
+                Total Area (sq.ft) × Per sq.ft Rate
               </div>
             </div>
 
@@ -396,11 +408,11 @@ export default function FingerInAirEstimator({ showHeader = false }: FingerInAir
                 Total Area
               </div>
               <div className="mt-1.5 text-2xl font-extrabold tracking-tight tabular-mono text-[#1e293b]">
-                {(result.total_area_sqft || 0).toLocaleString("en-IN")} sq.ft
+                {(result.total_area_sqft || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })} sq.ft
               </div>
               {result.total_area_sqm != null ? (
-                <div className="mt-1 text-xs font-medium text-[#64748b] tabular-mono">
-                  {Number(result.total_area_sqm).toLocaleString("en-IN", { maximumFractionDigits: 2 })} sqm
+                <div className="mt-1 text-[11px] font-medium text-[#64748b] tabular-mono">
+                  {Number(result.total_area_sqm).toLocaleString("en-IN", { maximumFractionDigits: 2 })} sqm (ref)
                 </div>
               ) : null}
             </div>

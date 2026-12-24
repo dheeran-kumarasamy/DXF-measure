@@ -123,6 +123,7 @@ class FingerInAirRequest(BaseModel):
     building_class: str | None = None
     roof_type: str | None = None
     plinth_area_sqm: float | None = None
+    plinth_area_sqft: float | None = None
     num_floors: int | None = None
     location_zone: str | None = None
     quality_grade: str | None = None

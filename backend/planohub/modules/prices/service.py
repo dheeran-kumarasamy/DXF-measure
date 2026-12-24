@@ -82,6 +82,13 @@ DISTRICT_DETAILS: dict[str, dict[str, str]] = {
     "Krishnagiri": {"headquarters": "Krishnagiri", "pinPrefix": "635", "zoneType": "Hosur Border Quarry & Auto Hub", "summary": "Granite, P-Sand, and industrial warehousing hub adjacent to Bengaluru metropolitan corridor."},
     "Dharmapuri": {"headquarters": "Dharmapuri", "pinPrefix": "636", "zoneType": "North-West Granite Zone", "summary": "Quarried granite stone, solid concrete blocks, and residential RCC frame supply."},
     "Tiruvannamalai": {"headquarters": "Tiruvannamalai", "pinPrefix": "606", "zoneType": "North-Central Belt", "summary": "Growing residential & temple-town construction driving red clay brick and OPC/PPC demand."},
+    "Chengalpattu": {"headquarters": "Chengalpattu", "pinPrefix": "603", "zoneType": "Chennai Southern Growth Belt", "summary": "GST Road IT & residential corridor with strong RMC, AAC block, and TMT steel demand."},
+    "Kallakurichi": {"headquarters": "Kallakurichi", "pinPrefix": "606", "zoneType": "Central-North Agri & Quarry Belt", "summary": "Emerging residential & rural infrastructure market fed by Salem-Villupuram material corridors."},
+    "Mayiladuthurai": {"headquarters": "Mayiladuthurai", "pinPrefix": "609", "zoneType": "Coastal Cauvery Delta", "summary": "Delta alluvial builds prioritizing fly ash bricks, M-Sand, and corrosion-resistant steel."},
+    "Ranipet": {"headquarters": "Ranipet", "pinPrefix": "632", "zoneType": "Industrial & Leather Corridor", "summary": "Industrial sheds and NH-48 transit hub with steady aggregate, cement, and steel supply."},
+    "Tenkasi": {"headquarters": "Tenkasi", "pinPrefix": "627", "zoneType": "Western Ghats Foothills", "summary": "Foothill residential & resort builds using red clay bricks, quarry metal, and tile roofing."},
+    "Tirupathur": {"headquarters": "Tirupathur", "pinPrefix": "635", "zoneType": "North-West Transit Belt", "summary": "Serving residential & institutional builds between Vellore and Krishnagiri granite belts."},
+    "Tiruvallur": {"headquarters": "Tiruvallur", "pinPrefix": "602", "zoneType": "Chennai Industrial & Logistics Belt", "summary": "High-volume warehousing, industrial parks, and suburban housing driving bulk cement & steel."},
 }
 
 
@@ -124,7 +131,7 @@ async def ensure_price_tracker_catalog(*, days: int = 30) -> dict[str, Any]:
             dist_cnt = int((dist_cnt_row or {}).get("cnt") or 0)
             cat_cnt = int((cat_cnt_row or {}).get("cnt") or 0)
 
-            if dist_cnt == 0 or cat_cnt < 6:
+            if dist_cnt < 38 or cat_cnt < 6:
                 from planohub.scripts.seed import seed_price_tracker
 
                 summary = await seed_price_tracker(days=days)

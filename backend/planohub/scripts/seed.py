@@ -1,4 +1,4 @@
-"""Idempotent 31-district Tamil Nadu price tracker catalog & 90-day synthetic history seeder."""
+"""Idempotent 38-district Tamil Nadu price tracker catalog & 90-day synthetic history seeder."""
 from __future__ import annotations
 
 import asyncio
@@ -40,6 +40,13 @@ DISTRICTS: list[dict[str, Any]] = [
     {"name": "Krishnagiri", "region": "west", "lat": 12.5266, "lng": 78.214},
     {"name": "Dharmapuri", "region": "west", "lat": 12.1277, "lng": 78.1579},
     {"name": "Tiruvannamalai", "region": "north", "lat": 12.2253, "lng": 79.0747},
+    {"name": "Chengalpattu", "region": "north", "lat": 12.6819, "lng": 79.9888},
+    {"name": "Kallakurichi", "region": "north", "lat": 11.7384, "lng": 78.9639},
+    {"name": "Mayiladuthurai", "region": "central", "lat": 11.1018, "lng": 79.6520},
+    {"name": "Ranipet", "region": "north", "lat": 12.9275, "lng": 79.3330},
+    {"name": "Tenkasi", "region": "south", "lat": 8.9594, "lng": 77.3161},
+    {"name": "Tirupathur", "region": "north", "lat": 12.4950, "lng": 78.5678},
+    {"name": "Tiruvallur", "region": "north", "lat": 13.1439, "lng": 79.9089},
 ]
 
 CATEGORIES: list[dict[str, Any]] = [

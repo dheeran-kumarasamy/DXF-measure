@@ -512,33 +512,37 @@ export default function BuilderBasePricing() {
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
+          compact
           label="Saved Rate Items"
           value={items.length}
           hint="Stored in your rate card"
-          icon={<Package size={16} />}
+          icon={<Package size={14} />}
         />
         <KpiCard
+          compact
           label="Starter Template"
           value={templateRows.length}
           hint="PWD-aligned baseline items"
           accent="olive"
-          icon={<Sparkles size={16} />}
+          icon={<Sparkles size={14} />}
         />
         <KpiCard
+          compact
           label="BOQ Catalog Items"
           value={boqItems.length}
           hint="Residential, commercial & industrial"
           accent="orange"
-          icon={<FileSpreadsheet size={16} />}
+          icon={<FileSpreadsheet size={14} />}
         />
         <KpiCard
+          compact
           label="Active Categories"
           value={categoryCount}
           hint="Material, labour, machinery & other"
           accent="success"
-          icon={<Layers size={16} />}
+          icon={<Layers size={14} />}
         />
       </div>
 
