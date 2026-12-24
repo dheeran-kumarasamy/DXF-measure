@@ -50,11 +50,17 @@ class RegisterRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     email: str = ""
     newPassword: str = ""
+    otp: str | None = None
+
+
+class InviteOtpRequest(BaseModel):
+    token: str = ""
 
 
 class AcceptInviteRequest(BaseModel):
     token: str = ""
     password: str = ""
+    otp: str | None = None
 
 
 class CreateInviteRequest(BaseModel):

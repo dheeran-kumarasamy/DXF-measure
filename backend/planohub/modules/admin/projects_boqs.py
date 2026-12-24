@@ -16,6 +16,7 @@ from planohub.modules.admin.rbac import (
     module_access_guard,
     parse_pagination,
 )
+from planohub.modules.auth.service import hash_invite_token
 from planohub.modules.builder.schemas import BuilderFlexibleBody
 from planohub.services import email as email_service
 
@@ -297,20 +298,21 @@ async def list_invites(
 async def resend_invite(
     invite_id: str, admin: dict[str, Any] = Depends(module_access_guard)
 ):
-    token = secrets.token_hex(24)
+    raw_token = secrets.token_hex(32)
+    token_digest = hash_invite_token(raw_token)
     invite = await query_one(
         """
         UPDATE user_invites
         SET token = %s, expires_at = now() + interval '7 days', accepted_at = NULL
         WHERE id = %s
-        RETURNING id, email, role, token, expires_at
+        RETURNING id, email, role, expires_at
         """,
-        (token, invite_id),
+        (token_digest, invite_id),
     )
     if not invite:
         raise PlatformError(404, "Invite not found")
 
-    invite_link = build_invite_link(invite["token"])
+    invite_link = build_invite_link(raw_token)
     email_sent = await email_service.send_invite_email(
         to=invite["email"],
         invite_link=invite_link,
@@ -324,7 +326,6 @@ async def resend_invite(
     ser = serialize_row(invite) or {}
     return {
         "success": True,
-        "inviteLink": invite_link,
         "emailSent": email_sent,
         "expiresAt": ser.get("expires_at"),
     }

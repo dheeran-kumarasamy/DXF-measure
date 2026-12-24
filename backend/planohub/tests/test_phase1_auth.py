@@ -178,8 +178,18 @@ async def test_otp_register_login_profile_and_invite_lifecycle(
     assert phone_res.status_code == 200
     assert phone_res.json()["phoneNumber"] == "+919876500000"
 
-    # Architect head invites team member -> accept -> verify member cannot invite another architect
-    with patch("planohub.modules.auth.service.send_invite_email", new=AsyncMock(return_value=True)):
+    # Architect head invites team member -> accept (with OTP) -> verify member cannot invite another architect
+    captured_links: list[str] = []
+    captured_otps: dict[str, str] = {}
+
+    async def _fake_invite_email(**kwargs):
+        captured_links.append(kwargs["invite_link"])
+        return True
+
+    async def _fake_otp_email(*, to: str, otp: str):
+        captured_otps[to] = otp
+
+    with patch("planohub.modules.auth.service.send_invite_email", side_effect=_fake_invite_email):
         inv_res = await client.post(
             "/auth/invite",
             json={"email": member_email, "role": "architect"},
@@ -188,7 +198,37 @@ async def test_otp_register_login_profile_and_invite_lifecycle(
         assert inv_res.status_code == 200
         inv_data = inv_res.json()
         assert inv_data["emailSent"] is True
-        inv_token = inv_data["inviteLink"].split("token=")[-1]
+        # Security: sender must NEVER receive the secret invite link
+        assert "inviteLink" not in inv_data
+        assert len(captured_links) == 1
+        inv_token = captured_links[0].split("token=")[-1]
+
+        # Token must be hashed at rest in user_invites
+        from planohub.core.db import query_one
+        from planohub.modules.auth.service import hash_invite_token
+
+        stored = await query_one(
+            "SELECT token FROM user_invites WHERE id = %s",
+            (inv_data["inviteId"],),
+        )
+        assert stored is not None
+        assert stored["token"] != inv_token
+        assert stored["token"] == hash_invite_token(inv_token)
+
+        # Resend rotates token hash and never exposes inviteLink
+        resend_res = await client.post(
+            f"/auth/invites/{inv_data['inviteId']}/resend",
+            headers=arch_headers,
+        )
+        assert resend_res.status_code == 200
+        assert "inviteLink" not in resend_res.json()
+        assert resend_res.json()["emailSent"] is True
+        assert len(captured_links) == 2
+        rotated_token = captured_links[1].split("token=")[-1]
+        assert rotated_token != inv_token
+        old_info = await client.get(f"/auth/invite-info?token={inv_token}")
+        assert old_info.json()["valid"] is False
+        inv_token = rotated_token
 
         # Also create an invite to cancel
         inv2 = await client.post(
@@ -197,6 +237,7 @@ async def test_otp_register_login_profile_and_invite_lifecycle(
             headers=arch_headers,
         )
         assert inv2.status_code == 200
+        assert "inviteLink" not in inv2.json()
         cancel_res = await client.delete(
             f"/auth/invites/{inv2.json()['inviteId']}", headers=arch_headers
         )
@@ -206,14 +247,31 @@ async def test_otp_register_login_profile_and_invite_lifecycle(
     list_res = await client.get("/auth/invites?status=open", headers=arch_headers)
     assert list_res.status_code == 200
     assert any(i["email"] == member_email for i in list_res.json())
+    assert all("inviteLink" not in i for i in list_res.json())
 
-    accept_res = await client.post(
+    # Accepting a new-user invite without OTP MUST fail (400)
+    no_otp_accept = await client.post(
         "/auth/accept-invite",
         json={"token": inv_token, "password": "MemberPass@123"},
     )
-    assert accept_res.status_code == 200
-    assert accept_res.json()["orgRole"] == "member"
-    member_headers = {"Authorization": f"Bearer {accept_res.json()['token']}"}
+    assert no_otp_accept.status_code == 400
+
+    with patch("planohub.modules.auth.service.send_otp_email", side_effect=_fake_otp_email):
+        otp_res = await client.post("/auth/invite-otp/send", json={"token": inv_token})
+        assert otp_res.status_code == 200
+        assert member_email in captured_otps
+
+        accept_res = await client.post(
+            "/auth/accept-invite",
+            json={
+                "token": inv_token,
+                "password": "MemberPass@123",
+                "otp": captured_otps[member_email],
+            },
+        )
+        assert accept_res.status_code == 200
+        assert accept_res.json()["orgRole"] == "member"
+        member_headers = {"Authorization": f"Bearer {accept_res.json()['token']}"}
 
     # Member cannot invite architect -> 403
     forbidden_inv = await client.post(
@@ -223,12 +281,33 @@ async def test_otp_register_login_profile_and_invite_lifecycle(
     )
     assert forbidden_inv.status_code == 403
 
-    # Password reset
-    reset_res = await client.post(
+    # Password reset without OTP MUST fail (400)
+    unauth_reset = await client.post(
         "/auth/reset-password",
         json={"email": member_email, "newPassword": "NewMemberPass@123"},
     )
-    assert reset_res.status_code == 200
+    assert unauth_reset.status_code == 400
+
+    # Password reset with valid OTP succeeds
+    captured_otps.clear()
+    with patch("planohub.modules.auth.service.send_otp_email", side_effect=_fake_otp_email):
+        reset_otp_res = await client.post(
+            "/auth/password-reset/otp/send",
+            json={"email": member_email},
+        )
+        assert reset_otp_res.status_code == 200
+        assert member_email in captured_otps
+
+        reset_res = await client.post(
+            "/auth/reset-password",
+            json={
+                "email": member_email,
+                "newPassword": "NewMemberPass@123",
+                "otp": captured_otps[member_email],
+            },
+        )
+        assert reset_res.status_code == 200
+
     relogin = await client.post(
         "/auth/login",
         json={"email": member_email, "password": "NewMemberPass@123"},

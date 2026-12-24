@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
-  ExternalLink,
   FolderKanban,
   Mail,
   RefreshCw,
@@ -27,7 +26,6 @@ interface Invite {
   projectBlockName?: string | null;
   boqVersionNumber?: number | null;
   status: "open" | "accepted" | "expired" | "canceled" | "pending" | "failed";
-  inviteLink?: string;
   emailSent?: boolean;
   error?: string;
   createdAt?: string;
@@ -86,7 +84,6 @@ function mergeInvitesForDisplay(items: Invite[]): Invite[] {
     const normalizedInvite: Invite = {
       ...item,
       status: normalizedStatus,
-      inviteLink: normalizedStatus === "open" ? item.inviteLink : undefined,
     };
 
     const key = `${String(normalizedInvite.email || "").toLowerCase()}|${String(normalizedInvite.role || "builder").toLowerCase()}|${normalizedInvite.projectId || "all"}|${normalizedInvite.boqVersionNumber ?? "any"}`;
@@ -156,6 +153,7 @@ export default function InviteBuilders() {
   const [loadingInvites, setLoadingInvites] = useState(false);
   const [sendingInvite, setSendingInvite] = useState(false);
   const [cancellingInviteId, setCancellingInviteId] = useState<string | null>(null);
+  const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState("");
   const [inviteSuccess, setInviteSuccess] = useState("");
 
@@ -331,7 +329,6 @@ export default function InviteBuilders() {
                 ...inv,
                 id: persistedInviteId || inv.id,
                 status: isAutoAccepted ? "accepted" : "open",
-                inviteLink: isAutoAccepted ? undefined : body.inviteLink,
                 emailSent: Boolean(body.emailSent),
               }
             : inv
@@ -348,7 +345,7 @@ export default function InviteBuilders() {
         setInviteSuccess(`Invitation sent to ${recipientEmail}.`);
       } else {
         setInviteSuccess(
-          `Invite created for ${recipientEmail}, but email could not be sent from server. Share the invite link manually from the table below.`
+          `Invite created for ${recipientEmail}, but email delivery failed. Click Resend once email service is ready — for security, invite links are only delivered to the recipient's inbox.`
         );
       }
       setEmail("");
@@ -391,7 +388,6 @@ export default function InviteBuilders() {
             ? {
                 ...inv,
                 status: "canceled",
-                inviteLink: undefined,
               }
             : inv
         )
@@ -400,6 +396,47 @@ export default function InviteBuilders() {
       alert(err?.message || "Failed to cancel invite");
     } finally {
       setCancellingInviteId(null);
+    }
+  }
+
+  async function resendOpenInvite(inviteId: string, recipientEmail: string) {
+    if (!token || !inviteId) return;
+
+    setResendingInviteId(inviteId);
+    setInviteError("");
+    setInviteSuccess("");
+    try {
+      const res = await fetch(apiUrl(`/auth/invites/${inviteId}/resend`), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error || "Failed to resend invite");
+      }
+
+      setInvites((prev) =>
+        prev.map((inv) =>
+          inv.id === inviteId
+            ? {
+                ...inv,
+                status: "open",
+                emailSent: Boolean(body.emailSent),
+              }
+            : inv
+        )
+      );
+
+      if (body.emailSent) {
+        setInviteSuccess(`A fresh invitation email has been sent to ${recipientEmail}.`);
+      } else {
+        setInviteError(`Could not deliver the invitation email to ${recipientEmail}. Please check email service settings and try again.`);
+      }
+    } catch (err: any) {
+      setInviteError(err?.message || "Failed to resend invite");
+    } finally {
+      setResendingInviteId(null);
     }
   }
 
@@ -892,16 +929,10 @@ export default function InviteBuilders() {
                       </StatusPill>
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      {inv.status === "open" && inv.inviteLink ? (
-                        <a
-                          href={inv.inviteLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold text-[#1e293b] transition-colors hover:bg-[#A8AE8A]/15 hover:text-[#f97316]"
-                        >
-                          Open
-                          <ExternalLink size={12} />
-                        </a>
+                      {inv.status === "open" ? (
+                        <span className="text-xs font-medium text-[#64748b]">
+                          Sent to recipient inbox only
+                        </span>
                       ) : inv.error ? (
                         <span className="text-xs font-semibold text-red-700 break-words">
                           {inv.error}
@@ -911,15 +942,27 @@ export default function InviteBuilders() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {inv.status === "open" ? (
-                        <button
-                          type="button"
-                          onClick={() => cancelOpenInvite(inv.id)}
-                          disabled={cancellingInviteId === inv.id}
-                          className="posh-btn-ghost !min-h-[34px] !px-3 text-xs whitespace-nowrap"
-                        >
-                          {cancellingInviteId === inv.id ? "Canceling..." : "Cancel Invite"}
-                        </button>
+                      {inv.status === "open" || inv.status === "expired" ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => resendOpenInvite(inv.id, inv.email)}
+                            disabled={resendingInviteId === inv.id}
+                            className="posh-btn-olive whitespace-nowrap"
+                          >
+                            {resendingInviteId === inv.id ? "Sending..." : "Resend"}
+                          </button>
+                          {inv.status === "open" ? (
+                            <button
+                              type="button"
+                              onClick={() => cancelOpenInvite(inv.id)}
+                              disabled={cancellingInviteId === inv.id}
+                              className="posh-btn-ghost whitespace-nowrap"
+                            >
+                              {cancellingInviteId === inv.id ? "Canceling..." : "Cancel"}
+                            </button>
+                          ) : null}
+                        </div>
                       ) : (
                         <span className="text-sm text-[#94a3b8]">—</span>
                       )}

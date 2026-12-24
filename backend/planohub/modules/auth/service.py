@@ -1,6 +1,7 @@
 """Authentication, registration OTP, invitations, and user profile domain logic."""
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,11 @@ from planohub.modules.auth.schemas import RegisterRequest
 from planohub.services.email import send_invite_email, send_otp_email
 
 PHONE_REGEX = re.compile(r"^\+?[0-9]{8,15}$")
+
+
+def hash_invite_token(raw_token: str) -> str:
+    """Return SHA-256 hex digest of an invite bearer token for safe storage at rest."""
+    return hashlib.sha256(str(raw_token or "").strip().encode("utf-8")).hexdigest()
 
 
 def build_invite_link(token: str, referer: str | None = None) -> str:
@@ -60,7 +66,7 @@ async def _create_builder_organization(
     return str(row["id"])
 
 
-async def send_registration_otp(email: str) -> dict[str, bool]:
+async def _send_otp_for_purpose(email: str, purpose: str) -> dict[str, bool]:
     normalized = str(email or "").strip().lower()
     if not normalized:
         raise PlatformError(400, "Email is required")
@@ -68,10 +74,10 @@ async def send_registration_otp(email: str) -> dict[str, bool]:
     recent = await query_one(
         """
         SELECT created_at FROM email_otps
-        WHERE email = %s AND purpose = 'registration' AND used_at IS NULL AND expires_at > NOW()
+        WHERE email = %s AND purpose = %s AND used_at IS NULL AND expires_at > NOW()
         ORDER BY created_at DESC LIMIT 1
         """,
-        (normalized,),
+        (normalized, purpose),
     )
     if recent and recent.get("created_at"):
         created_at = recent["created_at"]
@@ -84,9 +90,9 @@ async def send_registration_otp(email: str) -> dict[str, bool]:
     await execute(
         """
         UPDATE email_otps SET used_at = NOW()
-        WHERE email = %s AND purpose = 'registration' AND used_at IS NULL
+        WHERE email = %s AND purpose = %s AND used_at IS NULL
         """,
-        (normalized,),
+        (normalized, purpose),
     )
 
     otp = str(100000 + secrets.randbelow(900000))
@@ -95,10 +101,10 @@ async def send_registration_otp(email: str) -> dict[str, bool]:
     row = await query_one(
         """
         INSERT INTO email_otps (email, otp_code, purpose, expires_at)
-        VALUES (%s, %s, 'registration', %s)
+        VALUES (%s, %s, %s, %s)
         RETURNING id
         """,
-        (normalized, otp, expires_at),
+        (normalized, otp, purpose, expires_at),
     )
     otp_id = row["id"] if row else None
 
@@ -114,33 +120,129 @@ async def send_registration_otp(email: str) -> dict[str, bool]:
     return {"sent": True}
 
 
-async def _validate_registration_otp(email: str, otp: str) -> None:
-    record = await query_one(
-        """
+async def _validate_otp_for_purpose(
+    email: str,
+    otp: str,
+    purpose: str,
+    *,
+    conn: Any = None,
+) -> None:
+    cleaned_otp = str(otp or "").strip()
+    if not cleaned_otp:
+        raise PlatformError(400, "Email verification code (OTP) is required.")
+
+    sql_select = """
         SELECT id, otp_code, attempts FROM email_otps
-        WHERE email = %s AND purpose = 'registration' AND used_at IS NULL AND expires_at > NOW()
+        WHERE email = %s AND purpose = %s AND used_at IS NULL AND expires_at > NOW()
         ORDER BY created_at DESC LIMIT 1
-        """,
-        (email,),
-    )
+    """
+    if conn is not None:
+        record = await (await conn.execute(sql_select, (email, purpose))).fetchone()
+    else:
+        record = await query_one(sql_select, (email, purpose))
+
     if not record:
         raise PlatformError(400, "OTP expired or not found. Please request a new code.")
 
-    if int(record["attempts"] or 0) >= 5:
+    attempts = int(record["attempts"] or 0)
+    if attempts >= 5:
         raise PlatformError(400, "Too many incorrect attempts. Please request a new code.")
 
-    if str(record["otp_code"]) != str(otp).strip():
-        await execute(
-            "UPDATE email_otps SET attempts = attempts + 1 WHERE id = %s",
-            (record["id"],),
-        )
-        remaining = 4 - int(record["attempts"] or 0)
+    if not secrets.compare_digest(str(record["otp_code"]), cleaned_otp):
+        sql_inc = "UPDATE email_otps SET attempts = attempts + 1 WHERE id = %s"
+        if conn is not None:
+            await conn.execute(sql_inc, (record["id"],))
+        else:
+            await execute(sql_inc, (record["id"],))
+        remaining = 4 - attempts
         suffix = "" if remaining == 1 else "s"
         raise PlatformError(
             400, f"Incorrect verification code. {remaining} attempt{suffix} remaining."
         )
 
-    await execute("UPDATE email_otps SET used_at = NOW() WHERE id = %s", (record["id"],))
+    sql_use = "UPDATE email_otps SET used_at = NOW() WHERE id = %s"
+    if conn is not None:
+        await conn.execute(sql_use, (record["id"],))
+    else:
+        await execute(sql_use, (record["id"],))
+
+
+async def send_registration_otp(email: str) -> dict[str, bool]:
+    return await _send_otp_for_purpose(email, "registration")
+
+
+async def _validate_registration_otp(email: str, otp: str) -> None:
+    await _validate_otp_for_purpose(email, otp, "registration")
+
+
+async def send_password_reset_otp(email: str) -> dict[str, bool]:
+    normalized = str(email or "").strip().lower()
+    if not normalized:
+        raise PlatformError(400, "Email is required")
+
+    # Avoid account enumeration: return success even if email is not registered.
+    user = await query_one(
+        "SELECT id FROM users WHERE LOWER(TRIM(email)) = %s LIMIT 1",
+        (normalized,),
+    )
+    if not user:
+        return {"sent": True}
+
+    return await _send_otp_for_purpose(normalized, "password_reset")
+
+
+async def send_invite_otp(token: str) -> dict[str, bool]:
+    cleaned_token = str(token or "").strip()
+    if not cleaned_token:
+        raise PlatformError(400, "Invitation token is required")
+
+    token_digest = hash_invite_token(cleaned_token)
+    try:
+        invite = await query_one(
+            """
+            SELECT id, email, expires_at, accepted_at, cancelled_at
+            FROM user_invites
+            WHERE token = %s
+            LIMIT 1
+            """,
+            (token_digest,),
+        )
+    except psycopg.Error as err:
+        if err.sqlstate != "42703":
+            raise
+        invite = await query_one(
+            """
+            SELECT id, email, expires_at, accepted_at, NULL::timestamp AS cancelled_at
+            FROM user_invites
+            WHERE token = %s
+            LIMIT 1
+            """,
+            (token_digest,),
+        )
+
+    if not invite or invite.get("cancelled_at") is not None:
+        raise PlatformError(400, "Invalid or canceled invitation link.")
+    if invite.get("accepted_at") is not None:
+        raise PlatformError(400, "This invitation has already been accepted.")
+
+    expires_at = invite.get("expires_at")
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at and expires_at <= datetime.now(timezone.utc):
+        raise PlatformError(400, "This invitation has expired. Please ask the sender to resend it.")
+
+    normalized_email = str(invite.get("email") or "").strip().lower()
+    existing = await query_one(
+        "SELECT id FROM users WHERE LOWER(TRIM(email)) = %s LIMIT 1",
+        (normalized_email,),
+    )
+    if existing:
+        raise PlatformError(
+            400,
+            "An account already exists for this email. Please sign in with your existing password or Google.",
+        )
+
+    return await _send_otp_for_purpose(normalized_email, "invite_accept")
 
 
 async def register_user(payload: RegisterRequest) -> dict[str, Any]:
@@ -498,13 +600,18 @@ async def login_user(email: str, password: str) -> dict[str, Any]:
     return resp
 
 
-async def reset_password(email: str, new_password: str) -> dict[str, bool]:
+async def reset_password(email: str, new_password: str, otp: str | None = None) -> dict[str, bool]:
     normalized = str(email or "").strip().lower()
     password = str(new_password or "")
+    cleaned_otp = str(otp or "").strip()
     if not normalized or not password:
         raise PlatformError(400, "Email and new password are required")
-    if len(password) < 6:
-        raise PlatformError(400, "Password must be at least 6 characters")
+    if not cleaned_otp:
+        raise PlatformError(400, "Verification code (OTP) is required to reset password")
+    if len(password) < 8:
+        raise PlatformError(400, "Password must be at least 8 characters")
+
+    await _validate_otp_for_purpose(normalized, cleaned_otp, "password_reset")
 
     user = await query_one(
         "SELECT id FROM users WHERE LOWER(TRIM(email)) = %s LIMIT 1",
@@ -527,6 +634,7 @@ async def get_invite_info(token: str) -> dict[str, Any]:
             "error": "Invitation token is missing.",
         }
 
+    token_digest = hash_invite_token(cleaned_token)
     try:
         invite = await query_one(
             """
@@ -538,7 +646,7 @@ async def get_invite_info(token: str) -> dict[str, Any]:
             WHERE ui.token = %s
             LIMIT 1
             """,
-            (cleaned_token,),
+            (token_digest,),
         )
     except psycopg.Error as err:
         if err.sqlstate != "42703":
@@ -555,7 +663,7 @@ async def get_invite_info(token: str) -> dict[str, Any]:
             WHERE ui.token = %s
             LIMIT 1
             """,
-            (cleaned_token,),
+            (token_digest,),
         )
 
     if not invite:
@@ -619,11 +727,12 @@ async def get_invite_info(token: str) -> dict[str, Any]:
     }
 
 
-async def accept_invite(token: str, password: str) -> dict[str, Any]:
+async def accept_invite(token: str, password: str, otp: str | None = None) -> dict[str, Any]:
     cleaned_token = str(token or "").strip()
     if not cleaned_token or not password:
         raise PlatformError(400, "token and password are required")
 
+    token_digest = hash_invite_token(cleaned_token)
     existing_user_accepted = False
     invite_project_id: str | None = None
     invite_boq_version: int | None = None
@@ -639,7 +748,7 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
                     WHERE token = %s AND cancelled_at IS NULL
                     LIMIT 1
                     """,
-                    (cleaned_token,),
+                    (token_digest,),
                 )
             ).fetchone()
         except psycopg.Error as err:
@@ -648,7 +757,7 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
             invite = await (
                 await conn.execute(
                     "SELECT * FROM user_invites WHERE token = %s LIMIT 1",
-                    (cleaned_token,),
+                    (token_digest,),
                 )
             ).fetchone()
 
@@ -753,6 +862,13 @@ async def accept_invite(token: str, password: str) -> dict[str, Any]:
             except Exception:
                 pass
         else:
+            if already_accepted:
+                raise PlatformError(400, "This invitation has already been used.")
+            if len(password) < 8:
+                raise PlatformError(400, "Password must be at least 8 characters.")
+            await _validate_otp_for_purpose(
+                resolved_email, otp or "", "invite_accept", conn=conn
+            )
             pw_hash = hash_password(password)
             org_id = (
                 await _create_builder_organization(conn, invite["email"])
@@ -835,7 +951,8 @@ async def create_invite(
     invited_by_email: str | None = None,
     boq_version_number: int | None = None,
 ) -> dict[str, Any]:
-    token = secrets.token_hex(32)
+    raw_token = secrets.token_hex(32)
+    token_digest = hash_invite_token(raw_token)
     expires_at = datetime.now(timezone.utc) + timedelta(days=7)
     normalized_email = str(email or "").strip().lower()
 
@@ -893,7 +1010,7 @@ async def create_invite(
                 organization_id or None,
                 project_id or None,
                 org_role or None,
-                token,
+                token_digest,
                 expires_at,
                 boq_version_number,
                 existing_builder_id,
@@ -915,14 +1032,14 @@ async def create_invite(
                 organization_id or None,
                 project_id or None,
                 org_role or None,
-                token,
+                token_digest,
                 expires_at,
                 existing_builder_id,
             ),
         )
 
     invite_id = str(row["id"]) if row else None
-    invite_link = build_invite_link(token, referer)
+    invite_link = build_invite_link(raw_token, referer)
 
     email_sent = False
     try:
@@ -939,7 +1056,6 @@ async def create_invite(
 
     return {
         "inviteId": invite_id,
-        "inviteLink": invite_link,
         "emailSent": email_sent,
         "existingUser": auto_accepted,
         "autoAccepted": auto_accepted,
@@ -961,7 +1077,7 @@ async def list_invites(
             SELECT
                 ui.id, ui.email, ui.role, ui.project_id,
                 ui.boq_version_number AS boq_version_number,
-                ui.token, ui.expires_at, ui.accepted_at, ui.cancelled_at, ui.created_at,
+                ui.expires_at, ui.accepted_at, ui.cancelled_at, ui.created_at,
                 p.name AS project_name, p.block_name AS project_block_name,
                 CASE
                     WHEN ui.cancelled_at IS NOT NULL THEN 'canceled'
@@ -1006,7 +1122,7 @@ async def list_invites(
             SELECT
                 ui.id, ui.email, ui.role, ui.project_id,
                 NULL::int AS boq_version_number,
-                ui.token, ui.expires_at, ui.accepted_at,
+                ui.expires_at, ui.accepted_at,
                 NULL::timestamp AS cancelled_at, ui.created_at,
                 p.name AS project_name, p.block_name AS project_block_name,
                 CASE
@@ -1056,10 +1172,72 @@ async def list_invites(
             "expiresAt": row["expires_at"].isoformat() if row.get("expires_at") else None,
             "acceptedAt": row["accepted_at"].isoformat() if row.get("accepted_at") else None,
             "canceledAt": row["cancelled_at"].isoformat() if row.get("cancelled_at") else None,
-            "inviteLink": build_invite_link(row["token"], referer),
         }
         for row in rows
     ]
+
+
+async def resend_invite(
+    invite_id: str,
+    organization_id: str,
+    *,
+    referer: str | None = None,
+    invited_by_email: str | None = None,
+) -> dict[str, Any]:
+    raw_token = secrets.token_hex(32)
+    token_digest = hash_invite_token(raw_token)
+    expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+
+    try:
+        row = await query_one(
+            """
+            UPDATE user_invites
+            SET token = %s, expires_at = %s
+            WHERE id = %s
+              AND organization_id = %s
+              AND accepted_at IS NULL
+              AND cancelled_at IS NULL
+            RETURNING id, email, role, expires_at
+            """,
+            (token_digest, expires_at, invite_id, organization_id),
+        )
+    except psycopg.Error as err:
+        if err.sqlstate != "42703":
+            raise
+        row = await query_one(
+            """
+            UPDATE user_invites
+            SET token = %s, expires_at = %s
+            WHERE id = %s
+              AND organization_id = %s
+              AND accepted_at IS NULL
+            RETURNING id, email, role, expires_at
+            """,
+            (token_digest, expires_at, invite_id, organization_id),
+        )
+
+    if not row:
+        raise PlatformError(404, "Open invite not found or already accepted/canceled")
+
+    invite_link = build_invite_link(raw_token, referer)
+    email_sent = False
+    try:
+        email_sent = await send_invite_email(
+            to=row["email"],
+            invite_link=invite_link,
+            invitee_role=row["role"],
+            invited_by_email=invited_by_email,
+            is_existing_user=False,
+        )
+    except Exception as exc:
+        print(f"Failed to resend invite email ({row['email']}, {row['role']}): {exc}")
+
+    return {
+        "inviteId": str(row["id"]),
+        "emailSent": email_sent,
+        "status": "open",
+        "expiresAt": row["expires_at"].isoformat() if row.get("expires_at") else None,
+    }
 
 
 async def cancel_invite(invite_id: str, organization_id: str) -> dict[str, Any]:

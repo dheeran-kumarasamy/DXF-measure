@@ -57,11 +57,14 @@ export default function AdminInvitesPage() {
     try {
       setSavingId(invite.id);
       setError("");
-      const response = await adminFetch<{ inviteLink: string; expiresAt: string }>(`/api/admin/invites/${invite.id}/resend`, {
+      const response = await adminFetch<{ emailSent?: boolean; expiresAt: string }>(`/api/admin/invites/${invite.id}/resend`, {
         method: "POST",
       });
-      setSuccess(`Invite resent to ${invite.email}. Expires ${formatDate(response.expiresAt)}.`);
-      window.prompt("Invite link", response.inviteLink);
+      if (response.emailSent) {
+        setSuccess(`Invite resent to ${invite.email}. Expires ${formatDate(response.expiresAt)}.`);
+      } else {
+        setError(`Invite rotated for ${invite.email}, but email delivery failed. Check email service settings.`);
+      }
       await load(page);
     } catch (err: any) {
       setError(err.message || "Failed to resend invite");

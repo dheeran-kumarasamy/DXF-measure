@@ -44,6 +44,11 @@ export default function AcceptInvite() {
   const [checkingInvite, setCheckingInvite] = useState(Boolean(token));
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpMessage, setOtpMessage] = useState("");
+  const [consentChecked, setConsentChecked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -129,8 +134,41 @@ export default function AcceptInvite() {
     [inviteInfo?.email, navigate]
   );
 
+  async function handleSendInviteOtp() {
+    setOtpSending(true);
+    setError("");
+    setOtpMessage("");
+    try {
+      const res = await fetch(apiUrl("/auth/invite-otp/send"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      const data = await safeReadJson(res);
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to send verification code");
+      }
+      setOtpSent(true);
+      setOtpMessage("Verification code sent to your invited email address.");
+    } catch (err: any) {
+      setError(err.message || "Failed to send verification code");
+    } finally {
+      setOtpSending(false);
+    }
+  }
+
   async function handleAccept(e: React.FormEvent) {
     e.preventDefault();
+    if (!inviteInfo?.existingUser) {
+      if (!otp.trim()) {
+        setError("Please verify your email by entering the 6-digit code sent to your inbox.");
+        return;
+      }
+      if (!consentChecked) {
+        setError("Please confirm that you own this email address and consent to creating this account.");
+        return;
+      }
+    }
     setLoading(true);
     setError("");
 
@@ -138,7 +176,9 @@ export default function AcceptInvite() {
       const res = await fetch(apiUrl("/auth/accept-invite"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, password }),
+        body: JSON.stringify(
+          inviteInfo?.existingUser ? { token, password } : { token, password, otp: otp.trim() }
+        ),
       });
 
       const data = await safeReadJson(res);
@@ -398,19 +438,66 @@ export default function AcceptInvite() {
               ) : null}
 
               <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                    Email Verification Code (OTP)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleSendInviteOtp}
+                    disabled={otpSending}
+                    className="posh-btn-charcoal shrink-0"
+                  >
+                    {otpSending ? "Sending..." : otpSent ? "Resend Code" : "Send Code"}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="Enter 6-digit code from your email"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  required
+                  className="posh-input tabular-mono"
+                />
+                {otpMessage ? (
+                  <p className="text-xs font-medium text-emerald-700">{otpMessage}</p>
+                ) : (
+                  <p className="text-xs text-[#64748b]">
+                    For security, we verify ownership of your email inbox before creating your account.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
                 <label className="block text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
                   New Password
                 </label>
                 <input
                   type="password"
-                  placeholder="Set your password"
+                  placeholder="Set your password (min. 8 characters)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
+                  minLength={8}
                   required
                   className="posh-input"
                 />
               </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 text-xs font-medium leading-relaxed text-[#475569]">
+                <input
+                  type="checkbox"
+                  checked={consentChecked}
+                  onChange={(e) => setConsentChecked(e.target.checked)}
+                  required
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                />
+                <span>
+                  I confirm that I am the owner of this email address and consent to creating a PlanOHub account.
+                </span>
+              </label>
 
               {error && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
@@ -419,7 +506,7 @@ export default function AcceptInvite() {
               )}
 
               <button disabled={loading} className="posh-btn-olive w-full">
-                {loading ? "Creating account..." : "Accept & Continue"}
+                {loading ? "Creating account..." : "Verify & Create Account"}
               </button>
             </form>
           )}

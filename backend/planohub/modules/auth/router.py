@@ -14,6 +14,7 @@ from planohub.modules.auth.schemas import (
     AcceptInviteRequest,
     CreateInviteRequest,
     GoogleOAuthCallbackRequest,
+    InviteOtpRequest,
     LoginRequest,
     RegisterRequest,
     ResetPasswordRequest,
@@ -63,9 +64,16 @@ async def register(body: RegisterRequest):
     return await service.register_user(body)
 
 
+@router.post("/password-reset/otp/send")
+async def send_password_reset_otp(body: SendOtpRequest):
+    if not body.email or not isinstance(body.email, str):
+        raise PlatformError(400, "email is required")
+    return await service.send_password_reset_otp(body.email.strip().lower())
+
+
 @router.post("/reset-password")
 async def reset_password(body: ResetPasswordRequest):
-    return await service.reset_password(body.email, body.newPassword)
+    return await service.reset_password(body.email, body.newPassword, body.otp)
 
 
 @router.get("/invite-info")
@@ -73,9 +81,16 @@ async def get_invite_info(token: str = ""):
     return await service.get_invite_info(token)
 
 
+@router.post("/invite-otp/send")
+async def send_invite_otp(body: InviteOtpRequest):
+    if not body.token or not isinstance(body.token, str):
+        raise PlatformError(400, "token is required")
+    return await service.send_invite_otp(body.token.strip())
+
+
 @router.post("/accept-invite")
 async def accept_invite(body: AcceptInviteRequest):
-    return await service.accept_invite(body.token, body.password)
+    return await service.accept_invite(body.token, body.password, body.otp)
 
 
 @router.post("/invite")
@@ -232,6 +247,28 @@ async def get_invites(
         project_id=projectId or None,
         status=valid_status,
         referer=request.headers.get("referer"),
+    )
+
+
+@router.post("/invites/{invite_id}/resend")
+async def resend_invite(
+    invite_id: str,
+    request: Request,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    if not invite_id.strip():
+        raise PlatformError(400, "inviteId is required")
+    org_id = await _resolve_org_id(user)
+    if not org_id:
+        raise PlatformError(403, "Missing organization context")
+    requester = await _get_requester_profile(user)
+    if not requester or str(requester.get("role") or "").lower() != "architect":
+        raise PlatformError(403, "Only architect users can resend invites")
+    return await service.resend_invite(
+        invite_id.strip(),
+        org_id,
+        referer=request.headers.get("referer"),
+        invited_by_email=requester.get("email"),
     )
 
 

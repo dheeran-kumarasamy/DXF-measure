@@ -385,6 +385,8 @@ async def invite_team_member_to_project(
         "SELECT id FROM users WHERE LOWER(email) = LOWER(%s) LIMIT 1", (email,)
     )
     token = str(uuid.uuid4())
+    from planohub.modules.auth.service import hash_invite_token
+    token_digest = hash_invite_token(token)
     expires_at = datetime.now(timezone.utc) + timedelta(days=30)
 
     if not existing_user:
@@ -392,9 +394,9 @@ async def invite_team_member_to_project(
             """
             INSERT INTO user_invites (email, organization_id, role, project_id, token, expires_at, created_at)
             VALUES (%s, %s, 'architect', %s, %s, %s, CURRENT_TIMESTAMP)
-            RETURNING id, token, email
+            RETURNING id, email
             """,
-            (email, user["organization_id"], canonical_id, token, expires_at),
+            (email, user["organization_id"], canonical_id, token_digest, expires_at),
         )
         return {
             "success": True,
@@ -418,9 +420,9 @@ async def invite_team_member_to_project(
         """
         INSERT INTO user_invites (email, user_id, organization_id, role, project_id, token, expires_at, created_at)
         VALUES (%s, %s, %s, 'architect', %s, %s, %s, CURRENT_TIMESTAMP)
-        RETURNING id, token, email
+        RETURNING id, email
         """,
-        (email, existing_user["id"], user["organization_id"], canonical_id, token, expires_at),
+        (email, existing_user["id"], user["organization_id"], canonical_id, token_digest, expires_at),
     )
     return {
         "success": True,

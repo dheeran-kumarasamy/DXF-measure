@@ -441,8 +441,9 @@ async def test_existing_builder_sees_shared_project_and_logs_in_via_invite_link(
     assert inv_data["existingUser"] is True
     assert inv_data["autoAccepted"] is True
     assert inv_data["status"] == "accepted"
+    assert "inviteLink" not in inv_data
     assert mail_mock.call_args.kwargs["is_existing_user"] is True
-    auto_token = inv_data["inviteLink"].split("token=")[-1]
+    auto_token = mail_mock.call_args.kwargs["invite_link"].split("token=")[-1]
 
     # Newly shared project appears immediately without accepting via email
     avail_after = await client.get("/api/builder/available-projects", headers=builder_headers)

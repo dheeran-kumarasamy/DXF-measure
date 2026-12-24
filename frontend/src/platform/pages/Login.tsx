@@ -38,6 +38,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [registrationStep, setRegistrationStep] = useState<"form" | "otp">("form");
+  const [resetStep, setResetStep] = useState<"form" | "otp">("form");
   const [otpCode, setOtpCode] = useState("");
   const [otpSending, setOtpSending] = useState(false);
 
@@ -54,6 +55,7 @@ export default function Login() {
     resetRoleSpecificFields();
     setPassword("");
     setRegistrationStep("form");
+    setResetStep("form");
     setOtpCode("");
     setOtpSending(false);
     setLoginRole("architect");
@@ -223,6 +225,35 @@ export default function Login() {
     }
   }
 
+  async function handleSendResetOtp(e: React.FormEvent) {
+    e.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setError("Please enter your email address.");
+      return;
+    }
+    setOtpSending(true);
+    setError("");
+    setSuccessMessage("");
+    try {
+      const res = await fetch(apiUrl("/auth/password-reset/otp/send"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      const data = await safeReadJson(res);
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to send verification code");
+      }
+      setResetStep("otp");
+      setSuccessMessage("If an account exists for that email, a 6-digit verification code has been sent.");
+    } catch (err: any) {
+      setError(err.message || "Failed to send verification code");
+    } finally {
+      setOtpSending(false);
+    }
+  }
+
   async function handleResetPassword(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -237,7 +268,11 @@ export default function Login() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email: normalizedEmail, newPassword: password }),
+        body: JSON.stringify({
+          email: normalizedEmail,
+          newPassword: password,
+          otp: otpCode.trim(),
+        }),
       });
 
       const data = await safeReadJson(res);
@@ -292,6 +327,8 @@ export default function Login() {
                 ? registrationStep === "form"
                   ? handleSendOtp
                   : handleRegisterWithOtp
+                : resetStep === "form"
+                ? handleSendResetOtp
                 : handleResetPassword
             }
           >
@@ -555,15 +592,46 @@ export default function Login() {
               </div>
             )}
 
-            <input
-              className="posh-input"
-              type="password"
-              placeholder={mode === "reset" ? "New Password" : "Password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
+            {mode === "reset" && resetStep === "otp" && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748b]">
+                    Verification Code (OTP)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleSendResetOtp}
+                    disabled={otpSending}
+                    className="posh-btn-ghost shrink-0"
+                  >
+                    {otpSending ? "Sending..." : "Resend"}
+                  </button>
+                </div>
+                <input
+                  className="posh-input tabular-mono"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="Enter 6-digit code"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  required
+                />
+              </div>
+            )}
+
+            {(mode !== "reset" || resetStep === "otp") && (
+              <input
+                className="posh-input"
+                type="password"
+                placeholder={mode === "reset" ? "New Password (min. 8 characters)" : "Password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={mode === "reset" ? "new-password" : "current-password"}
+                minLength={mode === "reset" ? 8 : undefined}
+                required
+              />
+            )}
 
             {error && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
@@ -576,7 +644,7 @@ export default function Login() {
               </div>
             )}
 
-            <button className="posh-btn-olive w-full" disabled={loading}>
+            <button className="posh-btn-olive w-full" disabled={loading || otpSending}>
               {loading
                 ? mode === "login"
                   ? "Signing in..."
@@ -591,7 +659,11 @@ export default function Login() {
                     ? "Sending code..."
                     : "Send Verification Code"
                   : "Verify & Create Account"
-                : "Reset Password"}
+                : resetStep === "form"
+                ? otpSending
+                  ? "Sending code..."
+                  : "Send Reset Code"
+                : "Verify & Reset Password"}
             </button>
           </form>
         </div>
