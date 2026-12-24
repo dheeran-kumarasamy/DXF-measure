@@ -72,6 +72,14 @@ function RolePortalFrame({ portal = 'auto', children }) {
         ? resolvedRole
         : 'estimation'
 
+  if (effectivePortal === 'architect') {
+    return <ArchitectPortalFrame>{children}</ArchitectPortalFrame>
+  }
+
+  if (effectivePortal === 'builder') {
+    return <BuilderPortalFrame>{children}</BuilderPortalFrame>
+  }
+
   return (
     <PortalShell portal={effectivePortal} searchPlaceholder="Search TN prices or projects...">
       {children}

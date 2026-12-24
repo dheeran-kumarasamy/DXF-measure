@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { LogOut } from "lucide-react";
+import { useAuth } from "../auth/AuthContext";
 import { pageStyles } from "../layouts/pageStyles";
 import { apiUrl } from "../services/api";
 import { safeReadJson } from "../services/platformApi.js";
@@ -22,12 +24,18 @@ function formatRole(role: string | null | undefined): string {
 
 export default function ProfilePage() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
+
+  function handleSignOut() {
+    logout();
+    navigate("/login");
+  }
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -149,6 +157,27 @@ export default function ProfilePage() {
               My Profile
             </h2>
           </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              height: 36,
+              padding: "0 14px",
+              borderRadius: 10,
+              border: "1px solid #fecaca",
+              background: "#fef2f2",
+              color: "#b91c1c",
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            <LogOut size={15} />
+            Sign Out
+          </button>
         </div>
 
         <div style={{ padding: "1.25rem 1.35rem 1.5rem", background: "#ffffff" }}>

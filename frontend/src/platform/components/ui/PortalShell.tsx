@@ -375,26 +375,28 @@ export function PortalShell({
           </nav>
         </div>
 
-        <div className="border-t border-[#1e293b]/10 p-3 mt-4">
-          {user ? (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-3 text-xs font-semibold text-[#1e293b] transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700"
-            >
-              <LogOut size={15} />
-              Sign Out
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => navigate("/login")}
-              className="posh-btn-olive w-full text-xs"
-            >
-              Sign In
-            </button>
-          )}
-        </div>
+        {!user || (portal !== "architect" && portal !== "builder") ? (
+          <div className="border-t border-[#1e293b]/10 p-3 mt-4">
+            {user ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-3 text-xs font-semibold text-[#1e293b] transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+              >
+                <LogOut size={15} />
+                Sign Out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate("/login")}
+                className="posh-btn-olive w-full text-xs"
+              >
+                Sign In
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
     );
   }

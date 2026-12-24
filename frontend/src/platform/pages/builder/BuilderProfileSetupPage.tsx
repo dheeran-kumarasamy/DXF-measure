@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Building2, CheckCircle2, Images, Settings2, Trash2, Upload, User } from "lucide-react";
+import { ArrowLeft, Building2, CheckCircle2, Images, LogOut, Settings2, Trash2, Upload, User } from "lucide-react";
+import { useAuth } from "../../auth/AuthContext";
 import { apiUrl } from "../../services/api";
 
 interface ProfileForm {
@@ -69,6 +70,7 @@ function focusAndScroll(target: HTMLInputElement | HTMLTextAreaElement | null) {
 
 export default function BuilderProfileSetupPage() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
   const didLoadRef = useRef(false);
   const companyNameRef = useRef<HTMLInputElement | null>(null);
   const contactPhoneRef = useRef<HTMLInputElement | null>(null);
@@ -318,8 +320,8 @@ export default function BuilderProfileSetupPage() {
             Complete your firm details so architects can discover and evaluate your work. Required fields must be filled to access the pipeline dashboard.
           </p>
         </div>
-        {profileComplete ? (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {profileComplete ? (
             <button
               type="button"
               className="posh-btn-ghost !min-h-[40px] !px-4 text-sm"
@@ -328,8 +330,19 @@ export default function BuilderProfileSetupPage() {
               <ArrowLeft size={15} />
               Back to Dashboard
             </button>
-          </div>
-        ) : null}
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate("/login");
+            }}
+            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 cursor-pointer"
+          >
+            <LogOut size={15} />
+            Sign Out
+          </button>
+        </div>
       </div>
 
       {/* Section Jump Pills */}
