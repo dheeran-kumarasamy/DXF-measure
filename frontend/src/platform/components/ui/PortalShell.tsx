@@ -484,7 +484,8 @@ export function PortalShell({
         ) : null}
 
         <div className="min-w-0 space-y-4">
-          <header className="panel sticky top-4 z-40 px-4 py-3">
+          <div className="sticky top-0 z-40 -mt-4 pt-4 bg-[#f8fafc]/95 backdrop-blur-sm pb-0.5">
+            <header className="panel px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {isSidebarCollapsed ? (
                 <button
@@ -534,7 +535,8 @@ export function PortalShell({
                 {renderSidebarContent(true)}
               </div>
             ) : null}
-          </header>
+            </header>
+          </div>
 
           {title || subtitle ? (
             <div className="panel p-5 sm:p-6">
