@@ -24,7 +24,7 @@ export function KpiCard({
   hint,
   icon,
   accent = "default",
-  compact = false,
+  compact = true,
   className = "",
 }: KpiCardProps) {
   return (
