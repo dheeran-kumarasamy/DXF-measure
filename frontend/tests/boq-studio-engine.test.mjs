@@ -14,6 +14,8 @@ import {
   createDefaultSpecs,
   createDefaultTankConfig,
   formatGlassSpec,
+  getActiveBrandCategories,
+  getCompositeRatePreview,
   seedOpeningSchedule,
   toPlanohubBoqItems,
 } from '../src/platform/bridge/boqStudioEngine.js'
@@ -140,4 +142,97 @@ test('report includes putty, paint, kitchen wall tile, kitchen platform, full BO
   const metItems = toPlanohubBoqItems(report, 'metric')
   assert.equal(impItems.length, metItems.length)
   assert.ok(impItems.every((r) => r.uom && r.item))
+})
+
+test('conditional 14th Overhead Tank brand switches Plastic vs Stainless Steel lists and interpolates in O1', () => {
+  assert.equal(getActiveBrandCategories({ includeOverheadTank: true, ohtType: 'RCC Overhead Tank' }).length, 13)
+  assert.equal(getActiveBrandCategories({ includeOverheadTank: false, ohtType: 'Plastic Tank' }).length, 13)
+
+  const plasticCats = getActiveBrandCategories({ includeOverheadTank: true, ohtType: 'Plastic Tank' })
+  assert.equal(plasticCats.length, 14)
+  assert.ok(plasticCats[13].options.includes('Sintex'))
+
+  const steelCats = getActiveBrandCategories({ includeOverheadTank: true, ohtType: 'Stainless Steel Tank' })
+  assert.equal(steelCats.length, 14)
+  assert.ok(steelCats[13].options.includes('Purever'))
+  assert.equal(steelCats[13].options.includes('Sintex'), false)
+
+  const analyses = { floor_0: { combined: buildPlanFromManualRooms(ROOMS.floor_0, FLOOR_META.floor_0, 'Ground Floor') } }
+  const allRooms = collectAllRooms([FLOORS[0]], FLOOR_META, ROOMS)
+  const report = computeStudioBoqReport({
+    projectName: 'OHT Test',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: ROOMS,
+    openings: seedOpeningSchedule([FLOORS[0]], FLOOR_META, analyses, ROOMS),
+    tanks: { ...createDefaultTankConfig(computeTankSizing([FLOORS[0]], FLOOR_META, analyses, ROOMS)), ohtType: 'Plastic Tank' },
+    specs: createDefaultSpecs(allRooms),
+    brands: { ...createDefaultBrands(), overheadTank: 'Ashirvad' },
+    finishCosts: createDefaultFinishCosts(),
+  })
+  const oht = report.items.find((i) => i.slNo === 'O1')
+  assert.equal(oht.ratePerMetric, 13)
+  assert.ok(oht.description.includes('Ashirvad'))
+})
+
+test('tank sizing follows IS 2470 / NBC 2016 thresholds across areas', () => {
+  const mkRoom = (sft) => [{ id: 'r', name: 'Hall', type: 'Living / Hall', lengthM: Math.sqrt(sft / 10.7639104167), widthM: Math.sqrt(sft / 10.7639104167) }]
+  const s1 = computeTankSizing([FLOORS[0]], FLOOR_META, {}, { floor_0: mkRoom(434) })
+  assert.equal(s1.occupancy, 4)
+  assert.equal(s1.ugSumpL, 5000)
+  assert.equal(s1.septicL, 3000)
+  assert.equal(s1.overheadL, 1000)
+
+  const s2 = computeTankSizing([FLOORS[0]], FLOOR_META, {}, { floor_0: mkRoom(1634) })
+  assert.equal(s2.occupancy, 11) // ceil(1634/150)=11
+  assert.equal(s2.septicL, 4000) // ceil(11*350/500)*500=4000
+  assert.equal(s2.overheadL, 1500) // ceil(11*135/500)*500=1500
+})
+
+test('AAC Block BOM uses realistic block count vs Flyash Brick and Basic Cost deltas apply 1:1', () => {
+  const analyses = { floor_0: { combined: buildPlanFromManualRooms(ROOMS.floor_0, FLOOR_META.floor_0, 'Ground Floor') } }
+  const allRooms = collectAllRooms([FLOORS[0]], FLOOR_META, ROOMS)
+  const openings = seedOpeningSchedule([FLOORS[0]], FLOOR_META, analyses, ROOMS)
+  const tanks = createDefaultTankConfig(computeTankSizing([FLOORS[0]], FLOOR_META, analyses, ROOMS))
+
+  const brickReport = computeStudioBoqReport({
+    projectName: 'Brick',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: ROOMS,
+    openings,
+    tanks,
+    specs: { ...createDefaultSpecs(allRooms), wallMaterial: 'Flyash Brick' },
+    brands: createDefaultBrands(),
+    finishCosts: createDefaultFinishCosts(),
+  })
+  const aacReport = computeStudioBoqReport({
+    projectName: 'AAC',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: ROOMS,
+    openings,
+    tanks,
+    specs: { ...createDefaultSpecs(allRooms), wallMaterial: 'AAC Block' },
+    brands: createDefaultBrands(),
+    finishCosts: { ...createDefaultFinishCosts(), floorTileSft: 100, doorLockNos: 4000, windowGlazingSft: 699 },
+  })
+
+  const brickNos = brickReport.bom.find((b) => b.category === 'Masonry').qtyMetric
+  const aacNos = aacReport.bom.find((b) => b.category === 'Masonry').qtyMetric
+  assert.ok(aacNos < brickNos / 8)
+
+  // Verify Door Lock Allowance actually updates Door BOQ rate (unlike prototype bug!)
+  const dBefore = brickReport.items.find((i) => i.slNo === '9.1')
+  const dAfter = aacReport.items.find((i) => i.slNo === '9.1')
+  assert.ok(dAfter.ratePerMetric > dBefore.ratePerMetric)
+  assert.ok(dAfter.description.includes('4,000/nos'))
+
+  // Flooring includes 5% wastage and Basic Cost preview matches exact +₹20/sft delta
+  assert.ok(brickReport.items.find((i) => i.id === 'floor_0:7.1').description.includes('5% wastage'))
+  assert.equal(getCompositeRatePreview('floorTileSft', { floorTileSft: 80 }, createDefaultSpecs(allRooms), 'imperial_ftin'), '₹143 / sft')
+  assert.equal(getCompositeRatePreview('floorTileSft', { floorTileSft: 100 }, createDefaultSpecs(allRooms), 'imperial_ftin'), '₹163 / sft')
 })

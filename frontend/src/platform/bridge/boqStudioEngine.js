@@ -63,33 +63,101 @@ export const SPEC_OPTIONS = {
 }
 
 export const BRAND_CATEGORIES = [
-  { key: 'cement', label: 'Cement', options: ['UltraTech', 'Ramco', 'Dalmia', 'ACC', 'Coromandel'], default: 'UltraTech' },
-  { key: 'steel', label: 'Reinforcement Steel', options: ['Tata Tiscon', 'JSW Neosteel', 'SAIL', 'Kamdhenu'], default: 'Tata Tiscon' },
-  { key: 'bricks', label: 'Wall Blocks / Bricks', options: ['Approved Local Kiln', 'Birla Aerocon', 'Magicrete'], default: 'Approved Local Kiln' },
-  { key: 'floorTiles', label: 'Floor Tiles', options: ['Kajaria', 'Somany', 'Nitco', 'Johnson', 'Simpolo'], default: 'Kajaria' },
-  { key: 'granite', label: 'Granite / Marble', options: ['Approved Quarry Lot', 'KalingaStone', 'Caesarstone'], default: 'Approved Quarry Lot' },
-  { key: 'paints', label: 'Paints & Putty', options: ['Asian Paints', 'Berger', 'Dulux', 'Nerolac', 'Birla White'], default: 'Asian Paints' },
-  { key: 'waterproofing', label: 'Waterproofing', options: ['Dr. Fixit', 'Fosroc', 'Sika', 'Asian Paints SmartCare'], default: 'Dr. Fixit' },
-  { key: 'doors', label: 'Flush Doors & Laminate', options: ['CenturyPly', 'Greenply', 'Merino', 'Kitply'], default: 'CenturyPly' },
-  { key: 'hardware', label: 'Hardware & Locks', options: ['Godrej', 'Dorset', 'Hafele', 'Hettich', 'Europa'], default: 'Godrej' },
-  { key: 'windowProfiles', label: 'Window Profiles', options: ['Hindalco', 'Jindal', 'Fenesta', 'VEKA'], default: 'Hindalco' },
-  { key: 'glass', label: 'Window Glass', options: ['Saint-Gobain', 'AIS', 'Modiguard', 'Gold Plus'], default: 'Saint-Gobain' },
-  { key: 'plumbing', label: 'Plumbing Pipes', options: ['Astral', 'Ashirvad', 'Supreme', 'Finolex'], default: 'Astral' },
-  { key: 'electrical', label: 'Electrical Wires & Switches', options: ['Polycab', 'Havells', 'Finolex', 'Legrand'], default: 'Polycab' },
+  { key: 'cement', group: 'Core Structure', label: 'Cement', options: ['UltraTech', 'Ramco', 'Dalmia', 'ACC', 'Coromandel'], default: 'UltraTech' },
+  { key: 'steel', group: 'Core Structure', label: 'Reinforcement Steel', options: ['Tata Tiscon', 'JSW Neosteel', 'SAIL', 'Kamdhenu'], default: 'Tata Tiscon' },
+  { key: 'bricks', group: 'Core Structure', label: 'Wall Blocks / Bricks', options: ['Approved Local Kiln', 'Birla Aerocon', 'Magicrete'], default: 'Approved Local Kiln' },
+  { key: 'floorTiles', group: 'Finishes & Interiors', label: 'Floor Tiles', options: ['Kajaria', 'Somany', 'Nitco', 'Johnson', 'Simpolo'], default: 'Kajaria' },
+  { key: 'granite', group: 'Finishes & Interiors', label: 'Granite / Marble', options: ['Approved Quarry Lot', 'KalingaStone', 'Caesarstone'], default: 'Approved Quarry Lot' },
+  { key: 'paints', group: 'Finishes & Interiors', label: 'Paints & Putty', options: ['Asian Paints', 'Berger', 'Dulux', 'Nerolac', 'Birla White'], default: 'Asian Paints' },
+  { key: 'doors', group: 'Joinery & Fenestration', label: 'Flush Doors & Laminate', options: ['CenturyPly', 'Greenply', 'Merino', 'Kitply'], default: 'CenturyPly' },
+  { key: 'hardware', group: 'Joinery & Fenestration', label: 'Hardware & Locks', options: ['Godrej', 'Dorset', 'Hafele', 'Hettich', 'Europa'], default: 'Godrej' },
+  { key: 'windowProfiles', group: 'Joinery & Fenestration', label: 'Window Profiles', options: ['Hindalco', 'Jindal', 'Fenesta', 'VEKA'], default: 'Hindalco' },
+  { key: 'glass', group: 'Joinery & Fenestration', label: 'Window Glass', options: ['Saint-Gobain', 'AIS', 'Modiguard', 'Gold Plus'], default: 'Saint-Gobain' },
+  { key: 'waterproofing', group: 'Waterproofing & MEP', label: 'Waterproofing', options: ['Dr. Fixit', 'Fosroc', 'Sika', 'Asian Paints SmartCare'], default: 'Dr. Fixit' },
+  { key: 'plumbing', group: 'Waterproofing & MEP', label: 'Plumbing Pipes', options: ['Astral', 'Ashirvad', 'Supreme', 'Finolex'], default: 'Astral' },
+  { key: 'electrical', group: 'Waterproofing & MEP', label: 'Electrical Wires & Switches', options: ['Polycab', 'Havells', 'Finolex', 'Legrand'], default: 'Polycab' },
 ]
 
+/**
+ * Returns active brand categories (13 by default; adds 14th conditional "Overhead Tank"
+ * category with type-appropriate brands when a non-RCC Overhead Tank is enabled).
+ */
+export function getActiveBrandCategories(tanks) {
+  if (!tanks?.includeOverheadTank || !tanks?.ohtType || tanks.ohtType === 'RCC Overhead Tank') {
+    return BRAND_CATEGORIES
+  }
+  const isSteel = /steel/i.test(tanks.ohtType)
+  const ohtCategory = {
+    key: 'overheadTank',
+    group: 'Waterproofing & MEP',
+    label: isSteel ? 'Overhead Tank (Stainless Steel)' : 'Overhead Tank (Plastic)',
+    options: isSteel
+      ? ['Purever', 'Beltecno', 'Jindal', 'Sun Stellar']
+      : ['Sintex', 'Ashirvad', 'Vectus', 'Supreme'],
+    default: isSteel ? 'Purever' : 'Sintex',
+  }
+  return [...BRAND_CATEGORIES, ohtCategory]
+}
+
 export const FINISH_COST_FIELDS = [
-  { key: 'floorTileSft', group: 'Tile Basic Costs', label: 'Flooring Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 80 },
-  { key: 'kitchenWallTileSft', group: 'Tile Basic Costs', label: 'Kitchen Wall Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 80 },
-  { key: 'toiletWallTileSft', group: 'Tile Basic Costs', label: 'Toilet Wall Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 80 },
-  { key: 'coolRoofTileSft', group: 'Tile Basic Costs', label: 'Cool Roof Terrace Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 55 },
-  { key: 'floorGraniteSft', group: 'Granite Basic Costs', label: 'Flooring / General Granite Slab', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 220 },
-  { key: 'skirtingGraniteSft', group: 'Granite Basic Costs', label: 'Wall Skirting Granite', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 220 },
-  { key: 'jambGraniteSft', group: 'Granite Basic Costs', label: 'Wall Cladding & Window Jambs Granite', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 200 },
-  { key: 'kitchenPlatformGraniteSft', group: 'Granite Basic Costs', label: 'Kitchen Platform Slab Granite', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 220 },
+  { key: 'floorTileSft', group: 'Basic Cost of Tile', label: 'Flooring Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 80 },
+  { key: 'kitchenWallTileSft', group: 'Basic Cost of Tile', label: 'Kitchen Wall Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 80 },
+  { key: 'toiletWallTileSft', group: 'Basic Cost of Tile', label: 'Toilet Wall Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 80 },
+  { key: 'coolRoofTileSft', group: 'Basic Cost of Tile', label: 'Cool Roof Terrace Tile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 55 },
+  { key: 'floorGraniteSft', group: 'Basic Cost of Granite', label: 'Flooring / General Granite Slab', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 220 },
+  { key: 'skirtingGraniteSft', group: 'Basic Cost of Granite', label: 'Wall Skirting Granite', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 220 },
+  { key: 'jambGraniteSft', group: 'Basic Cost of Granite', label: 'Wall Cladding & Window Jambs Granite', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 200 },
+  { key: 'kitchenPlatformGraniteSft', group: 'Basic Cost of Granite', label: 'Kitchen Platform Slab Granite', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 220 },
   { key: 'doorLockNos', group: 'Additional Material Basic Costs', label: 'Door Lock Allowance', unitImperial: '₹/nos', unitMetric: '₹/nos', defaultRateSft: 3000, isUnitEach: true },
   { key: 'windowGlazingSft', group: 'Additional Material Basic Costs', label: 'Window Glazing & Profile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 599 },
 ]
+
+/**
+ * Computes the live resulting composite BOQ unit rate preview shown inside Step 5.
+ * Uses exact Metric laying adders so toggling ft-in <-> m-mm is always 1:1.
+ */
+export function getCompositeRatePreview(fieldKey, finishCosts, specs, unitSystem = 'imperial_ftin') {
+  const basicSft = Number(finishCosts?.[fieldKey] ?? 0)
+  const basicSqm = basicSft * M2_TO_FT2
+  const isMetric = unitSystem === 'metric'
+  const fmt = (val, unit) => `₹${Math.round(val).toLocaleString('en-IN')} / ${unit}`
+
+  switch (fieldKey) {
+    case 'floorTileSft':
+    case 'floorGraniteSft': {
+      const rateSqm = basicSqm + 680
+      return fmt(isMetric ? rateSqm : rateSqm / M2_TO_FT2, isMetric ? 'sqm' : 'sft')
+    }
+    case 'coolRoofTileSft': {
+      const rateSqm = basicSqm + 420
+      return fmt(isMetric ? rateSqm : rateSqm / M2_TO_FT2, isMetric ? 'sqm' : 'sft')
+    }
+    case 'kitchenWallTileSft':
+    case 'toiletWallTileSft': {
+      const rateSqm = basicSqm + 625
+      return fmt(isMetric ? rateSqm : rateSqm / M2_TO_FT2, isMetric ? 'sqm' : 'sft')
+    }
+    case 'skirtingGraniteSft': {
+      const htM = pos(specs?.skirtingHeightMm, 100) / 1000
+      const rateRm = basicSqm * htM + 260
+      return fmt(isMetric ? rateRm : rateRm / M_TO_FT, isMetric ? 'rm' : 'rft')
+    }
+    case 'jambGraniteSft': {
+      const rateSqm = basicSqm + 920
+      return fmt(isMetric ? rateSqm : rateSqm / M2_TO_FT2, isMetric ? 'sqm' : 'sft')
+    }
+    case 'kitchenPlatformGraniteSft': {
+      const rateSqm = basicSqm + 1290
+      return fmt(isMetric ? rateSqm : rateSqm / M2_TO_FT2, isMetric ? 'sqm' : 'sft')
+    }
+    case 'windowGlazingSft':
+      return fmt(isMetric ? basicSqm : basicSft, isMetric ? 'sqm' : 'sft')
+    case 'doorLockNos':
+      return `Added to Door BOQ rate (+₹${Math.round(basicSft).toLocaleString('en-IN')}/door)`
+    default:
+      return ''
+  }
+}
 
 function pos(v, fallback = 0) {
   const n = Number(v)
@@ -620,9 +688,9 @@ export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, man
   const occupiedAreaSft = occupiedAreaM2 * M2_TO_FT2
   const occupancy = Math.max(4, Math.ceil(occupiedAreaSft / 150))
   const dailyDemandL = occupancy * 135
-  const ugSumpL = Math.max(5000, Math.ceil((dailyDemandL * 3) / 1000) * 1000)
-  const septicL = Math.max(3000, Math.ceil((dailyDemandL * 2) / 1000) * 1000)
-  const overheadL = Math.max(1000, Math.ceil((dailyDemandL * 1.2) / 500) * 500)
+  const ugSumpL = 5000 // Standard residential minimum reserve (editable)
+  const septicL = Math.max(3000, Math.ceil((occupancy * 350) / 500) * 500) // IS 2470 Part 1
+  const overheadL = Math.max(1000, Math.ceil((occupancy * 135) / 500) * 500) // IS 1172 / NBC 2016
   return {
     occupiedAreaM2: round2(occupiedAreaM2),
     occupiedAreaSft: round2(occupiedAreaSft),
@@ -755,6 +823,15 @@ export function computeStudioBoqReport({
   const glassLabel = formatGlassSpec(glassThick, glassType)
   const platformMat = resolveChoice(resolvedSpecs.platformMaterial, resolvedSpecs.platformMaterialOther)
   const platformFinish = resolveChoice(resolvedSpecs.platformFinish, resolvedSpecs.platformFinishOther)
+  const kitchenTileSize = resolveChoice(resolvedSpecs.kitchenTileSizeMm, resolvedSpecs.kitchenTileSizeOther)
+  const kitchenTileHt = resolveChoice(resolvedSpecs.kitchenTileHeight, resolvedSpecs.kitchenTileHeightOther)
+  const toiletTileSize = resolveChoice(resolvedSpecs.toiletTileSizeMm, resolvedSpecs.toiletTileSizeOther)
+  const toiletTileHt = resolveChoice(resolvedSpecs.toiletTileHeight, resolvedSpecs.toiletTileHeightOther)
+  const exteriorFinish = resolveChoice(resolvedSpecs.exteriorFinish, resolvedSpecs.exteriorFinishOther)
+  const exteriorPaint = resolveChoice(resolvedSpecs.exteriorPaint, resolvedSpecs.exteriorPaintOther)
+  const stairMaterial = resolvedSpecs.staircaseSameAsFlooring
+    ? null
+    : resolveChoice(resolvedSpecs.staircaseMaterial, resolvedSpecs.staircaseMaterialOther)
   const stairRailing = resolveChoice(resolvedSpecs.staircaseRailing, resolvedSpecs.staircaseRailingOther)
   const cementBrand = resolveChoice(resolvedBrands.cement, resolvedBrands.cementOther)
   const steelBrand = resolveChoice(resolvedBrands.steel, resolvedBrands.steelOther)
@@ -769,6 +846,8 @@ export function computeStudioBoqReport({
   const glassBrand = resolveChoice(resolvedBrands.glass, resolvedBrands.glassOther)
   const plumbBrand = resolveChoice(resolvedBrands.plumbing, resolvedBrands.plumbingOther)
   const elecBrand = resolveChoice(resolvedBrands.electrical, resolvedBrands.electricalOther)
+  const ohtDefaultBrand = /steel/i.test(resolvedTanks.ohtType || '') ? 'Purever' : 'Sintex'
+  const ohtBrand = resolveChoice(resolvedBrands.overheadTank || ohtDefaultBrand, resolvedBrands.overheadTankOther)
 
   const activeFloors = floorList.filter((floor) => {
     const hasDxf = Boolean(floorAnalysesMap?.[floor.key]?.combined)
@@ -1084,10 +1163,10 @@ export function computeStudioBoqReport({
         section,
         floorLabel: floor.label,
         heading: 'Putty & Painting',
-        description: `Exterior ${resolvedSpecs.exteriorFinish} finish & ${resolvedSpecs.exteriorPaint} (${paintBrand})`,
+        description: `Exterior ${exteriorFinish} finish & ${exteriorPaint} (${paintBrand})`,
         metricUnit: 'sqm',
         defaultQtyMetric: round2(extPaintAreaM2),
-        defaultRatePerMetric: resolvedSpecs.exteriorFinish === 'Textured' ? 360 : 240,
+        defaultRatePerMetric: /textured/i.test(exteriorFinish) ? 360 : /no putty/i.test(exteriorFinish) ? 210 : 240,
       })
     }
 
@@ -1100,22 +1179,21 @@ export function computeStudioBoqReport({
         const gRooms = floorRooms.filter((r) => (grp.roomIds || []).includes(r.uid))
         if (!gRooms.length) continue
         assignedAnyRoom = true
-        const areaM2 = gRooms.reduce((s, r) => s + r.areaM2, 0)
+        const areaM2 = gRooms.reduce((s, r) => s + r.areaM2, 0) * 1.05 // 5% cutting/wastage allowance
         skirtingLenM += gRooms.reduce((s, r) => s + r.perimeterM, 0)
         const mat = resolveChoice(grp.material, grp.materialOther)
         const isGranite = /granite|marble/i.test(mat)
         if (isGranite) totalGraniteM2 += areaM2
         else totalFloorTileM2 += areaM2
         const baseCostSft = isGranite ? pos(resolvedCosts.floorGraniteSft, 220) : pos(resolvedCosts.floorTileSft, 80)
-        const layingAllowanceSft = isGranite ? 95 : 63
-        const ratePerSqm = (baseCostSft + layingAllowanceSft) * M2_TO_FT2
+        const ratePerSqm = baseCostSft * M2_TO_FT2 + 680 // exact +₹680/sqm (+₹63/sft) laying allowance
         pushItem({
           id: `${floor.key}:7.${groupIdx}`,
           slNo: `7.${groupIdx}`,
           section,
           floorLabel: floor.label,
           heading: 'Flooring & Skirting',
-          description: `${mat} flooring for ${grp.name} (${gRooms.map((r) => r.name).join(', ')}) — ${isGranite ? `${grp.graniteFinish} finish` : grp.tileSizeMm} (${isGranite ? graniteBrand : tileBrand})`,
+          description: `${mat} flooring for ${grp.name} (${gRooms.map((r) => r.name).join(', ')}) — ${isGranite ? `${grp.graniteFinish} finish` : grp.tileSizeMm}, incl. 5% wastage (${isGranite ? graniteBrand : tileBrand})`,
           metricUnit: 'sqm',
           defaultQtyMetric: round2(areaM2),
           defaultRatePerMetric: round2(ratePerSqm),
@@ -1123,7 +1201,8 @@ export function computeStudioBoqReport({
         groupIdx += 1
       }
       if (!assignedAnyRoom && geom.builtUpAreaM2 > 0 && floorRooms.length === 0) {
-        totalFloorTileM2 += geom.builtUpAreaM2
+        const floorQtyWastage = geom.builtUpAreaM2 * 1.05
+        totalFloorTileM2 += floorQtyWastage
         skirtingLenM += geom.roomPerimeterM
         pushItem({
           id: `${floor.key}:7.1`,
@@ -1131,17 +1210,17 @@ export function computeStudioBoqReport({
           section,
           floorLabel: floor.label,
           heading: 'Flooring & Skirting',
-          description: `Tile flooring (${resolvedSpecs.flooringGroups?.[0]?.tileSizeMm || '600 × 600 mm'}) w/ polymer grout (${tileBrand})`,
+          description: `Tile flooring (${resolvedSpecs.flooringGroups?.[0]?.tileSizeMm || '600 × 600 mm'}) w/ polymer grout, incl. 5% wastage (${tileBrand})`,
           metricUnit: 'sqm',
-          defaultQtyMetric: round2(geom.builtUpAreaM2),
-          defaultRatePerMetric: round2((pos(resolvedCosts.floorTileSft, 80) + 63) * M2_TO_FT2),
+          defaultQtyMetric: round2(floorQtyWastage),
+          defaultRatePerMetric: round2(pos(resolvedCosts.floorTileSft, 80) * M2_TO_FT2 + 680),
         })
       }
 
       if (skirtingLenM > 0) {
         const skirtHtM = pos(resolvedSpecs.skirtingHeightMm, 100) / 1000
         totalGraniteM2 += skirtingLenM * skirtHtM
-        const skirtRateRm = (pos(resolvedCosts.skirtingGraniteSft, 220) * (skirtHtM * M_TO_FT) + 80) * M_TO_FT
+        const skirtRateRm = pos(resolvedCosts.skirtingGraniteSft, 220) * M2_TO_FT2 * skirtHtM + 260
         pushItem({
           id: `${floor.key}:8`,
           slNo: '8',
@@ -1157,7 +1236,7 @@ export function computeStudioBoqReport({
 
       // 7. Kitchen Wall Tile, Toilet Wall Tile & Kitchen Platform (Explicitly INCLUDED!)
       if (geom.hasKitchen) {
-        const kHtM = resolveTileHeightM(resolvedSpecs.kitchenTileHeight, geom.wallHeightM)
+        const kHtM = resolveTileHeightM(kitchenTileHt, geom.wallHeightM)
         const kWallAreaM2 = geom.kitchenPerimeterM * kHtM * 0.78
         totalWallTileM2 += kWallAreaM2
         pushItem({
@@ -1166,10 +1245,10 @@ export function computeStudioBoqReport({
           section,
           floorLabel: floor.label,
           heading: 'Wall Tiles & Platform',
-          description: `Kitchen glazed wall tile (${resolvedSpecs.kitchenTileSizeMm}, height ${resolvedSpecs.kitchenTileHeight}) (${tileBrand})`,
+          description: `Kitchen glazed wall tile (${kitchenTileSize}, height ${kitchenTileHt}) (${tileBrand})`,
           metricUnit: 'sqm',
           defaultQtyMetric: round2(kWallAreaM2),
-          defaultRatePerMetric: round2((pos(resolvedCosts.kitchenWallTileSft, 80) + 58) * M2_TO_FT2),
+          defaultRatePerMetric: round2(pos(resolvedCosts.kitchenWallTileSft, 80) * M2_TO_FT2 + 625),
         })
         const platformAreaM2 = Math.max(1.5, geom.kitchenWidthM * 0.61)
         totalGraniteM2 += platformAreaM2
@@ -1182,11 +1261,11 @@ export function computeStudioBoqReport({
           description: `Kitchen platform slab — ${platformMat} (${platformFinish} finish, 19 mm thick w/ edge moulding) (${graniteBrand})`,
           metricUnit: 'sqm',
           defaultQtyMetric: round2(platformAreaM2),
-          defaultRatePerMetric: round2((pos(resolvedCosts.kitchenPlatformGraniteSft, 220) + 120) * M2_TO_FT2),
+          defaultRatePerMetric: round2(pos(resolvedCosts.kitchenPlatformGraniteSft, 220) * M2_TO_FT2 + 1290),
         })
       }
       if (geom.hasToilet) {
-        const tHtM = resolveTileHeightM(resolvedSpecs.toiletTileHeight, geom.wallHeightM)
+        const tHtM = resolveTileHeightM(toiletTileHt, geom.wallHeightM)
         const tWallAreaM2 = geom.toiletPerimeterM * tHtM * 0.85
         totalWallTileM2 += tWallAreaM2
         pushItem({
@@ -1195,10 +1274,10 @@ export function computeStudioBoqReport({
           section,
           floorLabel: floor.label,
           heading: 'Wall Tiles & Platform',
-          description: `Toilet ceramic wall dado tile (${resolvedSpecs.toiletTileSizeMm}, height ${resolvedSpecs.toiletTileHeight}) (${tileBrand})`,
+          description: `Toilet ceramic wall dado tile (${toiletTileSize}, height ${toiletTileHt}) (${tileBrand})`,
           metricUnit: 'sqm',
           defaultQtyMetric: round2(tWallAreaM2),
-          defaultRatePerMetric: round2((pos(resolvedCosts.toiletWallTileSft, 80) + 58) * M2_TO_FT2),
+          defaultRatePerMetric: round2(pos(resolvedCosts.toiletWallTileSft, 80) * M2_TO_FT2 + 625),
         })
       }
     }
@@ -1216,7 +1295,7 @@ export function computeStudioBoqReport({
         description: `19 mm thick granite for window jambs w/ 45° edge polish (${graniteBrand})`,
         metricUnit: 'sqm',
         defaultQtyMetric: round2(jambAreaM2),
-        defaultRatePerMetric: round2((pos(resolvedCosts.jambGraniteSft, 200) + 85) * M2_TO_FT2),
+        defaultRatePerMetric: round2(pos(resolvedCosts.jambGraniteSft, 200) * M2_TO_FT2 + 920),
       })
     }
 
@@ -1224,14 +1303,15 @@ export function computeStudioBoqReport({
     doorOpenings.forEach((op, idx) => {
       const areaM2 = pos(op.widthM) * pos(op.heightM) * pos(op.count)
       totalDoorsNos += pos(op.count)
-      const lockAdderPerSqm = (pos(resolvedCosts.doorLockNos, 3000) * pos(op.count)) / Math.max(areaM2, 0.1)
+      const lockAllowance = pos(resolvedCosts.doorLockNos, 3000)
+      const lockAdderPerSqm = (lockAllowance * pos(op.count)) / Math.max(areaM2, 0.1)
       pushItem({
         id: `${floor.key}:9.${idx + 1}`,
         slNo: `9.${idx + 1}`,
         section,
         floorLabel: floor.label,
         heading: 'Doors',
-        description: `${op.label} (${op.count} nos) — ${doorShutter} flush, ${doorFrame} frame (${doorFrameSize}), ${doorFinish}, ${doorBrand} w/ ${hwBrand} lock`,
+        description: `${op.label} (${op.count} nos) — ${doorShutter} flush, ${doorFrame} frame (${doorFrameSize}), ${doorFinish}, ${doorBrand} w/ ${hwBrand} lock (incl. ₹${Math.round(lockAllowance).toLocaleString('en-IN')}/nos lock allowance)`,
         metricUnit: 'sqm',
         defaultQtyMetric: round2(areaM2),
         defaultRatePerMetric: round2(4550 + lockAdderPerSqm),
@@ -1264,7 +1344,7 @@ export function computeStudioBoqReport({
         section,
         floorLabel: floor.label,
         heading: 'Staircase & Railing',
-        description: `Staircase railing — ${stairRailing}`,
+        description: `Staircase railing — ${stairRailing}${stairMaterial ? ` (steps finish: ${stairMaterial})` : ' (steps finish: same as primary flooring)'}`,
         metricUnit: 'rm',
         defaultQtyMetric: 7.5,
         defaultRatePerMetric: /stainless/i.test(stairRailing) ? 4250 : /glass/i.test(stairRailing) ? 5400 : 2850,
@@ -1307,7 +1387,7 @@ export function computeStudioBoqReport({
         description: `Cool roof terrace tile flooring (300 × 300 mm) (${tileBrand})`,
         metricUnit: 'sqm',
         defaultQtyMetric: round2(terraceAreaM2),
-        defaultRatePerMetric: round2((pos(resolvedCosts.coolRoofTileSft, 55) + 39) * M2_TO_FT2),
+        defaultRatePerMetric: round2(pos(resolvedCosts.coolRoofTileSft, 55) * M2_TO_FT2 + 420),
       })
     }
   }
@@ -1342,14 +1422,15 @@ export function computeStudioBoqReport({
     })
   }
   if (resolvedTanks.includeOverheadTank && pos(resolvedTanks.overheadL) > 0) {
-    const ohtRate = /plastic/i.test(resolvedTanks.ohtType) ? 14 : /steel/i.test(resolvedTanks.ohtType) ? 24 : 28
+    const isRccOht = resolvedTanks.ohtType === 'RCC Overhead Tank'
+    const ohtRate = /plastic/i.test(resolvedTanks.ohtType) ? 13 : /steel/i.test(resolvedTanks.ohtType) ? 24 : 28
     pushItem({
       id: 'tanks:O1',
       slNo: 'O1',
       section: 'Overhead Tank',
       floorLabel: 'Terrace',
       heading: 'Water Tanks',
-      description: `${resolvedTanks.ohtType} — ${Math.round(resolvedTanks.overheadL).toLocaleString('en-IN')} L capacity`,
+      description: `${resolvedTanks.ohtType} — ${Math.round(resolvedTanks.overheadL).toLocaleString('en-IN')} L capacity${isRccOht ? ` (${cementBrand})` : ` (${ohtBrand})`}`,
       metricUnit: 'L',
       defaultQtyMetric: Math.round(resolvedTanks.overheadL),
       defaultRatePerMetric: ohtRate,
@@ -1398,7 +1479,13 @@ export function computeStudioBoqReport({
   const sandCum = round2(totalConcreteM3 * 0.45 + totalPccM3 * 0.48 + totalBrickM3 * 0.25 + totalPlasterM2 * 0.018)
   const agg20Cum = round2(totalConcreteM3 * 0.88)
   const agg40Cum = round2(totalPccM3 * 0.92)
-  const brickCount = Math.ceil(totalBrickM3 * 500)
+  // Material-aware masonry unit factor (bricks vs AAC blocks vs solid/hollow concrete blocks)
+  const unitsPerCum = /aac/i.test(wallMat)
+    ? 42
+    : /concrete block/i.test(wallMat)
+      ? 62
+      : 500
+  const brickCount = Math.ceil(totalBrickM3 * unitsPerCum)
   const puttyKg = Math.ceil(totalPuttyM2 * 1.65)
   const intPaintL = Math.ceil(totalInteriorPaintM2 * 0.22)
   const extPaintL = Math.ceil(totalExteriorPaintM2 * 0.24)
@@ -1413,7 +1500,7 @@ export function computeStudioBoqReport({
     ...(agg40Cum > 0 ? [{ category: 'Aggregates', material: 'Coarse Aggregate (40 mm — PCC)', brand: 'Approved Crusher', qtyMetric: agg40Cum, metricUnit: 'cum' }] : []),
     ...(puttyKg > 0 ? [{ category: 'Finishes', material: 'Wall & Ceiling Putty', brand: paintBrand, qtyMetric: puttyKg, metricUnit: 'kg' }] : []),
     ...(intPaintL > 0 ? [{ category: 'Finishes', material: 'Interior Paint (Emulsion / Enamel)', brand: paintBrand, qtyMetric: intPaintL, metricUnit: 'L' }] : []),
-    ...(extPaintL > 0 ? [{ category: 'Finishes', material: `Exterior Paint (${resolvedSpecs.exteriorPaint})`, brand: paintBrand, qtyMetric: extPaintL, metricUnit: 'L' }] : []),
+    ...(extPaintL > 0 ? [{ category: 'Finishes', material: `Exterior Paint (${exteriorPaint})`, brand: paintBrand, qtyMetric: extPaintL, metricUnit: 'L' }] : []),
     ...(totalFloorTileM2 > 0 ? [{ category: 'Flooring', material: 'Flooring & Cool Roof Tiles', brand: tileBrand, qtyMetric: round2(totalFloorTileM2), metricUnit: 'sqm' }] : []),
     ...(totalWallTileM2 > 0 ? [{ category: 'Tiling', material: 'Kitchen & Toilet Wall Tiles', brand: tileBrand, qtyMetric: round2(totalWallTileM2), metricUnit: 'sqm' }] : []),
     ...(totalGraniteM2 > 0 ? [{ category: 'Stone', material: 'Granite (Floor / Skirting / Jambs / Platform)', brand: graniteBrand, qtyMetric: round2(totalGraniteM2), metricUnit: 'sqm' }] : []),
@@ -1470,11 +1557,11 @@ export function formatGuidanceFromWizard(report) {
     `Windows: ${resolveChoice(s.windowType, s.windowTypeOther)} with ${formatGlassSpec(resolveChoice(s.glassThicknessMm, s.glassThicknessOther), resolveChoice(s.glassType, s.glassTypeOther))}`,
     `Flooring Groups: ${(s.flooringGroups || []).map((g) => `${g.name}: ${resolveChoice(g.material, g.materialOther)}`).join('; ')} | Skirting: ${s.skirtingHeightMm || 100} mm`,
     `Kitchen Platform: ${resolveChoice(s.platformMaterial, s.platformMaterialOther)} (${resolveChoice(s.platformFinish, s.platformFinishOther)})`,
-    `Painting: Interior Putty=${s.interiorPutty ? 'Yes (2 coats)' : 'No'} | Exterior: ${s.exteriorFinish} / ${s.exteriorPaint}`,
+    `Painting: Interior Putty=${s.interiorPutty ? 'Yes (2 coats)' : 'No'} | Exterior: ${resolveChoice(s.exteriorFinish, s.exteriorFinishOther)} / ${resolveChoice(s.exteriorPaint, s.exteriorPaintOther)}`,
     `Staircase Railing: ${resolveChoice(s.staircaseRailing, s.staircaseRailingOther)}`,
     `Water Tanks: UG Sump=${t.includeUgSump ? `${t.ugSumpL} L` : 'No'}, Septic=${t.includeSepticTank ? `${t.septicL} L` : 'No'}, OHT=${t.includeOverheadTank ? `${t.overheadL} L (${t.ohtType})` : 'No'}`,
   ]
-  const brandLines = BRAND_CATEGORIES.map((cat) => `${cat.label}: ${resolveChoice(b[cat.key], b[`${cat.key}Other`])}`)
+  const brandLines = getActiveBrandCategories(t).map((cat) => `${cat.label}: ${resolveChoice(b[cat.key] || cat.default, b[`${cat.key}Other`])}`)
   return {
     materialSpecification: specLines.join('\n'),
     brandGuidance: brandLines.join('\n'),

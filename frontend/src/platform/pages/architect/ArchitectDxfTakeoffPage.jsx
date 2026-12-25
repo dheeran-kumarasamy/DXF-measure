@@ -40,6 +40,7 @@ import {
   createDefaultFloorMeta,
   createDefaultSpecs,
   createDefaultTankConfig,
+  getActiveBrandCategories,
   seedOpeningSchedule,
 } from '../../bridge/boqStudioEngine.js'
 import { api } from '../../../apiClient.js'
@@ -331,6 +332,16 @@ export default function ArchitectDxfTakeoffPage({
     (f) => Boolean(floorTakeoffs[f.key]?.combined) || Boolean(manualRoomsMap[f.key]?.length),
   ).length
   const anyFloorReady = uploadedFloorsCount > 0
+
+  const hasExplicitTerrace = useMemo(
+    () => floorList.some((f, idx) => Boolean((floorMetaMap[f.key] || createDefaultFloorMeta(f, idx)).isTerrace)),
+    [floorList, floorMetaMap],
+  )
+
+  const activeBrandCount = useMemo(
+    () => getActiveBrandCategories(tanks || createDefaultTankConfig(tankSizing)).length,
+    [tanks, tankSizing],
+  )
 
   const lowestNonTerraceFloorKey = useMemo(() => {
     const match = floorList.find((f, idx) => !(floorMetaMap[f.key] || createDefaultFloorMeta(f, idx)).isTerrace)
@@ -635,6 +646,31 @@ export default function ArchitectDxfTakeoffPage({
           </div>
         )}
       </section>
+
+      {allowBoqGeneration && viewMode === 'workspace' && (
+        <section className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#64748b]">
+            BOQ Studio Setup
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => handleLaunchWizard(1, true)} className="posh-btn-ghost text-xs">
+              1. Openings ({openings.length})
+            </button>
+            <button type="button" onClick={() => handleLaunchWizard(2, true)} className="posh-btn-ghost text-xs">
+              2. Water Tanks &amp; Terrace
+            </button>
+            <button type="button" onClick={() => handleLaunchWizard(3, true)} className="posh-btn-ghost text-xs">
+              3. Map Material Specs (8)
+            </button>
+            <button type="button" onClick={() => handleLaunchWizard(4, true)} className="posh-btn-ghost text-xs">
+              4. Verify Brands ({activeBrandCount})
+            </button>
+            <button type="button" onClick={() => handleLaunchWizard(5, true)} className="posh-btn-ghost text-xs">
+              5. Basic Cost of Finishes
+            </button>
+          </div>
+        </section>
+      )}
 
       {allowBoqGeneration && generatedBoq?.boq && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-xs text-emerald-900 shadow-sm">
@@ -997,6 +1033,7 @@ export default function ArchitectDxfTakeoffPage({
           allRooms={allRooms}
           floorList={floorList.filter((f) => !(floorMetaMap[f.key]?.isTerrace))}
           tankSizing={tankSizing}
+          hasExplicitTerrace={hasExplicitTerrace}
           openings={openings}
           setOpenings={setOpenings}
           tanks={tanks || createDefaultTankConfig(tankSizing)}

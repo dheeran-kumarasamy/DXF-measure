@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react'
 import {
-  BRAND_CATEGORIES,
   FINISH_COST_FIELDS,
   M2_TO_FT2,
   M_TO_FT,
@@ -23,6 +22,8 @@ import {
   computeActiveFinishKeys,
   formatLengthMetricOrFtIn,
   formatTileSize,
+  getActiveBrandCategories,
+  getCompositeRatePreview,
 } from '../../bridge/boqStudioEngine.js'
 
 const STEP_META = [
@@ -33,9 +34,10 @@ const STEP_META = [
   { num: 5, key: 'costs', label: 'Basic Costs', icon: IndianRupee },
 ]
 
-function SelectWithOther({ label, value, otherValue, options, onChange, onOtherChange, idPrefix }) {
+function SelectWithOther({ label, value, otherValue, options, onChange, onOtherChange, idPrefix, optionFormatter }) {
   const selectId = `${idPrefix}-sel`
   const otherId = `${idPrefix}-other`
+  const hasCustom = Boolean(String(otherValue || '').trim())
   return (
     <div className="space-y-1">
       <label htmlFor={selectId} className="block text-[11px] font-semibold text-[#475569]">
@@ -45,24 +47,32 @@ function SelectWithOther({ label, value, otherValue, options, onChange, onOtherC
         <select
           id={selectId}
           value={value}
+          disabled={hasCustom}
           onChange={(e) => onChange(e.target.value)}
-          className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs text-[#1e293b] outline-none focus:border-[#f97316]"
+          className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs text-[#1e293b] outline-none focus:border-[#f97316] disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:text-[#94a3b8]"
         >
           {options.map((opt) => (
             <option key={opt} value={opt}>
-              {opt}
+              {optionFormatter ? optionFormatter(opt) : opt}
             </option>
           ))}
         </select>
-        <input
-          id={otherId}
-          type="text"
-          value={otherValue || ''}
-          onChange={(e) => onOtherChange(e.target.value)}
-          placeholder="Specify other (optional)"
-          aria-label={`${label} custom override`}
-          className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs text-[#1e293b] outline-none focus:border-[#f97316]"
-        />
+        <div>
+          <input
+            id={otherId}
+            type="text"
+            value={otherValue || ''}
+            onChange={(e) => onOtherChange(e.target.value)}
+            placeholder="Specify Other Material"
+            aria-label={`${label} custom override`}
+            className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs text-[#1e293b] outline-none focus:border-[#f97316]"
+          />
+          {hasCustom ? (
+            <p className="mt-0.5 text-[10px] font-medium text-[#f97316]">
+              Using custom entry (dropdown disabled)
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   )
@@ -76,6 +86,7 @@ export default function BoqStudioWizard({
   allRooms = [],
   floorList = [],
   tankSizing,
+  hasExplicitTerrace = false,
   openings,
   setOpenings,
   tanks,
@@ -389,39 +400,51 @@ export default function BoqStudioWizard({
               onChange={(e) => setTanks((p) => ({ ...p, includeOverheadTank: e.target.checked }))}
               className="mt-0.5 accent-[#f97316]"
             />
-            <div className="flex-1 grid gap-2 sm:grid-cols-3 sm:items-center">
-              <label htmlFor={`${uid}-oht-chk`} className="font-bold text-[#1e293b] cursor-pointer">
-                Overhead Tank (Suggested: {tankSizing.overheadL.toLocaleString('en-IN')} L)
+            <div className="flex-1 space-y-2">
+              <label htmlFor={`${uid}-oht-chk`} className="block font-bold text-[#1e293b] cursor-pointer">
+                Overhead Tank — Suggested: {tankSizing.overheadL.toLocaleString('en-IN')} L
               </label>
-              <input
-                type="number"
-                step="250"
-                min="250"
-                aria-label="Overhead tank capacity in litres"
-                disabled={!tanks.includeOverheadTank}
-                value={tanks.overheadL}
-                onChange={(e) => setTanks((p) => ({ ...p, overheadL: Math.max(0, Number(e.target.value)) }))}
-                className="num rounded border border-border px-2 py-1 text-xs disabled:opacity-50"
-              />
-              <select
-                aria-label="Overhead tank type"
-                disabled={!tanks.includeOverheadTank}
-                value={tanks.ohtType}
-                onChange={(e) => setTanks((p) => ({ ...p, ohtType: e.target.value }))}
-                className="rounded border border-border bg-white px-2 py-1 text-xs disabled:opacity-50"
-              >
-                {SPEC_OPTIONS.ohtType.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              {tanks.includeOverheadTank ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="flex items-center gap-2 text-[#64748b]">
+                    <span>Capacity (L):</span>
+                    <input
+                      type="number"
+                      step="250"
+                      min="250"
+                      aria-label="Overhead tank capacity in litres"
+                      value={tanks.overheadL}
+                      onChange={(e) => setTanks((p) => ({ ...p, overheadL: Math.max(0, Number(e.target.value)) }))}
+                      className="num w-24 rounded border border-border px-2 py-1 text-xs"
+                    />
+                  </div>
+                  <select
+                    aria-label="Overhead tank type"
+                    value={tanks.ohtType}
+                    onChange={(e) => {
+                      const nextType = e.target.value
+                      setTanks((p) => ({ ...p, ohtType: nextType }))
+                      const nextDefault = /steel/i.test(nextType) ? 'Purever' : 'Sintex'
+                      setBrands((b) => ({ ...b, overheadTank: nextDefault, overheadTankOther: '' }))
+                    }}
+                    className="rounded border border-border bg-white px-2 py-1 text-xs"
+                  >
+                    {SPEC_OPTIONS.ohtType.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
 
         <div className="space-y-2 rounded-lg border border-border bg-[#f8fafc] p-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">Terrace Protection</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+            {hasExplicitTerrace ? 'Terrace' : 'Terrace (Assumed above highest floor)'}
+          </div>
           <div className="flex flex-wrap gap-4 text-xs">
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
@@ -695,55 +718,49 @@ export default function BoqStudioWizard({
       case 'wallTiles':
         return (
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2 rounded-lg border border-border p-3">
+            <div className="space-y-3 rounded-lg border border-border p-3">
               <div className="text-xs font-bold text-[#1e293b]">Kitchen Wall Tile</div>
-              <label htmlFor={`${uid}-kt-size`} className="block text-[11px] font-semibold text-[#475569]">Tile Size</label>
-              <select
-                id={`${uid}-kt-size`}
+              <SelectWithOther
+                idPrefix={`${uid}-kt-size`}
+                label="Tile Size"
                 value={specs.kitchenTileSizeMm}
-                onChange={(e) => setSpecs((p) => ({ ...p, kitchenTileSizeMm: e.target.value }))}
-                className="w-full rounded-lg border border-border bg-white px-2 py-1.5 text-xs"
-              >
-                {SPEC_OPTIONS.wallTileSizeMm.map((opt) => (
-                  <option key={opt} value={opt}>{formatTileSize(opt, unitSystem)}</option>
-                ))}
-              </select>
-              <label htmlFor={`${uid}-kt-ht`} className="block text-[11px] font-semibold text-[#475569]">Wall Tile Height</label>
-              <select
-                id={`${uid}-kt-ht`}
+                otherValue={specs.kitchenTileSizeOther}
+                options={SPEC_OPTIONS.wallTileSizeMm}
+                optionFormatter={(opt) => formatTileSize(opt, unitSystem)}
+                onChange={(v) => setSpecs((p) => ({ ...p, kitchenTileSizeMm: v }))}
+                onOtherChange={(v) => setSpecs((p) => ({ ...p, kitchenTileSizeOther: v }))}
+              />
+              <SelectWithOther
+                idPrefix={`${uid}-kt-ht`}
+                label="Wall Tile Height"
                 value={specs.kitchenTileHeight}
-                onChange={(e) => setSpecs((p) => ({ ...p, kitchenTileHeight: e.target.value }))}
-                className="w-full rounded-lg border border-border bg-white px-2 py-1.5 text-xs"
-              >
-                {SPEC_OPTIONS.wallTileHeightOptions.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
+                otherValue={specs.kitchenTileHeightOther}
+                options={SPEC_OPTIONS.wallTileHeightOptions}
+                onChange={(v) => setSpecs((p) => ({ ...p, kitchenTileHeight: v }))}
+                onOtherChange={(v) => setSpecs((p) => ({ ...p, kitchenTileHeightOther: v }))}
+              />
             </div>
-            <div className="space-y-2 rounded-lg border border-border p-3">
+            <div className="space-y-3 rounded-lg border border-border p-3">
               <div className="text-xs font-bold text-[#1e293b]">Toilet Wall Tile</div>
-              <label htmlFor={`${uid}-tt-size`} className="block text-[11px] font-semibold text-[#475569]">Tile Size</label>
-              <select
-                id={`${uid}-tt-size`}
+              <SelectWithOther
+                idPrefix={`${uid}-tt-size`}
+                label="Tile Size"
                 value={specs.toiletTileSizeMm}
-                onChange={(e) => setSpecs((p) => ({ ...p, toiletTileSizeMm: e.target.value }))}
-                className="w-full rounded-lg border border-border bg-white px-2 py-1.5 text-xs"
-              >
-                {SPEC_OPTIONS.wallTileSizeMm.map((opt) => (
-                  <option key={opt} value={opt}>{formatTileSize(opt, unitSystem)}</option>
-                ))}
-              </select>
-              <label htmlFor={`${uid}-tt-ht`} className="block text-[11px] font-semibold text-[#475569]">Wall Tile Height</label>
-              <select
-                id={`${uid}-tt-ht`}
+                otherValue={specs.toiletTileSizeOther}
+                options={SPEC_OPTIONS.wallTileSizeMm}
+                optionFormatter={(opt) => formatTileSize(opt, unitSystem)}
+                onChange={(v) => setSpecs((p) => ({ ...p, toiletTileSizeMm: v }))}
+                onOtherChange={(v) => setSpecs((p) => ({ ...p, toiletTileSizeOther: v }))}
+              />
+              <SelectWithOther
+                idPrefix={`${uid}-tt-ht`}
+                label="Wall Tile Height"
                 value={specs.toiletTileHeight}
-                onChange={(e) => setSpecs((p) => ({ ...p, toiletTileHeight: e.target.value }))}
-                className="w-full rounded-lg border border-border bg-white px-2 py-1.5 text-xs"
-              >
-                {SPEC_OPTIONS.wallTileHeightOptions.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
+                otherValue={specs.toiletTileHeightOther}
+                options={SPEC_OPTIONS.wallTileHeightOptions}
+                onChange={(v) => setSpecs((p) => ({ ...p, toiletTileHeight: v }))}
+                onOtherChange={(v) => setSpecs((p) => ({ ...p, toiletTileHeightOther: v }))}
+              />
             </div>
           </div>
         )
@@ -826,37 +843,25 @@ export default function BoqStudioWizard({
                 </div>
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor={`${uid}-ext-fin`} className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Exterior Surface Finish
-                </label>
-                <select
-                  id={`${uid}-ext-fin`}
-                  value={specs.exteriorFinish}
-                  onChange={(e) => setSpecs((p) => ({ ...p, exteriorFinish: e.target.value }))}
-                  className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
-                >
-                  {SPEC_OPTIONS.exteriorFinish.map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor={`${uid}-ext-paint`} className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Exterior Paint
-                </label>
-                <select
-                  id={`${uid}-ext-paint`}
-                  value={specs.exteriorPaint}
-                  onChange={(e) => setSpecs((p) => ({ ...p, exteriorPaint: e.target.value }))}
-                  className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
-                >
-                  {SPEC_OPTIONS.exteriorPaint.map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
-              </div>
+            <div className="space-y-3">
+              <SelectWithOther
+                idPrefix={`${uid}-ext-fin`}
+                label="Exterior Surface Finish"
+                value={specs.exteriorFinish}
+                otherValue={specs.exteriorFinishOther}
+                options={SPEC_OPTIONS.exteriorFinish}
+                onChange={(v) => setSpecs((p) => ({ ...p, exteriorFinish: v }))}
+                onOtherChange={(v) => setSpecs((p) => ({ ...p, exteriorFinishOther: v }))}
+              />
+              <SelectWithOther
+                idPrefix={`${uid}-ext-paint`}
+                label="Exterior Paint"
+                value={specs.exteriorPaint}
+                otherValue={specs.exteriorPaintOther}
+                options={SPEC_OPTIONS.exteriorPaint}
+                onChange={(v) => setSpecs((p) => ({ ...p, exteriorPaint: v }))}
+                onOtherChange={(v) => setSpecs((p) => ({ ...p, exteriorPaintOther: v }))}
+              />
             </div>
           </div>
         )
@@ -937,7 +942,7 @@ export default function BoqStudioWizard({
                         : 'bg-slate-200 text-slate-600'
                     }`}
                   >
-                    {done ? 'Done' : 'Pending'}
+                    {done ? 'Reviewed' : 'Pending'}
                   </span>
                 </button>
               )
@@ -973,19 +978,34 @@ export default function BoqStudioWizard({
   }
 
   function renderStep4() {
+    const categories = getActiveBrandCategories(tanks)
+    const groups = [...new Set(categories.map((c) => c.group))]
     return (
-      <div className="grid gap-3 md:grid-cols-2">
-        {BRAND_CATEGORIES.map((cat) => (
-          <SelectWithOther
-            key={cat.key}
-            idPrefix={`${uid}-br-${cat.key}`}
-            label={cat.label}
-            value={brands[cat.key]}
-            otherValue={brands[`${cat.key}Other`]}
-            options={cat.options}
-            onChange={(v) => setBrands((p) => ({ ...p, [cat.key]: v }))}
-            onOtherChange={(v) => setBrands((p) => ({ ...p, [`${cat.key}Other`]: v }))}
-          />
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748b]">
+          <span>Confirm approved brands for BOQ descriptions and Bill of Materials. Type any custom entry to override.</span>
+          <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1e293b]">
+            {categories.length} Brand Categories
+          </span>
+        </div>
+        {groups.map((grp) => (
+          <div key={grp} className="space-y-2.5 rounded-lg border border-border bg-[#f8fafc] p-3">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">{grp}</div>
+            <div className="grid gap-3 md:grid-cols-2">
+              {categories.filter((c) => c.group === grp).map((cat) => (
+                <SelectWithOther
+                  key={cat.key}
+                  idPrefix={`${uid}-br-${cat.key}`}
+                  label={cat.label}
+                  value={brands[cat.key] || cat.default}
+                  otherValue={brands[`${cat.key}Other`]}
+                  options={cat.options}
+                  onChange={(v) => setBrands((p) => ({ ...p, [cat.key]: v }))}
+                  onOtherChange={(v) => setBrands((p) => ({ ...p, [`${cat.key}Other`]: v }))}
+                />
+              ))}
+            </div>
+          </div>
         ))}
       </div>
     )
@@ -1007,19 +1027,27 @@ export default function BoqStudioWizard({
                 const factor = unitSystem === 'metric' && !field.isUnitEach ? M2_TO_FT2 : 1
                 const unitLabel = unitSystem === 'metric' ? field.unitMetric : field.unitImperial
                 const displayVal = Math.round(Number(finishCosts[field.key] ?? field.defaultRateSft) * factor)
+                const boqRatePreview = isActive ? getCompositeRatePreview(field.key, finishCosts, specs, unitSystem) : ''
                 return (
                   <div key={field.key} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2">
                     <div className="min-w-0">
                       <label htmlFor={`${uid}-fc-${field.key}`} className="block truncate text-xs font-semibold text-[#1e293b]">
                         {field.label}
                       </label>
-                      <span
-                        className={`mt-0.5 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                          isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                        }`}
-                      >
-                        {isActive ? 'Active in BOQ' : 'Standby Rate'}
-                      </span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {isActive ? 'Active in BOQ' : 'Standby Rate'}
+                        </span>
+                        {boqRatePreview ? (
+                          <span className="num text-[10px] font-medium text-[#64748b]">
+                            BOQ: {boqRatePreview}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <input
