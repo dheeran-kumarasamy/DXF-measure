@@ -66,7 +66,7 @@ export default function PlanView({
     )
   }
 
-  const { segments = [], walls = [], columns = [], openings = [] } = plan
+  const { segments = [], walls = [], columns = [], openings = [], rooms = [] } = plan
   const activeId = (selectedEntityId || query || '').trim().toUpperCase()
   const highlightedWall = walls.find((w) => String(w.id).toUpperCase() === activeId) || null
   const highlightedColumn = columns.find((c) => String(c.id).toUpperCase() === activeId) || null
@@ -238,6 +238,54 @@ export default function PlanView({
         onMouseDown={onDown} onMouseMove={onMove}
         onMouseUp={onUp} onMouseLeave={onUp}
       >
+        {/* room fills & labels (Manual Room Builder) */}
+        {rooms.length > 0 && rooms.map((rm) => {
+          const isKitchen = rm.type === 'Kitchen'
+          const isToilet = rm.type === 'Toilet / Bathroom'
+          const fill = isKitchen ? 'rgba(56, 189, 248, 0.14)' : isToilet ? 'rgba(16, 185, 129, 0.10)' : 'rgba(249, 115, 22, 0.04)'
+          return (
+            <g key={rm.id || rm.name}>
+              <rect
+                x={rm.x}
+                y={Y(rm.y + rm.h)}
+                width={rm.w}
+                height={rm.h}
+                fill={fill}
+                stroke="rgba(30, 41, 59, 0.25)"
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+              />
+              {show.labels && (
+                <>
+                  <text
+                    x={rm.x + rm.w / 2}
+                    y={Y(rm.y + rm.h / 2) - fs * 0.45}
+                    fontSize={fs * 0.85}
+                    fontWeight={700}
+                    fill="#1e293b"
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {rm.name}
+                  </text>
+                  <text
+                    x={rm.x + rm.w / 2}
+                    y={Y(rm.y + rm.h / 2) + fs * 0.6}
+                    fontSize={fs * 0.7}
+                    fill="#64748b"
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {`${Number(rm.widthM || 0).toFixed(2)}m × ${Number(rm.lengthM || 0).toFixed(2)}m`}
+                  </text>
+                </>
+              )}
+            </g>
+          )
+        })}
+
         {/* drawing line work */}
         {show.drawing && segments.map((s, i) => (
           <line key={`s${i}`} x1={s.x1} y1={Y(s.y1)} x2={s.x2} y2={Y(s.y2)}
@@ -281,10 +329,12 @@ export default function PlanView({
         {show.columns && columns.map((c) => {
           if (c.x == null || c.y == null) return null
           const cx = c.x, cy = Y(c.y)
+          const cw = c.w ?? c.width_mm ?? 230
+          const ch = c.h ?? c.height_mm ?? 230
           const fill = COL[c.type] || COL.opening
           return (
             <g key={c.id} transform={`rotate(${-(c.rot || 0)} ${cx} ${cy})`}>
-              <rect x={cx - c.w / 2} y={cy - c.h / 2} width={c.w} height={c.h}
+              <rect x={cx - cw / 2} y={cy - ch / 2} width={cw} height={ch}
                 fill={fill} fillOpacity={0.25} stroke={fill} strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke" />
             </g>

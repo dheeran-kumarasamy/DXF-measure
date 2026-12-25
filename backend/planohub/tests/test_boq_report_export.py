@@ -1,0 +1,84 @@
+"""Unit tests for BOQ Studio Excel (openpyxl) and PDF (pymupdf) exports."""
+from __future__ import annotations
+
+import io
+
+import openpyxl
+import pymupdf
+
+from planohub.modules.boq.export_report import (
+    generate_boq_studio_excel,
+    generate_boq_studio_pdf,
+)
+
+
+SAMPLE_PAYLOAD = {
+    "projectName": "Test Residence",
+    "unitSystem": "metric",
+    "builtUpAreaM2": 120.5,
+    "builtUpAreaSft": 1297.05,
+    "floorCount": 2,
+    "subTotal": 1500000.0,
+    "gstRate": 0.18,
+    "gstAmount": 270000.0,
+    "grandTotal": 1770000.0,
+    "items": [
+        {
+            "slNo": "1a",
+            "section": "Ground Floor Civil Works",
+            "floorLabel": "Ground Floor",
+            "heading": "Earthwork",
+            "description": "Earthwork excavation up to 1.52 m depth",
+            "unit": "cum",
+            "qty": 45.0,
+            "rate": 320.0,
+            "amount": 14400.0,
+        },
+        {
+            "slNo": "3",
+            "section": "Ground Floor Civil Works",
+            "floorLabel": "Ground Floor",
+            "heading": "RCC M20",
+            "description": "RCC M20 columns, beams & slab",
+            "unit": "cum",
+            "qty": 22.5,
+            "rate": 6900.0,
+            "amount": 155250.0,
+        },
+    ],
+    "bom": [
+        {"category": "Cement", "material": "OPC / PPC Cement", "brand": "UltraTech", "qty": 210, "unit": "Bags"},
+        {"category": "Steel", "material": "Fe500D TMT (Estimated)", "brand": "Tata Tiscon", "qty": 2137.5, "unit": "kg"},
+    ],
+    "abstract": [
+        {"section": "Ground Floor Civil Works", "amount": 1500000.0, "sharePct": 100.0},
+    ],
+    "openings": [
+        {"label": "Main Door", "floorLabel": "Ground Floor", "type": "door", "widthM": 1.07, "heightM": 2.13, "sillM": 0, "lintelM": 2.13, "count": 1},
+    ],
+    "materialSpecification": "Wall Masonry: Flyash Brick in CM 1:6\nDoors: Teak Wood frame",
+    "brandGuidance": "Cement: UltraTech\nSteel: Tata Tiscon",
+}
+
+
+def test_generate_boq_studio_excel():
+    data, filename = generate_boq_studio_excel(SAMPLE_PAYLOAD)
+    assert filename == "Test_Residence.xlsx"
+    assert len(data) > 1000
+    wb = openpyxl.load_workbook(io.BytesIO(data))
+    assert set(["Summary", "Final BOQ", "Bill of Materials", "Floor-wise Abstract", "Specs & Brands", "Opening Schedule"]).issubset(
+        set(wb.sheetnames)
+    )
+
+
+def test_generate_boq_studio_pdf():
+    data, filename = generate_boq_studio_pdf(SAMPLE_PAYLOAD)
+    assert filename == "Test_Residence.pdf"
+    assert data.startswith(b"%PDF")
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    assert len(doc) >= 2
+    full_text = "\n".join(p.get_text() for p in doc)
+    assert "Test Residence" in full_text
+    assert "Grand Total" in full_text
+    assert "UltraTech" in full_text
+    doc.close()

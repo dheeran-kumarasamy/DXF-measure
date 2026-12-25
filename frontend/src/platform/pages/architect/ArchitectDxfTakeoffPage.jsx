@@ -8,27 +8,68 @@ import {
   FileUp,
   FolderOpen,
   Layers,
+  LayoutGrid,
   Plus,
   Replace,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import UploadZone from '../../../components/UploadZone.jsx'
 import ResultsPanel from '../../../components/ResultsPanel.jsx'
+import PlanView from '../../../components/PlanView.jsx'
+import Building3DView from '../../../components/Building3DView.jsx'
 import PushToBoqPanel from '../../bridge/PushToBoqPanel.jsx'
+import ManualRoomBuilderPanel from '../../components/boq-studio/ManualRoomBuilderPanel.jsx'
+import BoqStudioWizard from '../../components/boq-studio/BoqStudioWizard.jsx'
+import FinalBoqDashboard from '../../components/boq-studio/FinalBoqDashboard.jsx'
+import { useWorkspacePreferences } from '../../context/WorkspacePreferencesContext.jsx'
 import {
   getProjectFloorList,
   loadStoredFloorTakeoffs,
   mergeFloorAnalyses,
   saveStoredFloorTakeoffs,
 } from '../../bridge/floorTakeoff.js'
-import { DEFAULT_SYSTEM } from '../../../units.js'
+import {
+  M_TO_FT,
+  buildPlanFromManualRooms,
+  collectAllRooms,
+  computeStudioBoqReport,
+  computeTankSizing,
+  createDefaultBrands,
+  createDefaultFinishCosts,
+  createDefaultFloorMeta,
+  createDefaultSpecs,
+  createDefaultTankConfig,
+  seedOpeningSchedule,
+} from '../../bridge/boqStudioEngine.js'
 import { api } from '../../../apiClient.js'
 import { apiUrl } from '../../services/api'
+
+const STUDIO_STORAGE_PREFIX = 'planohub_boq_studio_v1:'
+
+function loadStudioState(projectId) {
+  if (!projectId) return null
+  try {
+    const raw = localStorage.getItem(`${STUDIO_STORAGE_PREFIX}${projectId}`)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function saveStudioState(projectId, state) {
+  if (!projectId) return
+  try {
+    localStorage.setItem(`${STUDIO_STORAGE_PREFIX}${projectId}`, JSON.stringify(state))
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function WorkflowStepPill({ number, label, active, done }) {
   return (
     <div
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
         active
           ? 'border-[#f97316] bg-[#f97316] text-white'
           : done
@@ -51,6 +92,7 @@ export default function ArchitectDxfTakeoffPage({
   const { id: routeProjectId } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const { unitSystem, setUnitSystem } = useWorkspacePreferences()
 
   const initialProjectId = String(routeProjectId || searchParams.get('projectId') || '').trim()
   const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId)
@@ -60,18 +102,29 @@ export default function ArchitectDxfTakeoffPage({
 
   const [floorTakeoffs, setFloorTakeoffs] = useState({})
   const [activeFloorKey, setActiveFloorKey] = useState('')
-  const [pendingUpload, setPendingUpload] = useState(null) // { file, wallHeight, profile, floorKey, floorLabel, existingFiles }
+  const [pendingUpload, setPendingUpload] = useState(null)
   const [uploadResetCounter, setUploadResetCounter] = useState(0)
 
   const [error, setError] = useState('')
   const [phase, setPhase] = useState('')
-  const [units, setUnits] = useState(DEFAULT_SYSTEM)
   const [generatedBoq, setGeneratedBoq] = useState(null)
 
+  // BOQ Studio state (P0 + P1 + P2)
+  const [inputMode, setInputMode] = useState('dxf') // 'dxf' | 'manual'
+  const [customFloors, setCustomFloors] = useState([])
+  const [floorMetaMap, setFloorMetaMap] = useState({})
+  const [manualRoomsMap, setManualRoomsMap] = useState({})
+  const [viewMode, setViewMode] = useState('workspace') // 'workspace' | 'final_boq'
+  const [wizardState, setWizardState] = useState({ open: false, step: 1, singleStep: false })
+  const [openings, setOpenings] = useState([])
+  const [tanks, setTanks] = useState(null)
+  const [specs, setSpecs] = useState(null)
+  const [brands, setBrands] = useState(() => createDefaultBrands())
+  const [finishCosts, setFinishCosts] = useState(() => createDefaultFinishCosts())
+  const [rowOverrides, setRowOverrides] = useState({})
+
   useEffect(() => {
-    if (initialProjectId) {
-      setSelectedProjectId(initialProjectId)
-    }
+    if (initialProjectId) setSelectedProjectId(initialProjectId)
   }, [initialProjectId])
 
   useEffect(() => {
@@ -93,7 +146,7 @@ export default function ArchitectDxfTakeoffPage({
           setSelectedProjectId((prev) => prev || list[0].id)
         }
       } catch {
-        // Handled cleanly inside PushToBoqPanel as well
+        // Handled cleanly in PushToBoqPanel
       } finally {
         if (!cancelled) setProjectsLoading(false)
       }
@@ -104,7 +157,6 @@ export default function ArchitectDxfTakeoffPage({
     }
   }, [initialProjectId, allowBoqGeneration])
 
-  // Ensure exact floor metadata (floors_above_ground / floors_below_ground) for the active project
   useEffect(() => {
     if (!selectedProjectId || !allowBoqGeneration) {
       setProjectDetail(null)
@@ -121,23 +173,61 @@ export default function ArchitectDxfTakeoffPage({
         const data = await res.json()
         if (!cancelled) setProjectDetail(data)
       } catch {
-        // Fall back to project entry from /api/projects
+        // fall back to /api/projects entry
       }
     }
     void fetchDetail()
     return () => {
       cancelled = true
     }
-  }, [selectedProjectId])
+  }, [selectedProjectId, allowBoqGeneration])
 
-  // Load saved per-floor takeoffs when switching projects
+  // Load saved floor takeoffs & BOQ Studio state on project switch
   useEffect(() => {
     const stored = selectedProjectId ? loadStoredFloorTakeoffs(selectedProjectId) : {}
     setFloorTakeoffs(stored)
+    const studio = selectedProjectId ? loadStudioState(selectedProjectId) : null
+    if (studio) {
+      setCustomFloors(Array.isArray(studio.customFloors) ? studio.customFloors : [])
+      setFloorMetaMap(studio.floorMetaMap || {})
+      setManualRoomsMap(studio.manualRoomsMap || {})
+      setOpenings(Array.isArray(studio.openings) ? studio.openings : [])
+      setTanks(studio.tanks || null)
+      setSpecs(studio.specs || null)
+      setBrands(studio.brands || createDefaultBrands())
+      setFinishCosts(studio.finishCosts || createDefaultFinishCosts())
+      setRowOverrides(studio.rowOverrides || {})
+    } else {
+      setCustomFloors([])
+      setFloorMetaMap({})
+      setManualRoomsMap({})
+      setOpenings([])
+      setTanks(null)
+      setSpecs(null)
+      setBrands(createDefaultBrands())
+      setFinishCosts(createDefaultFinishCosts())
+      setRowOverrides({})
+    }
     setPendingUpload(null)
     setError('')
     setGeneratedBoq(null)
+    setViewMode('workspace')
   }, [selectedProjectId])
+
+  useEffect(() => {
+    if (!selectedProjectId || !allowBoqGeneration) return
+    saveStudioState(selectedProjectId, {
+      customFloors,
+      floorMetaMap,
+      manualRoomsMap,
+      openings,
+      tanks,
+      specs,
+      brands,
+      finishCosts,
+      rowOverrides,
+    })
+  }, [selectedProjectId, allowBoqGeneration, customFloors, floorMetaMap, manualRoomsMap, openings, tanks, specs, brands, finishCosts, rowOverrides])
 
   const activeProject = useMemo(() => {
     const listMatch = projects.find((p) => p.id === selectedProjectId) || null
@@ -147,9 +237,12 @@ export default function ArchitectDxfTakeoffPage({
     return listMatch
   }, [projects, projectDetail, selectedProjectId])
 
-  const floorList = useMemo(() => getProjectFloorList(activeProject), [activeProject])
+  const floorList = useMemo(() => {
+    const base = getProjectFloorList(activeProject)
+    if (!allowBoqGeneration || customFloors.length === 0) return base
+    return [...base, ...customFloors]
+  }, [activeProject, allowBoqGeneration, customFloors])
 
-  // Keep activeFloorKey valid whenever project / floor list changes
   useEffect(() => {
     if (!floorList.length) return
     setActiveFloorKey((prev) => (floorList.some((f) => f.key === prev) ? prev : floorList[0].key))
@@ -160,14 +253,218 @@ export default function ArchitectDxfTakeoffPage({
     [floorList, activeFloorKey],
   )
 
-  const activeFloorEntry = activeFloor ? floorTakeoffs[activeFloor.key] || null : null
-  const activeResult = activeFloorEntry?.combined || null
-  const uploadedFloorsCount = floorList.filter((f) => Boolean(floorTakeoffs[f.key]?.combined)).length
+  const activeFloorMeta = useMemo(() => {
+    if (!activeFloor) return createDefaultFloorMeta({ label: 'Ground Floor' }, 0)
+    const idx = floorList.findIndex((f) => f.key === activeFloor.key)
+    return floorMetaMap[activeFloor.key] || createDefaultFloorMeta(activeFloor, idx)
+  }, [activeFloor, floorList, floorMetaMap])
 
-  // Sync parent state so any sibling views stay aligned
+  const activeFloorEntry = activeFloor ? floorTakeoffs[activeFloor.key] || null : null
+  const activeRooms = activeFloor ? manualRoomsMap[activeFloor.key] || [] : []
+
+  // Build synthetic manual room analysis per floor (seamlessly drives PlanView + 3D + BOQ)
+  const manualAnalysesByKey = useMemo(() => {
+    const out = {}
+    floorList.forEach((floor, idx) => {
+      const rooms = manualRoomsMap[floor.key] || []
+      if (!rooms.length) return
+      const meta = floorMetaMap[floor.key] || createDefaultFloorMeta(floor, idx)
+      out[floor.key] = buildPlanFromManualRooms(rooms, meta, floor.label)
+    })
+    return out
+  }, [floorList, manualRoomsMap, floorMetaMap])
+
+  const activeManualPlan = activeFloor ? manualAnalysesByKey[activeFloor.key] || null : null
+  const activeResult = activeFloorEntry?.combined || null
+  const displayed2DPlan = (activeResult?.geometry?.plan || activeResult?.plan || activeManualPlan?.plan) || null
+
+  const floorPlansByKey = useMemo(() => {
+    const out = {}
+    for (const f of floorList) {
+      const dxfPlan = floorTakeoffs[f.key]?.combined?.geometry?.plan || floorTakeoffs[f.key]?.combined?.plan
+      const manPlan = manualAnalysesByKey[f.key]?.plan
+      if (dxfPlan || manPlan) out[f.key] = dxfPlan || manPlan
+    }
+    return out
+  }, [floorList, floorTakeoffs, manualAnalysesByKey])
+
+  const floor3DData = useMemo(() => {
+    return floorList
+      .map((floor, idx) => {
+        const plan = floorPlansByKey[floor.key]
+        if (!plan?.bounds) return null
+        const meta = floorMetaMap[floor.key] || createDefaultFloorMeta(floor, idx)
+        return {
+          key: floor.key,
+          label: floor.label,
+          bounds: plan.bounds,
+          columns: plan.columns || [],
+          rooms: plan.rooms || [],
+          heightMm: Math.round(Number(meta.wallHeightM || 3.05) * 1000),
+          isTerrace: Boolean(meta.isTerrace),
+        }
+      })
+      .filter(Boolean)
+  }, [floorList, floorPlansByKey, floorMetaMap])
+
+  const combinedFloorAnalyses = useMemo(() => {
+    const merged = { ...floorTakeoffs }
+    for (const [fk, planAnalysis] of Object.entries(manualAnalysesByKey)) {
+      if (!merged[fk]?.combined) {
+        merged[fk] = { files: [planAnalysis.file], combined: planAnalysis, analyses: [planAnalysis] }
+      }
+    }
+    return merged
+  }, [floorTakeoffs, manualAnalysesByKey])
+
+  const allRooms = useMemo(
+    () => collectAllRooms(floorList, floorMetaMap, manualRoomsMap),
+    [floorList, floorMetaMap, manualRoomsMap],
+  )
+
+  const tankSizing = useMemo(
+    () => computeTankSizing(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap),
+    [floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap],
+  )
+
+  const uploadedFloorsCount = floorList.filter(
+    (f) => Boolean(floorTakeoffs[f.key]?.combined) || Boolean(manualRoomsMap[f.key]?.length),
+  ).length
+  const anyFloorReady = uploadedFloorsCount > 0
+
+  const lowestNonTerraceFloorKey = useMemo(() => {
+    const match = floorList.find((f, idx) => !(floorMetaMap[f.key] || createDefaultFloorMeta(f, idx)).isTerrace)
+    return match?.key || floorList[0]?.key || ''
+  }, [floorList, floorMetaMap])
+
   useEffect(() => {
-    if (setResult) setResult(activeResult)
-  }, [activeResult, setResult])
+    if (setResult) setResult(activeResult || activeManualPlan)
+  }, [activeResult, activeManualPlan, setResult])
+
+  const boqStudioReport = useMemo(() => {
+    if (!allowBoqGeneration || !anyFloorReady) return null
+    return computeStudioBoqReport({
+      projectName: activeProject?.name || 'Residential Building Project',
+      floorList,
+      floorMetaMap,
+      floorAnalysesMap: combinedFloorAnalyses,
+      manualRoomsMap,
+      openings,
+      tanks: tanks || createDefaultTankConfig(tankSizing),
+      specs: specs || createDefaultSpecs(allRooms),
+      brands,
+      finishCosts,
+      rowOverrides,
+    })
+  }, [allowBoqGeneration, anyFloorReady, activeProject?.name, floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, openings, tanks, tankSizing, specs, allRooms, brands, finishCosts, rowOverrides])
+
+  function updateFloorMeta(floorKey, patch) {
+    const idx = floorList.findIndex((f) => f.key === floorKey)
+    const floor = floorList[idx] || { label: floorKey }
+    setFloorMetaMap((prev) => ({
+      ...prev,
+      [floorKey]: {
+        ...(prev[floorKey] || createDefaultFloorMeta(floor, idx)),
+        ...patch,
+      },
+    }))
+  }
+
+  function handleAddFloor() {
+    const nextIdx = floorList.length
+    const ordinals = ['Ground', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']
+    const label = ordinals[nextIdx] ? `${ordinals[nextIdx]} Floor` : `Floor ${nextIdx}`
+    const newFloor = {
+      key: `custom_${Date.now()}`,
+      label,
+      sectionCode: `F${nextIdx + 1}`,
+      isBasement: false,
+      isTopFloor: true,
+      order: nextIdx,
+      isCustom: true,
+    }
+    setCustomFloors((prev) => [...prev, newFloor])
+    // New floors explicitly start with hasStaircase=false (no carry-over bug!)
+    setFloorMetaMap((prev) => ({
+      ...prev,
+      [newFloor.key]: createDefaultFloorMeta(newFloor, nextIdx),
+    }))
+    setActiveFloorKey(newFloor.key)
+  }
+
+  function handleRemoveCustomFloor(floorKey) {
+    setCustomFloors((prev) => prev.filter((f) => f.key !== floorKey))
+    setManualRoomsMap((prev) => {
+      const next = { ...prev }
+      delete next[floorKey]
+      return next
+    })
+    setFloorTakeoffs((prev) => {
+      const next = { ...prev }
+      delete next[floorKey]
+      saveStoredFloorTakeoffs(selectedProjectId, next)
+      return next
+    })
+  }
+
+  function handleAddRoom(room) {
+    if (!activeFloor) return
+    setManualRoomsMap((prev) => ({
+      ...prev,
+      [activeFloor.key]: [...(prev[activeFloor.key] || []), room],
+    }))
+    // Sync newly added non-terrace room to default flooring/paint group cleanly
+    const isTerrace = Boolean(activeFloorMeta.isTerrace)
+    if (!isTerrace && specs) {
+      const roomUid = `${activeFloor.key}:${room.id}`
+      setSpecs((prev) => {
+        if (!prev) return prev
+        const nextGroups = (prev.flooringGroups || []).map((g, gi) =>
+          gi === 0 && !['Kitchen', 'Toilet / Bathroom', 'Balcony / Sitout'].includes(room.type)
+            ? { ...g, roomIds: [...g.roomIds, roomUid] }
+            : g,
+        )
+        const nextEmulsion = !['Toilet / Bathroom'].includes(room.type)
+          ? [...(prev.emulsionRoomIds || []), roomUid]
+          : prev.emulsionRoomIds || []
+        return { ...prev, flooringGroups: nextGroups, emulsionRoomIds: nextEmulsion }
+      })
+    }
+  }
+
+  function handleRemoveRoom(roomId) {
+    if (!activeFloor) return
+    const roomUid = `${activeFloor.key}:${roomId}`
+    setManualRoomsMap((prev) => ({
+      ...prev,
+      [activeFloor.key]: (prev[activeFloor.key] || []).filter((r) => r.id !== roomId),
+    }))
+    setSpecs((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        flooringGroups: (prev.flooringGroups || []).map((g) => ({
+          ...g,
+          roomIds: g.roomIds.filter((id) => id !== roomUid),
+        })),
+        emulsionRoomIds: (prev.emulsionRoomIds || []).filter((id) => id !== roomUid),
+        enamelRoomIds: (prev.enamelRoomIds || []).filter((id) => id !== roomUid),
+      }
+    })
+  }
+
+  function handleLaunchWizard(initialStep = 1, singleStep = false) {
+    if (openings.length === 0) {
+      setOpenings(seedOpeningSchedule(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap))
+    }
+    if (!tanks) {
+      setTanks(createDefaultTankConfig(tankSizing))
+    }
+    if (!specs) {
+      setSpecs(createDefaultSpecs(allRooms))
+    }
+    setWizardState({ open: true, step: initialStep, singleStep })
+  }
 
   async function runAnalyzeForFloor({ file, wallHeight, profile, floorKey, mode }) {
     setError('')
@@ -212,7 +509,6 @@ export default function ArchitectDxfTakeoffPage({
     if (!activeFloor) return
     const existing = floorTakeoffs[activeFloor.key]
     if (existing?.files?.length) {
-      // Floor already has a DXF plan — ask whether to Add to or Replace the existing plan
       setPendingUpload({
         file,
         wallHeight,
@@ -223,13 +519,7 @@ export default function ArchitectDxfTakeoffPage({
       })
       return
     }
-    void runAnalyzeForFloor({
-      file,
-      wallHeight,
-      profile,
-      floorKey: activeFloor.key,
-      mode: 'replace',
-    })
+    void runAnalyzeForFloor({ file, wallHeight, profile, floorKey: activeFloor.key, mode: 'replace' })
   }
 
   function handleClearFloor(floorKey) {
@@ -243,57 +533,53 @@ export default function ArchitectDxfTakeoffPage({
     setUploadResetCounter((c) => c + 1)
   }
 
-  const anyFloorUploaded = uploadedFloorsCount > 0
   const fallbackCombinedResult = useMemo(() => {
     if (activeResult) return activeResult
     const firstUploaded = floorList.find((f) => Boolean(floorTakeoffs[f.key]?.combined))
     return firstUploaded ? floorTakeoffs[firstUploaded.key].combined : null
   }, [activeResult, floorList, floorTakeoffs])
 
-  const stepStage = generatedBoq ? 3 : anyFloorUploaded ? 2 : 1
+  const stepStage = generatedBoq ? 3 : viewMode === 'final_boq' ? 3 : anyFloorReady ? 2 : 1
+  const wallLenFactor = unitSystem === 'metric' ? 1 : M_TO_FT
 
   return (
     <div className="space-y-4">
-      {/* Guided Architect Flow Header */}
-      <section className="panel space-y-4 p-5 sm:p-6">
+      {/* Compact PlanOHub Header */}
+      <section className="panel space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
               <FileUp size={12} className="text-[#f97316]" />{' '}
               {allowBoqGeneration ? 'Architect DXF-to-BOQ Pipeline' : 'Builder DXF Takeoff'}
             </span>
-            <h1 className="mt-2 text-2xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
+            <h1 className="mt-1.5 text-xl font-extrabold tracking-[-0.02em] text-[#1e293b]">
               {allowBoqGeneration
                 ? activeProject
-                  ? `DXF Takeoff & BOQ Generation — ${activeProject.name}`
-                  : 'Upload DXF Drawing & Generate BOQ'
+                  ? `DXF Takeoff & BOQ Studio — ${activeProject.name}`
+                  : 'DXF Takeoff & BOQ Studio'
                 : activeProject
                   ? `DXF Takeoff — ${activeProject.name}`
                   : 'Upload DXF Drawing for Takeoff'}
             </h1>
-            <p className="mt-1 text-sm font-medium text-[#64748b]">
-              {allowBoqGeneration
-                ? 'Upload a CAD floor plan (.dxf) for each floor of the project to extract authoritative measurements, add or replace floor drawings, and generate a combined BOQ for validation.'
-                : 'Upload a CAD floor plan (.dxf) for each floor to extract authoritative geometry measurements, inspect plan views, and export measurement takeoffs.'}
-            </p>
           </div>
 
           {allowBoqGeneration ? (
             <div className="flex flex-wrap items-center gap-2">
-              {selectedProjectId && (
-                <Link
-                  to={`/architect/project/${selectedProjectId}`}
-                  className="posh-btn-ghost !min-h-[36px] !px-3 text-xs"
-                  style={{ textDecoration: 'none' }}
+              {anyFloorReady && viewMode === 'workspace' && (
+                <button
+                  type="button"
+                  onClick={() => handleLaunchWizard(1, false)}
+                  className="inline-flex min-h-[28px] items-center gap-1.5 rounded-lg bg-[#f97316] px-3 py-1 text-xs font-bold text-white hover:bg-[#ea580c]"
                 >
+                  <Sparkles size={13} /> Analyze Plan &amp; Configure BOQ
+                </button>
+              )}
+              {selectedProjectId && (
+                <Link to={`/architect/project/${selectedProjectId}`} className="posh-btn-ghost text-xs" style={{ textDecoration: 'none' }}>
                   <FolderOpen size={13} /> Project Overview
                 </Link>
               )}
-              <Link
-                to="/architect/create"
-                className="posh-btn-olive !min-h-[36px] !px-3 text-xs"
-                style={{ textDecoration: 'none' }}
-              >
+              <Link to="/architect/create" className="posh-btn-olive text-xs" style={{ textDecoration: 'none' }}>
                 <Plus size={13} /> New Project
               </Link>
             </div>
@@ -301,34 +587,32 @@ export default function ArchitectDxfTakeoffPage({
         </div>
 
         {allowBoqGeneration ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-            <WorkflowStepPill number="1" label="Architect Login" active={false} done={true} />
-            <WorkflowStepPill number="2" label="Upload Floor DXFs" active={stepStage === 1} done={stepStage > 1} />
-            <WorkflowStepPill number="3" label="Generate Draft BOQ" active={stepStage === 2} done={stepStage > 2} />
-            <WorkflowStepPill number="4" label="Architect Validates BOQ" active={stepStage === 3} done={false} />
-            <WorkflowStepPill number="5" label="Send to Builder" active={false} done={false} />
-            <WorkflowStepPill number="6" label="Architect Review" active={false} done={false} />
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+            <WorkflowStepPill number="1" label="Floor DXF or Rooms" active={stepStage === 1} done={stepStage > 1} />
+            <WorkflowStepPill number="2" label="5-Step Spec Wizard" active={stepStage === 2} done={stepStage > 2} />
+            <WorkflowStepPill number="3" label="Final BOQ, BOM & Abstract" active={viewMode === 'final_boq'} done={Boolean(generatedBoq)} />
+            <WorkflowStepPill number="4" label="Validate & Send to Builder" active={Boolean(generatedBoq)} done={false} />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-            <WorkflowStepPill number="1" label="Upload Floor DXFs" active={!anyFloorUploaded} done={anyFloorUploaded} />
-            <WorkflowStepPill number="2" label="Review & Export Takeoff" active={anyFloorUploaded} done={false} />
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+            <WorkflowStepPill number="1" label="Upload Floor DXFs" active={!anyFloorReady} done={anyFloorReady} />
+            <WorkflowStepPill number="2" label="Review & Export Takeoff" active={anyFloorReady} done={false} />
           </div>
         )}
 
         {!routeProjectId && (
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-2.5 text-xs">
             <label className="font-medium text-ink/75">
               Active Project:
               <select
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
                 disabled={projectsLoading}
-                className="ml-2 rounded-md border border-border bg-white px-2.5 py-1.5 text-xs text-ink"
+                className="ml-2 rounded-md border border-border bg-white px-2.5 py-1 text-xs text-ink"
               >
                 {projects.length === 0 ? (
                   <option value="">
-                    {projectsLoading ? 'Loading projects…' : 'No projects yet — create one below or in Projects'}
+                    {projectsLoading ? 'Loading projects…' : 'No projects yet — create one in Projects'}
                   </option>
                 ) : (
                   projects.map((p) => (
@@ -352,173 +636,12 @@ export default function ArchitectDxfTakeoffPage({
         )}
       </section>
 
-      {/* Floor-by-Floor Upload Selector */}
-      <section className="panel space-y-3 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Building2 size={16} className="text-[#f97316]" />
-            <h2 className="text-sm font-bold text-[#1e293b]">
-              Floor-wise DXF Upload
-            </h2>
-            <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
-              {uploadedFloorsCount} / {floorList.length} floor{floorList.length === 1 ? '' : 's'} uploaded
-            </span>
-          </div>
-          <span className="text-xs text-[#64748b]">
-            {Number(activeProject?.floors_below_ground || 0) > 0
-              ? `${activeProject.floors_below_ground} below ground · `
-              : ''}
-            {Math.max(1, Number(activeProject?.floors_above_ground || 1))} above ground
-          </span>
-        </div>
-
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          {floorList.map((floor) => {
-            const entry = floorTakeoffs[floor.key]
-            const isSelected = activeFloor?.key === floor.key
-            const fileCount = entry?.files?.length || 0
-            const netM3 = Number(entry?.combined?.volume?.net_m3 ?? entry?.combined?.geometry?.volume?.net_m3 ?? 0)
-            const netFt3 = Number(entry?.combined?.volume?.net_ft3 ?? entry?.combined?.geometry?.volume?.net_ft3 ?? 0)
-
-            return (
-              <div
-                key={floor.key}
-                className={`relative rounded-xl border p-3 transition-colors ${
-                  isSelected
-                    ? 'border-[#f97316] bg-orange-50/40 ring-1 ring-[#f97316]'
-                    : fileCount > 0
-                      ? 'border-emerald-200 bg-emerald-50/30 hover:border-emerald-400'
-                      : 'border-border bg-white hover:border-[#1e293b]/30'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveFloorKey(floor.key)
-                    setPendingUpload(null)
-                    setError('')
-                  }}
-                  className="w-full text-left"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-bold text-[#1e293b]">{floor.label}</span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                        fileCount > 1
-                          ? 'bg-amber-100 text-amber-800'
-                          : fileCount === 1
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {fileCount > 1 ? `${fileCount} DXFs` : fileCount === 1 ? 'Uploaded' : 'Pending'}
-                    </span>
-                  </div>
-                  {fileCount > 0 ? (
-                    <div className="mt-1.5 space-y-0.5">
-                      <p className="truncate text-[11px] font-medium text-[#334155]" title={entry.files.join(' + ')}>
-                        {entry.files.join(' + ')}
-                      </p>
-                      <p className="num text-[11px] text-[#64748b]">
-                        Net wall: {netM3.toFixed(2)} m³ ({netFt3.toFixed(1)} ft³)
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="mt-1.5 text-[11px] text-[#94a3b8]">
-                      Click to upload DXF for {floor.label}
-                    </p>
-                  )}
-                </button>
-                {fileCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleClearFloor(floor.key)}
-                    title={`Remove uploaded DXF(s) for ${floor.label}`}
-                    className="mt-2 inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-0.5 text-[10px] font-medium text-red-600 hover:bg-red-50"
-                  >
-                    <Trash2 size={11} /> Clear floor
-                  </button>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* Add vs Replace Prompt Modal / Card */}
-      {pendingUpload && (
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dxf-upload-mode-title"
-          className="rounded-xl border-2 border-amber-400 bg-amber-50 p-5 shadow-md"
-        >
-          <div className="flex items-start gap-3">
-            <AlertCircle size={20} className="mt-0.5 shrink-0 text-amber-700" />
-            <div className="min-w-0 flex-1 space-y-3">
-              <div>
-                <h2 id="dxf-upload-mode-title" className="text-sm font-bold text-[#1e293b]">
-                  {pendingUpload.floorLabel} already has a DXF plan uploaded
-                </h2>
-                <p className="mt-1 text-xs text-[#475569]">
-                  Existing: <strong>{pendingUpload.existingFiles.join(' + ')}</strong>
-                  <br />
-                  New file: <strong>{pendingUpload.file.name}</strong>
-                  <br />
-                  Do you want to <strong>add</strong> this drawing to the existing plan or <strong>replace</strong> the existing plan? BOQ quantities will update accordingly.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void runAnalyzeForFloor({
-                      file: pendingUpload.file,
-                      wallHeight: pendingUpload.wallHeight,
-                      profile: pendingUpload.profile,
-                      floorKey: pendingUpload.floorKey,
-                      mode: 'add',
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-                >
-                  <Plus size={14} /> Add to Existing Plan
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void runAnalyzeForFloor({
-                      file: pendingUpload.file,
-                      wallHeight: pendingUpload.wallHeight,
-                      profile: pendingUpload.profile,
-                      floorKey: pendingUpload.floorKey,
-                      mode: 'replace',
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#f97316] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#ea580c]"
-                >
-                  <Replace size={14} /> Replace Existing Plan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPendingUpload(null)}
-                  className="rounded-md border border-border bg-white px-3.5 py-2 text-xs font-medium text-ink/75 hover:text-ink"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
       {allowBoqGeneration && generatedBoq?.boq && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-4 text-xs text-emerald-900 shadow-sm">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-xs text-emerald-900 shadow-sm">
           <div className="flex items-center gap-2 font-medium">
             <CheckCircle2 size={16} className="shrink-0 text-emerald-700" />
             <span>
-              BOQ v{generatedBoq.boq.version_number} generated from DXF takeoff and saved as{' '}
-              <strong>Pending Architect Validation</strong>.
+              BOQ v{generatedBoq.boq.version_number} saved as <strong>Pending Architect Validation</strong>.
             </span>
           </div>
           <button
@@ -528,62 +651,379 @@ export default function ArchitectDxfTakeoffPage({
                 `/architect/project/${generatedBoq.boq.project_id}/validate-boq?version=${generatedBoq.boq.version_number}`,
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
           >
             Proceed to Validate BOQ <ArrowRight size={14} />
           </button>
         </section>
       )}
 
-      <UploadZone
-        onAnalyze={handleAnalyzeRequest}
-        phase={phase}
-        error={error}
-        selectedFloorLabel={activeFloor?.label || ''}
-        hasExistingFloorPlan={Boolean(activeFloorEntry?.files?.length)}
-        existingFileNames={activeFloorEntry?.files || []}
-        resetKey={`${activeFloor?.key || ''}:${uploadResetCounter}`}
-      />
-
-      {activeResult ? (
-        <ResultsPanel
-          result={activeResult}
-          units={units}
-          onUnitsChange={setUnits}
-          onRequirementsSaved={onRequirementsSaved}
-          initialProjectId={selectedProjectId}
-          activeFloorLabel={activeFloor?.label || ''}
+      {/* FINAL BOQ DASHBOARD VIEW */}
+      {allowBoqGeneration && viewMode === 'final_boq' && boqStudioReport ? (
+        <FinalBoqDashboard
+          report={boqStudioReport}
+          unitSystem={unitSystem}
+          projectId={selectedProjectId}
           floorList={floorList}
-          floorTakeoffs={floorTakeoffs}
-          allowBoqGeneration={allowBoqGeneration}
-          onBoqGenerated={(res) => {
+          floor3DData={floor3DData}
+          floorPlansByKey={floorPlansByKey}
+          rowOverrides={rowOverrides}
+          setRowOverrides={setRowOverrides}
+          onBackToWorkspace={() => setViewMode('workspace')}
+          onOpenStep={(stepNum) => handleLaunchWizard(stepNum, true)}
+          onBoqPublished={(res) => {
             setGeneratedBoq(res)
-            if (res?.boq?.project_id) {
-              setSelectedProjectId(res.boq.project_id)
-            }
+            if (res?.boq?.project_id) setSelectedProjectId(res.boq.project_id)
           }}
         />
-      ) : allowBoqGeneration && anyFloorUploaded && fallbackCombinedResult ? (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-border bg-white px-5 py-4 text-xs text-[#64748b] shadow-sm">
-            No DXF uploaded yet for <strong>{activeFloor?.label}</strong>. Upload a drawing above for this floor, or generate a combined BOQ below from the {uploadedFloorsCount} uploaded floor{uploadedFloorsCount === 1 ? '' : 's'}.
-          </div>
-          <PushToBoqPanel
-            result={fallbackCombinedResult}
-            onRequirementsSaved={onRequirementsSaved}
-            initialProjectId={selectedProjectId}
-            activeFloorLabel={activeFloor?.label || ''}
-            floorList={floorList}
-            floorTakeoffs={floorTakeoffs}
-            onBoqGenerated={(res) => {
-              setGeneratedBoq(res)
-              if (res?.boq?.project_id) {
-                setSelectedProjectId(res.boq.project_id)
-              }
-            }}
-          />
-        </div>
-      ) : null}
+      ) : (
+        <>
+          {/* Floor-wise Switcher + Add Floor + Per-Floor Structural Controls */}
+          <section className="panel space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Building2 size={16} className="text-[#f97316]" />
+                <h2 className="text-sm font-bold text-[#1e293b]">Floors &amp; Geometry</h2>
+                <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
+                  {uploadedFloorsCount} / {floorList.length} ready
+                </span>
+              </div>
+              {allowBoqGeneration && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={handleAddFloor} className="posh-btn-ghost text-xs">
+                    <Plus size={12} /> Add Floor
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!anyFloorReady}
+                    onClick={() => handleLaunchWizard(1, false)}
+                    className="inline-flex min-h-[28px] items-center gap-1.5 rounded-lg bg-[#f97316] px-3 py-1 text-xs font-bold text-white hover:bg-[#ea580c] disabled:opacity-40"
+                  >
+                    <Sparkles size={12} /> Analyze Plan
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {floorList.map((floor, idx) => {
+                const entry = floorTakeoffs[floor.key]
+                const rooms = manualRoomsMap[floor.key] || []
+                const meta = floorMetaMap[floor.key] || createDefaultFloorMeta(floor, idx)
+                const isSelected = activeFloor?.key === floor.key
+                const fileCount = entry?.files?.length || 0
+                const hasGeom = fileCount > 0 || rooms.length > 0
+
+                return (
+                  <div
+                    key={floor.key}
+                    className={`rounded-xl border p-2.5 transition-colors ${
+                      isSelected
+                        ? 'border-[#f97316] bg-orange-50/40 ring-1 ring-[#f97316]'
+                        : hasGeom
+                          ? 'border-emerald-200 bg-emerald-50/30'
+                          : 'border-border bg-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveFloorKey(floor.key)
+                        setPendingUpload(null)
+                        setError('')
+                      }}
+                      className="w-full text-left"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1e293b]">
+                          <span className={`h-2 w-2 rounded-full ${hasGeom ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                          {floor.label}{meta.isTerrace ? ' (Terrace)' : ''}
+                        </span>
+                        <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-bold text-[#475569]">
+                          {fileCount > 0 ? `${fileCount} DXF` : rooms.length > 0 ? `${rooms.length} rm` : 'Empty'}
+                        </span>
+                      </div>
+                    </button>
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      {fileCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearFloor(floor.key)}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-red-600 hover:underline"
+                        >
+                          <Trash2 size={10} /> Clear DXF
+                        </button>
+                      )}
+                      {floor.isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomFloor(floor.key)}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-red-600 hover:underline"
+                        >
+                          Remove Floor
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Per-Floor Structural Parameters (Architect) */}
+            {allowBoqGeneration && activeFloor && (
+              <div className="grid gap-3 rounded-lg border border-border bg-[#f8fafc] p-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1e293b] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeFloorMeta.isTerrace)}
+                    onChange={(e) => updateFloorMeta(activeFloor.key, { isTerrace: e.target.checked })}
+                    className="accent-[#f97316]"
+                  />
+                  Terrace / Roof Floor
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1e293b] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeFloorMeta.hasStaircase)}
+                    onChange={(e) => updateFloorMeta(activeFloor.key, { hasStaircase: e.target.checked })}
+                    className="accent-[#f97316]"
+                  />
+                  Staircase in Plan
+                </label>
+                <div>
+                  <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                    Wall Height ({unitSystem === 'metric' ? 'm' : 'ft'})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="1.5"
+                    value={Number((Number(activeFloorMeta.wallHeightM || 3.05) * wallLenFactor).toFixed(2))}
+                    onChange={(e) =>
+                      updateFloorMeta(activeFloor.key, {
+                        wallHeightM: Math.max(1.5, Number(e.target.value) / wallLenFactor),
+                      })
+                    }
+                    className="num w-full rounded border border-border bg-white px-2 py-1 text-xs"
+                  />
+                </div>
+                {activeFloor.key === lowestNonTerraceFloorKey ? (
+                  <div>
+                    <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                      Plinth Height ({unitSystem === 'metric' ? 'm' : 'ft'})
+                    </label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0"
+                      value={Number((Number(activeFloorMeta.plinthHeightM || 0.61) * wallLenFactor).toFixed(2))}
+                      onChange={(e) =>
+                        updateFloorMeta(activeFloor.key, {
+                          plinthHeightM: Math.max(0, Number(e.target.value) / wallLenFactor),
+                        })
+                      }
+                      className="num w-full rounded border border-border bg-white px-2 py-1 text-xs"
+                    />
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-[#94a3b8]">Plinth height applies to Ground Floor</div>
+                )}
+                <div>
+                  <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                    Ext Wall (mm)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="Auto from DXF"
+                    value={activeFloorMeta.extWallMm}
+                    onChange={(e) => updateFloorMeta(activeFloor.key, { extWallMm: e.target.value })}
+                    className="num w-full rounded border border-border bg-white px-2 py-1 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                    Int Wall (mm)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="Auto from DXF"
+                    value={activeFloorMeta.intWallMm}
+                    onChange={(e) => updateFloorMeta(activeFloor.key, { intWallMm: e.target.value })}
+                    className="num w-full rounded border border-border bg-white px-2 py-1 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Mode Switcher: CAD Upload vs Manual Room Builder */}
+            {allowBoqGeneration && (
+              <div className="inline-flex rounded-lg border border-border bg-[#f8fafc] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setInputMode('dxf')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
+                    inputMode === 'dxf' ? 'bg-[#1e293b] text-white' : 'text-[#64748b] hover:text-[#1e293b]'
+                  }`}
+                >
+                  <FileUp size={12} /> CAD DXF Upload
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode('manual')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
+                    inputMode === 'manual' ? 'bg-[#1e293b] text-white' : 'text-[#64748b] hover:text-[#1e293b]'
+                  }`}
+                >
+                  <LayoutGrid size={12} /> Manual Room Builder
+                </button>
+              </div>
+            )}
+          </section>
+
+          {/* Add vs Replace Prompt */}
+          {pendingUpload && (
+            <section
+              role="dialog"
+              aria-modal="true"
+              className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 shadow-md"
+            >
+              <div className="flex items-start gap-3">
+                <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-700" />
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <h2 className="text-sm font-bold text-[#1e293b]">
+                    {pendingUpload.floorLabel} already has a DXF plan uploaded
+                  </h2>
+                  <p className="text-xs text-[#475569]">
+                    Existing: <strong>{pendingUpload.existingFiles.join(' + ')}</strong> · New: <strong>{pendingUpload.file.name}</strong>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void runAnalyzeForFloor({ ...pendingUpload, mode: 'add' })}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                    >
+                      <Plus size={13} /> Add to Existing Plan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void runAnalyzeForFloor({ ...pendingUpload, mode: 'replace' })}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[#f97316] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#ea580c]"
+                    >
+                      <Replace size={13} /> Replace Existing Plan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingUpload(null)}
+                      className="posh-btn-ghost text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Active Input Mode */}
+          {inputMode === 'manual' && allowBoqGeneration ? (
+            <ManualRoomBuilderPanel
+              floorLabel={activeFloor?.label || 'Floor'}
+              rooms={activeRooms}
+              unitSystem={unitSystem}
+              onAddRoom={handleAddRoom}
+              onRemoveRoom={handleRemoveRoom}
+            />
+          ) : (
+            <UploadZone
+              onAnalyze={handleAnalyzeRequest}
+              phase={phase}
+              error={error}
+              selectedFloorLabel={activeFloor?.label || ''}
+              hasExistingFloorPlan={Boolean(activeFloorEntry?.files?.length)}
+              existingFileNames={activeFloorEntry?.files || []}
+              resetKey={`${activeFloor?.key || ''}:${uploadResetCounter}`}
+            />
+          )}
+
+          {/* Side-by-Side 2D Plan & 3D Building Preview */}
+          {(displayed2DPlan || floor3DData.length > 0) && (
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+              <PlanView plan={displayed2DPlan} fileName={activeFloor?.label || 'floor-plan'} />
+              <Building3DView floors={floor3DData} />
+            </div>
+          )}
+
+          {/* Existing Full DXF Results Panel (preserved 100% for both Architect & Builder) */}
+          {activeResult ? (
+            <ResultsPanel
+              result={activeResult}
+              units={unitSystem}
+              onUnitsChange={setUnitSystem}
+              onRequirementsSaved={onRequirementsSaved}
+              initialProjectId={selectedProjectId}
+              activeFloorLabel={activeFloor?.label || ''}
+              floorList={floorList}
+              floorTakeoffs={floorTakeoffs}
+              allowBoqGeneration={allowBoqGeneration}
+              onBoqGenerated={(res) => {
+                setGeneratedBoq(res)
+                if (res?.boq?.project_id) setSelectedProjectId(res.boq.project_id)
+              }}
+            />
+          ) : allowBoqGeneration && anyFloorReady && fallbackCombinedResult ? (
+            <PushToBoqPanel
+              result={fallbackCombinedResult}
+              onRequirementsSaved={onRequirementsSaved}
+              initialProjectId={selectedProjectId}
+              activeFloorLabel={activeFloor?.label || ''}
+              floorList={floorList}
+              floorTakeoffs={floorTakeoffs}
+              onBoqGenerated={(res) => {
+                setGeneratedBoq(res)
+                if (res?.boq?.project_id) setSelectedProjectId(res.boq.project_id)
+              }}
+            />
+          ) : null}
+        </>
+      )}
+
+      {/* 5-Step Guided BOQ Configuration Wizard */}
+      {allowBoqGeneration && (
+        <BoqStudioWizard
+          open={wizardState.open}
+          initialStep={wizardState.step}
+          singleStepMode={wizardState.singleStep}
+          unitSystem={unitSystem}
+          allRooms={allRooms}
+          floorList={floorList.filter((f) => !(floorMetaMap[f.key]?.isTerrace))}
+          tankSizing={tankSizing}
+          openings={openings}
+          setOpenings={setOpenings}
+          tanks={tanks || createDefaultTankConfig(tankSizing)}
+          setTanks={(updater) =>
+            setTanks((prev) => {
+              const base = prev || createDefaultTankConfig(tankSizing)
+              return typeof updater === 'function' ? updater(base) : updater
+            })
+          }
+          specs={specs || createDefaultSpecs(allRooms)}
+          setSpecs={(updater) =>
+            setSpecs((prev) => {
+              const base = prev || createDefaultSpecs(allRooms)
+              return typeof updater === 'function' ? updater(base) : updater
+            })
+          }
+          brands={brands}
+          setBrands={setBrands}
+          finishCosts={finishCosts}
+          setFinishCosts={setFinishCosts}
+          onClose={() => setWizardState((w) => ({ ...w, open: false }))}
+          onComplete={() => {
+            setWizardState((w) => ({ ...w, open: false }))
+            setViewMode('final_boq')
+          }}
+        />
+      )}
     </div>
   )
 }

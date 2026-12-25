@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { Loader2 } from 'lucide-react'
 import { AuthProvider, RequireAuth, useAuth } from './platform/auth/AuthContext.jsx'
+import { WorkspacePreferencesProvider } from './platform/context/WorkspacePreferencesContext.jsx'
 import { getRoleHomePath } from './platform/rolePaths.js'
 
 const PlatformAppRoutes = lazy(() => import('./platform/PlatformAppRoutes.jsx'))
@@ -77,7 +78,9 @@ function AppRouterShell() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppRouterShell />
+      <WorkspacePreferencesProvider>
+        <AppRouterShell />
+      </WorkspacePreferencesProvider>
     </AuthProvider>
   )
 }

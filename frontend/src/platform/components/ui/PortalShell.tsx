@@ -11,8 +11,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Package,
   ShieldCheck,
+  Sun,
   TrendingUp,
   UserCheck,
   UserPlus,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "../../../components/BrandLogo.jsx";
 import { useAuth } from "../../auth/AuthContext";
+import { useWorkspacePreferences } from "../../context/WorkspacePreferencesContext.jsx";
 import { HeaderSearchForm } from "./HeaderSearchForm";
 import { BuildOHubOrderLink } from "./BuildOHubOrderLink";
 
@@ -198,6 +201,7 @@ export function PortalShell({
   children,
 }: PortalShellProps) {
   const { user, logout } = useAuth();
+  const { unitSystem, setUnitSystem, theme, toggleTheme } = useWorkspacePreferences();
   const location = useLocation();
   const navigate = useNavigate();
   const drawerId = useId();
@@ -484,6 +488,45 @@ export function PortalShell({
               </div>
 
               <div className="order-2 flex flex-wrap items-center gap-2 lg:order-2">
+                <div
+                  className="inline-flex items-center rounded-lg border border-[#1e293b]/15 bg-[#f8fafc] p-0.5 text-[11px] font-semibold"
+                  role="group"
+                  aria-label="Global measurement unit system"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setUnitSystem("imperial_ftin")}
+                    className={`rounded-md px-2 py-1 transition-colors ${
+                      unitSystem === "imperial_ftin"
+                        ? "bg-[#1e293b] text-white"
+                        : "text-[#64748b] hover:text-[#1e293b]"
+                    }`}
+                    title="Architectural Feet-Inches (ft-in, cft, sft)"
+                  >
+                    ft-in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUnitSystem("metric")}
+                    className={`rounded-md px-2 py-1 transition-colors ${
+                      unitSystem === "metric"
+                        ? "bg-[#1e293b] text-white"
+                        : "text-[#64748b] hover:text-[#1e293b]"
+                    }`}
+                    title="Metric (m, mm, cum, sqm)"
+                  >
+                    m-mm
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                  title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#1e293b]/15 bg-[#f8fafc] text-[#1e293b] transition-colors hover:border-[#f97316] hover:text-[#f97316]"
+                >
+                  {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+                </button>
                 <BuildOHubOrderLink compactOnMobile />
                 {headerActions}
               </div>

@@ -6,13 +6,17 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, File, Form, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from planohub.core.config import get_boq_upload_max_bytes, get_upload_root
 from planohub.core.exceptions import PlatformError
 from planohub.core.security import get_current_user
 from planohub.core.uploads import read_upload_with_limit, save_bytes_unique
 from planohub.modules.boq import service
+from planohub.modules.boq.export_report import (
+    generate_boq_studio_excel,
+    generate_boq_studio_pdf,
+)
 from planohub.modules.boq.parser import parse_boq_file
 
 ALLOWED_MIME_TYPES = {
@@ -81,6 +85,30 @@ def _build_boq_router(prefix: str, *, include_parse: bool, include_get_root: boo
     r = APIRouter(prefix=prefix, tags=["boq"])
 
     if include_parse:
+        @r.post("/export/excel")
+        async def export_boq_excel(
+            body: dict[str, Any] = Body(...),
+            _user: dict[str, Any] = Depends(get_current_user),
+        ):
+            data, filename = generate_boq_studio_excel(body)
+            return Response(
+                content=data,
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+
+        @r.post("/export/pdf")
+        async def export_boq_pdf(
+            body: dict[str, Any] = Body(...),
+            _user: dict[str, Any] = Depends(get_current_user),
+        ):
+            data, filename = generate_boq_studio_pdf(body)
+            return Response(
+                content=data,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+
         @r.post("/parse")
         async def parse_boq(
             boq: UploadFile | None = File(default=None),
