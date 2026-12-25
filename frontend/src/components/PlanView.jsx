@@ -75,19 +75,35 @@ export default function PlanView({
   const r = vb.w / 110                  // opening marker radius
   const Y = (y) => -y
 
-  function toSvg(e) {
-    const box = svgRef.current.getBoundingClientRect()
-    return {
-      x: vb.x + ((e.clientX - box.left) / box.width) * vb.w,
-      y: vb.y + ((e.clientY - box.top) / box.height) * vb.h,
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return undefined
+
+    const handleNativeWheel = (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const f = e.deltaY < 0 ? 0.85 : 1 / 0.85
+      const box = svg.getBoundingClientRect()
+      if (!box.width || !box.height) return
+      const rx = (e.clientX - box.left) / box.width
+      const ry = (e.clientY - box.top) / box.height
+      setVb((v) => {
+        const px = v.x + rx * v.w
+        const py = v.y + ry * v.h
+        return {
+          x: px - (px - v.x) * f,
+          y: py - (py - v.y) * f,
+          w: v.w * f,
+          h: v.h * f,
+        }
+      })
     }
-  }
-  function onWheel(e) {
-    e.preventDefault()
-    const f = e.deltaY < 0 ? 0.85 : 1 / 0.85
-    const p = toSvg(e)
-    setVb((v) => ({ x: p.x - (p.x - v.x) * f, y: p.y - (p.y - v.y) * f, w: v.w * f, h: v.h * f }))
-  }
+
+    svg.addEventListener('wheel', handleNativeWheel, { passive: false })
+    return () => {
+      svg.removeEventListener('wheel', handleNativeWheel)
+    }
+  }, [])
   function onDown(e) { drag.current = { cx: e.clientX, cy: e.clientY, vb } }
   function onMove(e) {
     if (!drag.current) return
@@ -217,8 +233,9 @@ export default function PlanView({
         ref={svgRef}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         className="block h-[460px] w-full cursor-grab bg-paper/40 active:cursor-grabbing"
+        style={{ touchAction: 'none', overscrollBehavior: 'contain' }}
         preserveAspectRatio="xMidYMid meet"
-        onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove}
+        onMouseDown={onDown} onMouseMove={onMove}
         onMouseUp={onUp} onMouseLeave={onUp}
       >
         {/* drawing line work */}

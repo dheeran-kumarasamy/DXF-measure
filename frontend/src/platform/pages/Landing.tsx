@@ -39,7 +39,7 @@ const ARCHITECT_FEATURES = [
   },
   {
     title: "One-Click BOQ Generation",
-    body: "Maps wall and opening schedules into imperial or metric SOR draft BOQ line items per project.",
+    body: "Maps wall and opening schedules into imperial or metric SOR BOQ line items per project.",
   },
   {
     title: "Validation Gate Control",
@@ -494,7 +494,7 @@ export default function Landing() {
               <div className="panel p-4 space-y-2.5">
                 {[
                   ["1. Architect Sign-In & Project", "Ready"],
-                  ["2. DXF Geometry Takeoff → Draft BOQ", "Verified"],
+                  ["2. DXF Geometry Takeoff → BOQ", "Verified"],
                   ["3. Architect Validation Gate", "Enforced"],
                   ["4. Builder Quote & Architect Review", "Audited"],
                 ].map(([step, badge]) => (
@@ -537,7 +537,7 @@ export default function Landing() {
                   1-Click
                 </div>
                 <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#64748b]">
-                  DXF to Draft BOQ
+                  DXF to BOQ
                 </div>
               </div>
               <div>
