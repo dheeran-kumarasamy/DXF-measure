@@ -58,7 +58,40 @@ export default function PlanView({
   const drag = useRef(null)
   useEffect(() => { setVb(init) }, [init])
 
-  if (!plan || !bounds || !vb) {
+  const hasRenderablePlan = Boolean(plan && bounds && vb)
+
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return undefined
+
+    const handleNativeWheel = (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const f = e.deltaY < 0 ? 0.85 : 1 / 0.85
+      const box = svg.getBoundingClientRect()
+      if (!box.width || !box.height) return
+      const rx = (e.clientX - box.left) / box.width
+      const ry = (e.clientY - box.top) / box.height
+      setVb((v) => {
+        if (!v) return v
+        const px = v.x + rx * v.w
+        const py = v.y + ry * v.h
+        return {
+          x: px - (px - v.x) * f,
+          y: py - (py - v.y) * f,
+          w: v.w * f,
+          h: v.h * f,
+        }
+      })
+    }
+
+    svg.addEventListener('wheel', handleNativeWheel, { passive: false })
+    return () => {
+      svg.removeEventListener('wheel', handleNativeWheel)
+    }
+  }, [hasRenderablePlan])
+
+  if (!hasRenderablePlan) {
     return (
       <div className="rounded-xl border border-border bg-white p-5 text-sm text-ink/50 shadow-sm">
         No drawing geometry to display.
@@ -75,35 +108,6 @@ export default function PlanView({
   const r = vb.w / 110                  // opening marker radius
   const Y = (y) => -y
 
-  useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return undefined
-
-    const handleNativeWheel = (e) => {
-      e.preventDefault()
-      e.stopPropagation()
-      const f = e.deltaY < 0 ? 0.85 : 1 / 0.85
-      const box = svg.getBoundingClientRect()
-      if (!box.width || !box.height) return
-      const rx = (e.clientX - box.left) / box.width
-      const ry = (e.clientY - box.top) / box.height
-      setVb((v) => {
-        const px = v.x + rx * v.w
-        const py = v.y + ry * v.h
-        return {
-          x: px - (px - v.x) * f,
-          y: py - (py - v.y) * f,
-          w: v.w * f,
-          h: v.h * f,
-        }
-      })
-    }
-
-    svg.addEventListener('wheel', handleNativeWheel, { passive: false })
-    return () => {
-      svg.removeEventListener('wheel', handleNativeWheel)
-    }
-  }, [])
   function onDown(e) { drag.current = { cx: e.clientX, cy: e.clientY, vb } }
   function onMove(e) {
     if (!drag.current) return
