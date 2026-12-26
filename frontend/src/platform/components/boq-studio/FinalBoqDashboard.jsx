@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   Box,
+  Calculator,
   CheckCircle2,
   Download,
   Droplets,
@@ -22,6 +24,8 @@ import TableWrapper from '../TableWrapper'
 import PlanView from '../../../components/PlanView.jsx'
 import Building3DView from '../../../components/Building3DView.jsx'
 import {
+  CALCULATION_BASIS_ITEMS,
+  IS_CODE_CATALOG,
   convertQtyFromDisplayToMetric,
   convertQtyToDisplay,
   convertRateFromDisplayToMetric,
@@ -57,9 +61,11 @@ export default function FinalBoqDashboard({
   setRowOverrides,
   onBackToWorkspace,
   onOpenStep,
+  onOpenISCodes,
+  layerRoles = {},
   onBoqPublished,
 }) {
-  const [activeTab, setActiveTab] = useState('boq') // 'boq' | 'bom' | 'abstract'
+  const [activeTab, setActiveTab] = useState('boq') // 'boq' | 'detailed' | 'bom' | 'abstract'
   const [showPlanModal, setShowPlanModal] = useState(false)
   const [previewFloorKey, setPreviewFloorKey] = useState(floorList[0]?.key || '')
   const [exporting, setExporting] = useState('') // 'excel' | 'pdf' | ''
@@ -103,6 +109,7 @@ export default function FinalBoqDashboard({
           rate: Number(rateDisp.toFixed(2)),
           amount: row.amount,
           isEstimatedRebar: Boolean(row.isEstimatedRebar),
+          formulaTrace: row.formulaTrace || '',
         }
       }),
       bom: (report.bom || []).map((m) => {
@@ -117,6 +124,11 @@ export default function FinalBoqDashboard({
       }),
       abstract: report.abstract || [],
       openings: report.openings || [],
+      levels: report.levels || null,
+      structuralDesign: report.structuralDesign || null,
+      structuralSchedules: report.structuralSchedules || null,
+      isCodes: IS_CODE_CATALOG,
+      calculationBasis: CALCULATION_BASIS_ITEMS,
       materialSpecification: guidance.materialSpecification,
       brandGuidance: guidance.brandGuidance,
     }
@@ -207,6 +219,13 @@ export default function FinalBoqDashboard({
     }))
   }
 
+  function updateDescription(row, text) {
+    setRowOverrides((prev) => ({
+      ...prev,
+      [row.id]: { ...(prev[row.id] || {}), description: text },
+    }))
+  }
+
   function resetRow(rowId) {
     setRowOverrides((prev) => {
       const next = { ...prev }
@@ -279,6 +298,7 @@ export default function FinalBoqDashboard({
           <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-[#f8fafc] p-0.5">
             {[
               { id: 'boq', label: 'Final BOQ', icon: FileSpreadsheet },
+              { id: 'detailed', label: 'Detailed Estimate', icon: Calculator },
               { id: 'bom', label: `Bill of Materials (${report.bom.length})`, icon: Layers },
               { id: 'abstract', label: 'Floor-wise Abstract', icon: IndianRupee },
             ].map((tab) => {
@@ -318,6 +338,11 @@ export default function FinalBoqDashboard({
             <button type="button" onClick={() => onOpenStep(5)} className="posh-btn-ghost text-xs">
               <IndianRupee size={12} /> Basic Costs
             </button>
+            {onOpenISCodes && (
+              <button type="button" onClick={onOpenISCodes} className="posh-btn-ghost text-xs">
+                <BookOpen size={12} /> IS Codes &amp; Basis
+              </button>
+            )}
           </div>
         </div>
 
@@ -397,7 +422,13 @@ export default function FinalBoqDashboard({
                             )}
                           </td>
                           <td className="px-3 py-2 text-[#1e293b]">
-                            <div>{row.description}</div>
+                            <input
+                              type="text"
+                              aria-label={`${row.slNo} description`}
+                              value={row.description}
+                              onChange={(e) => updateDescription(row, e.target.value)}
+                              className="w-full min-w-[260px] rounded border border-transparent bg-transparent px-1 py-0.5 text-xs hover:border-border focus:border-[#f97316] focus:bg-white focus:outline-none"
+                            />
                             {row.isEstimatedRebar && (
                               <span className="mt-0.5 inline-flex rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                                 Estimated (not BBS) — use BBS Schedule (DXF) for actual bar cutting
@@ -451,6 +482,46 @@ export default function FinalBoqDashboard({
                   <td className="num px-3 py-2.5 text-right text-sm text-[#fdba74]">{fmtINR(report.grandTotal)}</td>
                 </tr>
               </tfoot>
+            </table>
+          </TableWrapper>
+        </section>
+      )}
+
+      {/* Tab: Detailed Estimate (Formula Trace) */}
+      {activeTab === 'detailed' && (
+        <section className="panel overflow-hidden">
+          <div className="border-b border-border px-4 py-2.5 text-xs text-[#64748b]">
+            Formula-trace measurement sheet across all active floors ({report.items.length} items). Stored canonically in Metric.
+          </div>
+          <TableWrapper freezeFirstColumn={false}>
+            <table className="w-full min-w-[820px] text-left text-xs">
+              <thead className="bg-[#1e293b] text-[10px] font-bold uppercase tracking-wider text-white">
+                <tr>
+                  <th className="px-3 py-2">Sl.No</th>
+                  <th className="px-3 py-2">Section</th>
+                  <th className="px-3 py-2">Item</th>
+                  <th className="px-3 py-2">Formula / Calculation Basis</th>
+                  <th className="px-3 py-2 text-right">Qty</th>
+                  <th className="px-3 py-2">Unit</th>
+                  <th className="px-3 py-2 text-right">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {report.items.map((row) => {
+                  const qConv = convertQtyToDisplay(row.qtyMetric, row.metricUnit, unitSystem)
+                  return (
+                    <tr key={`det-${row.id}`} className="hover:bg-[#f8fafc]">
+                      <td className="num px-3 py-1.5 font-semibold text-[#475569]">{row.slNo}</td>
+                      <td className="px-3 py-1.5 text-[#64748b] whitespace-nowrap">{row.section}</td>
+                      <td className="px-3 py-1.5 text-[#1e293b]">{row.description}</td>
+                      <td className="num px-3 py-1.5 text-[11px] text-[#0284c7]">{row.formulaTrace || '—'}</td>
+                      <td className="num px-3 py-1.5 text-right font-bold">{qConv.qty.toFixed(2)}</td>
+                      <td className="num px-3 py-1.5 text-[#475569]">{qConv.unit}</td>
+                      <td className="num px-3 py-1.5 text-right font-bold">{fmtINR(row.amount)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
             </table>
           </TableWrapper>
         </section>
@@ -583,7 +654,13 @@ export default function FinalBoqDashboard({
             </div>
             <div className="grid flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
               <PlanView plan={previewPlan} fileName={report.projectName} />
-              <Building3DView floors={floor3DData} />
+              <Building3DView
+                floors={floor3DData}
+                levels={report.levels}
+                structuralDesign={report.structuralDesign}
+                tanks={report.tanks}
+                layerRoles={layerRoles}
+              />
             </div>
           </div>
         </div>

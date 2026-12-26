@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import re
+import textwrap
 from typing import Any
 
 import openpyxl
@@ -198,6 +199,75 @@ def generate_boq_studio_excel(payload: dict[str, Any]) -> tuple[bytes, str]:
             ])
         _autofit(ws_op, [22, 18, 14, 12, 12, 11, 11, 9])
 
+    # Sheet 7: Detailed Estimate (Formula Trace)
+    ws_det = wb.create_sheet("Detailed Estimate")
+    ws_det.append(["Sl.No", "Section", "Description", "Formula / Calculation Basis", "Qty", "Unit", "Amount (INR)"])
+    for c in ws_det[1]:
+        c.fill = SLATE_FILL
+        c.font = HEADER_FONT
+    for row in items:
+        ws_det.append([
+            row.get("slNo", ""),
+            row.get("section", ""),
+            row.get("description", ""),
+            row.get("formulaTrace", ""),
+            float(row.get("qty") or 0),
+            row.get("unit", ""),
+            float(row.get("amount") or 0),
+        ])
+        r = ws_det.max_row
+        ws_det.cell(r, 5).number_format = "#,##0.00"
+        ws_det.cell(r, 7).number_format = INR_FMT
+    _autofit(ws_det, [8, 22, 48, 36, 12, 8, 16])
+
+    # Sheet 8: Levels & Structure Basis
+    levels = payload.get("levels") or {}
+    sd = payload.get("structuralDesign") or {}
+    if levels or sd:
+        ws_ls = wb.create_sheet("Levels & Structure")
+        ws_ls.append(["Group", "Parameter", "Value"])
+        for c in ws_ls[1]:
+            c.fill = SLATE_FILL
+            c.font = HEADER_FONT
+        for k, v in levels.items():
+            ws_ls.append(["Levels (m)", k, v])
+        for k, v in sd.items():
+            ws_ls.append(["Structure", k, str(v)])
+        _autofit(ws_ls, [18, 28, 36])
+
+    # Sheet 9: Structural Schedules
+    sched = payload.get("structuralSchedules") or {}
+    if sched and any(sched.get(k) for k in ("footings", "columns", "beams", "slabs")):
+        ws_sc = wb.create_sheet("Structural Schedule")
+        ws_sc.append(["Category", "Mark", "Size / Thickness", "Count / Length / Area", "Est. Concrete (m3)"])
+        for c in ws_sc[1]:
+            c.fill = SLATE_FILL
+            c.font = HEADER_FONT
+        for f in sched.get("footings") or []:
+            ws_sc.append([f.get("type", "Footing"), f.get("mark", ""), f.get("size", ""), f"{f.get('count', 0)} nos", float(f.get("rccM3") or 0)])
+        for c_row in sched.get("columns") or []:
+            ws_sc.append(["Column", c_row.get("mark", ""), c_row.get("size", ""), f"{c_row.get('count', 0)} nos", float(c_row.get("rccM3") or 0)])
+        for b in sched.get("beams") or []:
+            ws_sc.append(["Beam", b.get("mark", ""), b.get("size", ""), f"{b.get('lengthM', 0)} m", float(b.get("rccM3") or 0)])
+        for sl in sched.get("slabs") or []:
+            ws_sc.append(["Slab", sl.get("mark", ""), f"{sl.get('thicknessMm', 0)} mm", f"{sl.get('areaM2', 0)} m2", float(sl.get("rccM3") or 0)])
+        _autofit(ws_sc, [16, 18, 26, 22, 18])
+
+    # Sheet 10: IS Codes & Calculation Basis
+    is_codes = payload.get("isCodes") or []
+    calc_basis = payload.get("calculationBasis") or []
+    if is_codes or calc_basis:
+        ws_is = wb.create_sheet("IS Codes & Basis")
+        ws_is.append(["Category / Topic", "Code / Parameter", "Title / Calculation Basis"])
+        for c in ws_is[1]:
+            c.fill = SLATE_FILL
+            c.font = HEADER_FONT
+        for row in is_codes:
+            ws_is.append([row.get("cat", ""), row.get("code", ""), row.get("title", "")])
+        for b in calc_basis:
+            ws_is.append(["Calculation Basis", b.get("topic", ""), b.get("rule", "")])
+        _autofit(ws_is, [34, 24, 72])
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue(), f"{safe_filename(project_name)}.xlsx"
@@ -253,20 +323,20 @@ def generate_boq_studio_pdf(payload: dict[str, Any]) -> tuple[bytes, str]:
 
     y = draw_boq_header(page, y)
     for row in items:
-        if y > page_h - 46:
+        desc_lines = textwrap.wrap(str(row.get("description") or ""), width=78) or [""]
+        row_h = max(13, len(desc_lines) * 9.5 + 3)
+        if y + row_h > page_h - 42:
             page, y = new_page("Final Bill of Quantities (continued)")
             y = draw_boq_header(page, y)
-        desc = str(row.get("description") or "")
-        if len(desc) > 84:
-            desc = desc[:81] + "..."
         page.insert_text((margin + 4, y + 9), str(row.get("slNo") or ""), fontsize=6.8, fontname="helv", color=(0.28, 0.33, 0.41))
         page.insert_text((margin + 36, y + 9), str(row.get("section") or "")[:20], fontsize=6.8, fontname="helv", color=(0.28, 0.33, 0.41))
-        page.insert_text((margin + 136, y + 9), desc, fontsize=6.8, fontname="helv", color=(0.12, 0.16, 0.23))
+        for li, dline in enumerate(desc_lines):
+            page.insert_text((margin + 136, y + 9 + li * 9.5), dline, fontsize=6.8, fontname="helv", color=(0.12, 0.16, 0.23))
         page.insert_text((margin + 516, y + 9), str(row.get("unit") or ""), fontsize=6.8, fontname="helv", color=(0.28, 0.33, 0.41))
         page.insert_text((margin + 556, y + 9), f"{float(row.get('qty') or 0):,.2f}", fontsize=6.8, fontname="helv", color=(0.12, 0.16, 0.23))
         page.insert_text((margin + 618, y + 9), f"{float(row.get('rate') or 0):,.2f}", fontsize=6.8, fontname="helv", color=(0.12, 0.16, 0.23))
         page.insert_text((margin + 694, y + 9), _fmt_inr(row.get("amount")), fontsize=6.8, fontname="hebo", color=(0.12, 0.16, 0.23))
-        y += 13
+        y += row_h
         page.draw_line(pymupdf.Point(margin, y), pymupdf.Point(page_w - margin, y), color=(0.91, 0.93, 0.96), width=0.4)
 
     # Consolidated BOM & Floor-wise Abstract page
@@ -310,6 +380,48 @@ def generate_boq_studio_pdf(payload: dict[str, Any]) -> tuple[bytes, str]:
                 page, y = new_page("Brand Guidance (continued)")
             page.insert_text((margin, y + 8), line[:115], fontsize=7.5, fontname="helv", color=(0.28, 0.33, 0.41))
             y += 12
+
+    # Levels, Structure & Detailed Formula Trace page
+    sd = payload.get("structuralDesign") or {}
+    if sd:
+        page, y = new_page("Structural Design Basis & Detailed Formula Trace")
+        summary_line = (
+            f"Auto Structural: {sd.get('autoEnabled', True)} | Usage: {sd.get('liveLoadKnM2', 2)} kN/m2 | "
+            f"Foundation: {sd.get('foundationType', 'Isolated Footing')} ({sd.get('foundationSummary', '')}) | "
+            f"Concrete: {sd.get('concreteGrade', 'M20')} | Steel: {sd.get('steelGrade', 'Fe500D')} ({sd.get('steelKgPerM3', '')} kg/m3)"
+        )
+        page.insert_text((margin, y + 8), summary_line[:135], fontsize=7.2, fontname="hebo", color=(0.12, 0.16, 0.23))
+        y += 18
+        for row in items:
+            if y > page_h - 42:
+                page, y = new_page("Detailed Formula Trace (continued)")
+            trace = str(row.get("formulaTrace") or "-")
+            page.insert_text((margin + 4, y + 8), str(row.get("slNo") or ""), fontsize=6.5, fontname="hebo", color=(0.28, 0.33, 0.41))
+            page.insert_text((margin + 36, y + 8), str(row.get("description") or "")[:64], fontsize=6.5, fontname="helv", color=(0.12, 0.16, 0.23))
+            page.insert_text((margin + 380, y + 8), trace[:55], fontsize=6.5, fontname="helv", color=(0.01, 0.42, 0.72))
+            page.insert_text((margin + 680, y + 8), f"{float(row.get('qty') or 0):,.2f} {row.get('unit', '')}", fontsize=6.5, fontname="hebo", color=(0.12, 0.16, 0.23))
+            y += 12
+
+    # IS Codes & Calculation Basis page
+    is_codes = payload.get("isCodes") or []
+    calc_basis = payload.get("calculationBasis") or []
+    if is_codes or calc_basis:
+        page, y = new_page("IS Codes & Calculation Basis Reference")
+        for row in is_codes:
+            if y > page_h - 36:
+                page, y = new_page("IS Codes Reference (continued)")
+            page.insert_text((margin + 4, y + 8), str(row.get("code") or ""), fontsize=6.8, fontname="hebo", color=(0.76, 0.25, 0.05))
+            page.insert_text((margin + 135, y + 8), str(row.get("title") or "")[:95], fontsize=6.8, fontname="helv", color=(0.12, 0.16, 0.23))
+            y += 11
+        y += 6
+        for b in calc_basis:
+            rule_lines = textwrap.wrap(f"{b.get('topic', '')}: {b.get('rule', '')}", width=122) or [""]
+            if y + len(rule_lines) * 10 > page_h - 36:
+                page, y = new_page("Calculation Basis & Assumptions (continued)")
+            for rl in rule_lines:
+                page.insert_text((margin + 4, y + 8), rl, fontsize=6.6, fontname="helv", color=(0.28, 0.33, 0.41))
+                y += 9.5
+            y += 2
 
     total_pages = len(doc)
     for idx, p in enumerate(doc, start=1):

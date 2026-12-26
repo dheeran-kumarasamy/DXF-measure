@@ -759,6 +759,15 @@ async def analyze(
                      "sandwiched between embedded columns are recovered.",
         }
 
+        # Additive raw DXF layer catalog for the frontend Layers manager tab
+        _layer_counts: dict[str, int] = {}
+        for _h, _t, _lyr, _e in iter_all_entities(dxf):
+            _name = (_lyr or "0").strip() or "0"
+            _layer_counts[_name] = _layer_counts.get(_name, 0) + 1
+        result["layers"] = [
+            {"name": k, "count": v} for k, v in sorted(_layer_counts.items())
+        ]
+
         if run_reconcile:
             all_entities = iter_all_entities(dxf)
             all_handles = {h for (h, _t, _l, _e) in all_entities}

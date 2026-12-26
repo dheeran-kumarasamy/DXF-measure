@@ -58,6 +58,24 @@ SAMPLE_PAYLOAD = {
     ],
     "materialSpecification": "Wall Masonry: Flyash Brick in CM 1:6\nDoors: Teak Wood frame",
     "brandGuidance": "Cement: UltraTech\nSteel: Tata Tiscon",
+    "levels": {"clearHeightM": 3.05, "plinthHeightM": 0.76, "excavationDepthM": 1.52},
+    "structuralDesign": {
+        "autoEnabled": True,
+        "foundationType": "Pile Foundation",
+        "foundationSummary": "2x O400mm piles (9.0m)",
+        "concreteGrade": "M25",
+        "steelGrade": "Fe500D",
+        "steelKgPerM3": 115,
+        "liveLoadKnM2": 2.0,
+    },
+    "structuralSchedules": {
+        "footings": [{"type": "Pile + Cap", "mark": "P-1", "size": "2x O400mm", "count": 12, "rccM3": 18.4}],
+        "columns": [{"mark": "C1-Ground Floor", "size": "230x350 mm", "count": 6, "rccM3": 1.47}],
+        "beams": [{"mark": "B1-Ground Floor", "size": "230x380 mm", "lengthM": 28.0, "rccM3": 2.45}],
+        "slabs": [{"mark": "S1-Ground Floor", "thicknessMm": 125, "areaM2": 60.0, "rccM3": 7.5}],
+    },
+    "isCodes": [{"cat": "C. RCC Superstructure", "code": "IS 456:2000", "title": "Plain and Reinforced Concrete"}],
+    "calculationBasis": [{"topic": "Canonical Unit Storage", "rule": "All values stored in Metric."}],
 }
 
 
@@ -66,9 +84,11 @@ def test_generate_boq_studio_excel():
     assert filename == "Test_Residence.xlsx"
     assert len(data) > 1000
     wb = openpyxl.load_workbook(io.BytesIO(data))
-    assert set(["Summary", "Final BOQ", "Bill of Materials", "Floor-wise Abstract", "Specs & Brands", "Opening Schedule"]).issubset(
-        set(wb.sheetnames)
-    )
+    assert set([
+        "Summary", "Final BOQ", "Bill of Materials", "Floor-wise Abstract",
+        "Specs & Brands", "Opening Schedule", "Detailed Estimate",
+        "Levels & Structure", "Structural Schedule", "IS Codes & Basis",
+    ]).issubset(set(wb.sheetnames))
 
 
 def test_generate_boq_studio_pdf():

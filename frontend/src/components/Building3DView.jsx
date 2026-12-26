@@ -1,41 +1,91 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Layers, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { Box, Camera, Layers, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { useWorkspacePreferences } from '../platform/context/WorkspacePreferencesContext.jsx'
+import { deriveLevelMetrics, SITE_ELEMENT_TYPES, classifyLayerName } from '../platform/bridge/boqStudioEngine.js'
 
-function projectPoint([x, y, z], yaw, pitch, scale, cx, cy) {
-  const cosY = Math.cos(yaw)
-  const sinY = Math.sin(yaw)
-  const cosP = Math.cos(pitch)
-  const sinP = Math.sin(pitch)
-  const rx = x * cosY - y * sinY
-  const ry = x * sinY + y * cosY
-  const py = ry * cosP - z * sinP
-  const depth = ry * sinP + z * cosP
-  return { sx: cx + rx * scale, sy: cy + py * scale, depth }
+const LAYER_KEYS = [
+  { key: 'footings', label: 'Footings' },
+  { key: 'frame', label: 'Frame' },
+  { key: 'walls', label: 'Walls' },
+  { key: 'openings', label: 'Doors/Win' },
+  { key: 'site', label: 'Site' },
+  { key: 'roof', label: 'Roof' },
+]
+
+function shadeHex(hex, factor) {
+  const clean = hex.replace('#', '')
+  const r = Math.min(255, Math.max(0, Math.round(parseInt(clean.slice(0, 2), 16) * factor)))
+  const g = Math.min(255, Math.max(0, Math.round(parseInt(clean.slice(2, 4), 16) * factor)))
+  const b = Math.min(255, Math.max(0, Math.round(parseInt(clean.slice(4, 6), 16) * factor)))
+  return `rgb(${r},${g},${b})`
+}
+
+function makeBoxFaces(x0, y0, z0, x1, y1, z1, baseHex, stroke, alpha, label, layer) {
+  const v = [
+    [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+    [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+  ]
+  const defs = [
+    { idx: [4, 5, 6, 7], shade: 1.08 }, // top
+    { idx: [0, 3, 2, 1], shade: 0.70 }, // bottom
+    { idx: [0, 1, 5, 4], shade: 0.90 }, // south
+    { idx: [2, 3, 7, 6], shade: 0.84 }, // north
+    { idx: [1, 2, 6, 5], shade: 0.78 }, // east
+    { idx: [3, 0, 4, 7], shade: 0.96 }, // west
+  ]
+  return defs.map((d) => ({
+    pts: d.idx.map((i) => v[i]),
+    fill: shadeHex(baseHex, d.shade),
+    stroke,
+    alpha,
+    label,
+    layer,
+  }))
 }
 
 /**
- * Lightweight zero-dependency 3D wireframe + translucent slab building model viewer.
- * Synchronizes live with all floors that have DXF bounds or Manual Room Builder geometry.
+ * Upgraded zero-dependency solid/flat-shaded HTML5 Canvas 3D building renderer.
+ * Features: depth-sorted faces, directional shading, ground grid, elevation markers,
+ * hover tooltips, PNG snapshot, 6 layer toggles, Explode, X-Ray, Iso/Front/Side/Top,
+ * Shift+Drag pan, drag-to-orbit, and non-passive scroll zoom.
+ * Renders Isolated/Raft/Pile foundations, columns, plinth/lintel/roof beams, stepped walls,
+ * openings, open lower-terrace parapet, collision-free UG Sump, Septic Tank, OHT, Stairs & Site!
  */
-export default function Building3DView({ floors = [], className = '' }) {
+export default function Building3DView({
+  floors = [],
+  levels = null,
+  structuralDesign = null,
+  tanks = null,
+  layerRoles = {},
+  className = '',
+}) {
   const { theme } = useWorkspacePreferences()
   const isDark = theme === 'dark'
 
-  const [yaw, setYaw] = useState(0.68)
-  const [pitch, setPitch] = useState(0.56)
+  const [yaw, setYaw] = useState(0.66)
+  const [pitch, setPitch] = useState(0.46)
   const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
   const [explode, setExplode] = useState(false)
-  const containerRef = useRef(null)
+  const [xray, setXray] = useState(false)
+  const [vis, setVis] = useState({ footings: true, frame: true, walls: true, openings: true, site: true, roof: true })
+  const [hoverLabel, setHoverLabel] = useState('')
+
+  const canvasRef = useRef(null)
   const dragRef = useRef(null)
+  const hitPolysRef = useRef([])
+
+  const lv = useMemo(() => deriveLevelMetrics(levels || {}), [levels])
+  const autoStruct = structuralDesign ? structuralDesign.autoEnabled !== false : true
 
   useEffect(() => {
-    const el = containerRef.current
+    const el = canvasRef.current
     if (!el) return undefined
     const onWheel = (e) => {
       e.preventDefault()
+      e.stopPropagation()
       const factor = e.deltaY < 0 ? 1.12 : 0.89
-      setZoom((prev) => Math.max(0.45, Math.min(3.5, prev * factor)))
+      setZoom((z) => Math.max(0.35, Math.min(4.0, z * factor)))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -51,56 +101,369 @@ export default function Building3DView({ floors = [], className = '' }) {
     const maxY = Math.max(...valid.map((f) => f.bounds.maxy))
     const cx = (minX + maxX) / 2
     const cy = (minY + maxY) / 2
-    const span = Math.max(maxX - minX, maxY - minY, 1000)
+    const span = Math.max(maxX - minX, maxY - minY, 2000)
 
-    let zCursor = 0
+    const faces = []
+    const markers = []
+    const slabThk = Math.max(100, lv.slabThicknessM * 1000)
+    const plinthH = lv.plinthHeightM * 1000
+    const excD = lv.excavationDepthM * 1000
+    const pccD = lv.footingPccM * 1000
+    const ftgD = lv.footingDepthM * 1000
+    const parapetH = lv.parapetHeightM * 1000
+    const colW = (structuralDesign?.colWidthMm || 230)
+    const colD = (structuralDesign?.colDepthMm || 230)
+    const stroke = isDark ? 'rgba(15,23,42,0.65)' : 'rgba(30,41,59,0.35)'
+    const wallAlpha = xray ? 0.25 : 0.92
+    const slabAlpha = xray ? 0.28 : 0.94
+
+    // Ground grid lines (EGL = 0)
+    const pad = span * 0.45
+    const gridLines = []
+    const gStep = Math.max(1500, Math.round(span / 6 / 500) * 500)
+    for (let gx = minX - pad; gx <= maxX + pad; gx += gStep) {
+      gridLines.push([[gx, minY - pad, 0], [gx, maxY + pad, 0]])
+    }
+    for (let gy = minY - pad; gy <= maxY + pad; gy += gStep) {
+      gridLines.push([[minX - pad, gy, 0], [maxX + pad, gy, 0]])
+    }
+
+    const baseFloor = valid[0]
+    const b0 = baseFloor.buildingBounds || baseFloor.bounds
     const gapMm = explode ? span * 0.42 : 0
-    const built = valid.map((floor, idx) => {
-      const hMm = Math.max(2400, Number(floor.heightMm || 3050))
+
+    // Sub-ground Foundations (differentiated Isolated / Raft / Pile!)
+    if (autoStruct && vis.footings) {
+      const fType = structuralDesign?.foundationType || 'Isolated Footing'
+      if (fType === 'Raft / Mat Foundation') {
+        const off = 450
+        const zBot = -excD + lv.sandCushionM * 1000
+        faces.push(...makeBoxFaces(b0.minx - off, b0.miny - off, zBot, b0.maxx + off, b0.maxy + off, zBot + pccD, '#94a3b8', stroke, 0.9, 'Raft PCC Bed', 'footings'))
+        faces.push(...makeBoxFaces(b0.minx - off, b0.miny - off, zBot + pccD, b0.maxx + off, b0.maxy + off, zBot + pccD + (structuralDesign?.raftThicknessM || 0.45) * 1000, '#64748b', stroke, 0.92, `Raft Mat ${Math.round((structuralDesign?.raftThicknessM || 0.45) * 1000)}mm`, 'footings'))
+      } else {
+        const cols = (baseFloor.columns || []).slice(0, 32)
+        const fl = ((structuralDesign?.footingLengthM || 1.35) * 1000) / 2
+        const fw = ((structuralDesign?.footingWidthM || 1.35) * 1000) / 2
+        cols.forEach((c, idx) => {
+          const x = c.cx ?? c.x ?? b0.minx
+          const y = c.cy ?? c.y ?? b0.miny
+          const zSand = -excD + lv.sandCushionM * 1000
+          if (fType === 'Pile Foundation') {
+            const cap = ((structuralDesign?.pileCapSizeM || 1.35) * 1000) / 2
+            faces.push(...makeBoxFaces(x - cap, y - cap, zSand, x + cap, y + cap, zSand + ftgD, '#64748b', stroke, 0.92, `Pile Cap ${c.id || idx + 1}`, 'footings'))
+            // Draw 2 pile shafts below cap
+            faces.push(...makeBoxFaces(x - cap * 0.55, y - 180, zSand - 1800, x - cap * 0.15, y + 180, zSand, '#475569', stroke, 0.9, 'Bored Pile Shaft', 'footings'))
+            faces.push(...makeBoxFaces(x + cap * 0.15, y - 180, zSand - 1800, x + cap * 0.55, y + 180, zSand, '#475569', stroke, 0.9, 'Bored Pile Shaft', 'footings'))
+          } else {
+            faces.push(...makeBoxFaces(x - fl - 100, y - fw - 100, zSand, x + fl + 100, y + fw + 100, zSand + pccD, '#cbd5e1', stroke, 0.85, `Footing PCC ${c.id || idx + 1}`, 'footings'))
+            faces.push(...makeBoxFaces(x - fl, y - fw, zSand + pccD, x + fl, y + fw, zSand + pccD + ftgD, '#64748b', stroke, 0.92, `Footing ${c.id || idx + 1} (${Math.round(fl * 2)}×${Math.round(fw * 2)})`, 'footings'))
+          }
+          // Column stub below plinth
+          faces.push(...makeBoxFaces(x - colW / 2, y - colD / 2, zSand + pccD + ftgD, x + colW / 2, y + colD / 2, plinthH, '#f97316', stroke, 0.95, `Column Below Plinth ${c.id || idx + 1}`, 'frame'))
+        })
+      }
+    }
+
+    // Collision-free UG Sump & Septic Tank placed CLEAR outside building footprint!
+    if (vis.site && tanks) {
+      if (tanks.includeUgSump) {
+        const sL = (tanks.sumpDims?.lM || 2.1) * 1000
+        const sW = (tanks.sumpDims?.wM || 1.6) * 1000
+        const sH = (tanks.sumpDims?.hM || 1.6) * 1000
+        const sx = b0.minx - sL - 1200
+        const sy = b0.miny
+        faces.push(...makeBoxFaces(sx, sy, -sH, sx + sL, sy + sW, 60, '#0284c7', '#0369a1', 0.62, `UG Sump (${tanks.ugSumpL} L)`, 'site'))
+      }
+      if (tanks.includeSepticTank) {
+        const pL = (tanks.septicDims?.lM || 1.9) * 1000
+        const pW = (tanks.septicDims?.wM || 1.4) * 1000
+        const pH = (tanks.septicDims?.hM || 1.4) * 1000
+        const px = b0.maxx + 1200
+        const py = b0.maxy - pW
+        faces.push(...makeBoxFaces(px, py, -pH, px + pL, py + pW, 60, '#65a30d', '#3f6212', 0.62, `Septic Tank (${tanks.septicL} L)`, 'site'))
+      }
+    }
+
+    // Iterate Floors
+    let zCursor = plinthH
+    let maxBuildingZ = plinthH
+    valid.forEach((floor, idx) => {
+      const hMm = Math.max(2400, Number(floor.heightMm || lv.clearHeightM * 1000))
       const z0 = zCursor
       const z1 = z0 + hMm
-      zCursor = z1 + gapMm
-      return {
-        ...floor,
-        z0,
-        z1,
-        cx,
-        cy,
-        idx,
+      const fb = floor.buildingBounds || floor.bounds
+      const isTerrace = Boolean(floor.isTerrace)
+      markers.push({ pos: [fb.maxx + 500, fb.miny, z0], text: `${floor.label} +${(z0 / 1000).toFixed(2)}m` })
+
+      // Floor slab
+      if (vis.roof || idx < valid.length - 1) {
+        faces.push(...makeBoxFaces(fb.minx, fb.miny, z0 - slabThk, fb.maxx, fb.maxy, z0, isTerrace ? '#f97316' : '#cbd5e1', stroke, slabAlpha, `${floor.label} Slab (${Math.round(slabThk)}mm)`, 'roof'))
       }
+
+      // Columns + Plinth/Roof Beams (Frame)
+      if (autoStruct && vis.frame) {
+        const cols = (floor.columns || []).slice(0, 32)
+        cols.forEach((c, ci) => {
+          const x = c.cx ?? c.x ?? fb.minx
+          const y = c.cy ?? c.y ?? fb.miny
+          faces.push(...makeBoxFaces(x - colW / 2, y - colD / 2, z0, x + colW / 2, y + colD / 2, z1, '#f97316', '#9a3412', 0.96, `Col ${c.id || ci + 1}`, 'frame'))
+        })
+        const bw = lv.roofBeamWidthM * 1000
+        const bd = lv.roofBeamDepthM * 1000
+        const pbD = idx === 0 ? lv.plinthBeamDepthM * 1000 : bd
+        const bZ = idx === 0 ? z0 - pbD : z0 - slabThk - bd
+        faces.push(...makeBoxFaces(fb.minx, fb.miny - bw / 2, bZ, fb.maxx, fb.miny + bw / 2, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
+        faces.push(...makeBoxFaces(fb.minx, fb.maxy - bw / 2, bZ, fb.maxx, fb.maxy + bw / 2, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
+        faces.push(...makeBoxFaces(fb.minx - bw / 2, fb.miny, bZ, fb.minx + bw / 2, fb.maxy, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
+        faces.push(...makeBoxFaces(fb.maxx - bw / 2, fb.miny, bZ, fb.maxx + bw / 2, fb.maxy, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
+      }
+
+      // Stepped Walls (manual rooms OR actual DXF wall segments filtered by layerRoles!)
+      const rooms = floor.rooms || []
+      const floorWalls = Array.isArray(floor.walls) ? floor.walls : []
+      if (vis.walls) {
+        if (rooms.length > 0) {
+          rooms.forEach((rm) => {
+            if (SITE_ELEMENT_TYPES.has(rm.type)) return
+            const wt = 200
+            const wCol = isTerrace ? '#fed7aa' : '#e2e8f0'
+            faces.push(...makeBoxFaces(rm.x, rm.y, z0, rm.x + rm.w, rm.y + wt, z1, wCol, stroke, wallAlpha, `${rm.name} Wall`, 'walls'))
+            faces.push(...makeBoxFaces(rm.x, rm.y + rm.h - wt, z0, rm.x + rm.w, rm.y + rm.h, z1, wCol, stroke, wallAlpha, `${rm.name} Wall`, 'walls'))
+            faces.push(...makeBoxFaces(rm.x, rm.y, z0, rm.x + wt, rm.y + rm.h, z1, wCol, stroke, wallAlpha, `${rm.name} Wall`, 'walls'))
+            faces.push(...makeBoxFaces(rm.x + rm.w - wt, rm.y, z0, rm.x + rm.w, rm.y + rm.h, z1, wCol, stroke, wallAlpha, `${rm.name} Wall`, 'walls'))
+          })
+        } else if (floorWalls.length > 0) {
+          floorWalls.slice(0, 120).forEach((w, wi) => {
+            const layerName = w.layer || (w.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT')
+            const role = layerRoles[layerName] || (w.kind === 'internal' ? 'wall_int' : classifyLayerName(layerName))
+            if (role === 'ignore' || role === 'label') return
+            const isCompound = role === 'compound_wall'
+            const isInt = role === 'wall_int'
+            const wt = Math.max(100, Number(w.thickness_mm || (isInt ? 115 : 230)))
+            const xMin = Math.min(w.x1, w.x2)
+            const xMax = Math.max(w.x1, w.x2)
+            const yMin = Math.min(w.y1, w.y2)
+            const yMax = Math.max(w.y1, w.y2)
+            const isHoriz = (xMax - xMin) >= (yMax - yMin)
+            const bx0 = isHoriz ? xMin : xMin - wt / 2
+            const bx1 = isHoriz ? xMax : xMax + wt / 2
+            const by0 = isHoriz ? yMin - wt / 2 : yMin
+            const by1 = isHoriz ? yMax + wt / 2 : yMax
+            const wTop = isCompound ? z0 + lv.compoundWallHeightM * 1000 : z1
+            const wCol = isCompound ? '#a16207' : isInt ? '#cbd5e1' : isTerrace ? '#fed7aa' : '#e2e8f0'
+            faces.push(...makeBoxFaces(bx0, by0, z0, bx1, by1, wTop, wCol, stroke, wallAlpha, `${w.id || `Wall ${wi + 1}`} (${layerName})`, isCompound ? 'site' : 'walls'))
+          })
+        } else {
+          const wt = 230
+          faces.push(...makeBoxFaces(fb.minx, fb.miny, z0, fb.maxx, fb.miny + wt, z1, '#e2e8f0', stroke, wallAlpha, `${floor.label} Wall`, 'walls'))
+          faces.push(...makeBoxFaces(fb.minx, fb.maxy - wt, z0, fb.maxx, fb.maxy, z1, '#e2e8f0', stroke, wallAlpha, `${floor.label} Wall`, 'walls'))
+          faces.push(...makeBoxFaces(fb.minx, fb.miny, z0, fb.minx + wt, fb.maxy, z1, '#e2e8f0', stroke, wallAlpha, `${floor.label} Wall`, 'walls'))
+          faces.push(...makeBoxFaces(fb.maxx - wt, fb.miny, z0, fb.maxx, fb.maxy, z1, '#e2e8f0', stroke, wallAlpha, `${floor.label} Wall`, 'walls'))
+        }
+      }
+
+      // Site rooms (Pool, Landscape, Driveway, Planter)
+      if (vis.site) {
+        rooms.filter((rm) => SITE_ELEMENT_TYPES.has(rm.type)).forEach((rm) => {
+          const color = rm.type === 'Swimming Pool' ? '#0ea5e9' : rm.type === 'Landscape / Garden' ? '#22c55e' : rm.type === 'Planter Box' ? '#15803d' : '#64748b'
+          const h = rm.type === 'Planter Box' ? lv.planterBoxHeightM * 1000 : rm.type === 'Swimming Pool' ? 250 : 120
+          faces.push(...makeBoxFaces(rm.x, rm.y, 0, rm.x + rm.w, rm.y + rm.h, h, color, stroke, 0.85, `${rm.name} (${rm.type})`, 'site'))
+        })
+      }
+
+      // Door & Window openings accent strips
+      if (vis.openings && !isTerrace) {
+        const winW = Math.min(1500, (fb.maxx - fb.minx) * 0.25)
+        const wx = (fb.minx + fb.maxx - winW) / 2
+        faces.push(...makeBoxFaces(wx, fb.miny - 30, z0 + 910, wx + winW, fb.miny + 230, z0 + 2130, '#38bdf8', '#0284c7', 0.78, 'Window Opening', 'openings'))
+        faces.push(...makeBoxFaces(fb.minx + 400, fb.miny - 30, z0, fb.minx + 1400, fb.miny + 230, z0 + 2100, '#c2410c', '#7c2d12', 0.85, 'Main Door', 'openings'))
+      }
+
+      // Staircase Flights (rendered when hasStaircase is checked!)
+      if (vis.frame && floor.hasStaircase) {
+        const stSteps = 8
+        const stX = fb.minx + 400
+        const stY = fb.maxy - 1400
+        for (let s = 0; s < stSteps; s++) {
+          const sz0 = z0 + (hMm / stSteps) * s
+          const sy = stY + s * 160
+          faces.push(...makeBoxFaces(stX, sy, sz0, stX + 1000, sy + 180, sz0 + 180, '#a855f7', '#581c87', 0.9, 'Staircase Flight', 'frame'))
+        }
+      }
+
+      // Roof Slab + Parapet around lower OPEN terrace too!
+      const isTopFloor = idx === valid.length - 1
+      const nextFloor = valid[idx + 1]
+      if (vis.roof && (isTopFloor || nextFloor?.isTerrace)) {
+        const roofZ = z1
+        faces.push(...makeBoxFaces(fb.minx, fb.miny, roofZ, fb.maxx, fb.maxy, roofZ + slabThk, isTerrace ? '#fb923c' : '#94a3b8', stroke, slabAlpha, `${floor.label} Roof Slab`, 'roof'))
+        const pt = 180
+        faces.push(...makeBoxFaces(fb.minx, fb.miny, roofZ + slabThk, fb.maxx, fb.miny + pt, roofZ + slabThk + parapetH, '#ea580c', '#9a3412', 0.88, 'Parapet Wall', 'roof'))
+        faces.push(...makeBoxFaces(fb.minx, fb.maxy - pt, roofZ + slabThk, fb.maxx, fb.maxy, roofZ + slabThk + parapetH, '#ea580c', '#9a3412', 0.88, 'Parapet Wall', 'roof'))
+        faces.push(...makeBoxFaces(fb.minx, fb.miny, roofZ + slabThk, fb.minx + pt, fb.maxy, roofZ + slabThk + parapetH, '#ea580c', '#9a3412', 0.88, 'Parapet Wall', 'roof'))
+        faces.push(...makeBoxFaces(fb.maxx - pt, fb.miny, roofZ + slabThk, fb.maxx, fb.maxy, roofZ + slabThk + parapetH, '#ea580c', '#9a3412', 0.88, 'Parapet Wall', 'roof'))
+      }
+
+      maxBuildingZ = z1 + slabThk
+      zCursor = z1 + gapMm
     })
-    const totalZ = Math.max(zCursor - gapMm, 3000)
-    const maxDim = Math.max(span, totalZ)
-    return { floors: built, cx, cy, midZ: totalZ / 2, maxDim }
-  }, [floors, explode])
+
+    // Overhead Tank (RCC grey / Plastic blue / SS metallic silver)
+    if (vis.site && tanks?.includeOverheadTank) {
+      const topF = valid[valid.length - 1]
+      const tb = topF.buildingBounds || topF.bounds
+      const oL = (tanks.ohtDims?.lM || 1.2) * 1000
+      const oW = (tanks.ohtDims?.wM || 1.0) * 1000
+      const oH = (tanks.ohtDims?.hM || 1.1) * 1000
+      const ox = (tb.minx + tb.maxx - oL) / 2
+      const oy = (tb.miny + tb.maxy - oW) / 2
+      const oCol = /plastic/i.test(tanks.ohtType) ? '#2563eb' : /steel/i.test(tanks.ohtType) ? '#94a3b8' : '#64748b'
+      faces.push(...makeBoxFaces(ox, oy, maxBuildingZ, ox + oL, oy + oW, maxBuildingZ + oH, oCol, stroke, 0.96, `${tanks.ohtType} (${tanks.overheadL} L)`, 'site'))
+    }
+
+    return { faces, gridLines, markers, cx, cy, midZ: (maxBuildingZ - excD * 0.4) / 2, maxDim: Math.max(span * 1.45, maxBuildingZ + excD) }
+  }, [floors, lv, structuralDesign, tanks, layerRoles, autoStruct, vis, explode, xray, isDark])
+
+  // Render Canvas
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    const W = 560
+    const H = 380
+    const dpr = window.devicePixelRatio || 1
+    canvas.width = W * dpr
+    canvas.height = H * dpr
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+    ctx.fillStyle = isDark ? '#0b1220' : '#f8fafc'
+    ctx.fillRect(0, 0, W, H)
+
+    if (!scene) {
+      hitPolysRef.current = []
+      ctx.fillStyle = isDark ? '#94a3b8' : '#64748b'
+      ctx.font = '600 13px Inter, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText('3D Building Preview', W / 2, H / 2 - 8)
+      ctx.font = '11px Inter, sans-serif'
+      ctx.fillText('Upload a DXF or add rooms. Drag to orbit, Shift+Drag to pan, scroll to zoom.', W / 2, H / 2 + 12)
+      return
+    }
+
+    const scale = (Math.min(W, H) * 0.66 * zoom) / scene.maxDim
+    const cosY = Math.cos(yaw)
+    const sinY = Math.sin(yaw)
+    const cosP = Math.cos(pitch)
+    const sinP = Math.sin(pitch)
+    const centerX = W / 2 + pan.x
+    const centerY = H / 2 + 24 + pan.y
+
+    const P = ([x, y, z]) => {
+      const dx = x - scene.cx
+      const dy = y - scene.cy
+      const dz = z - scene.midZ
+      const rx = dx * cosY - dy * sinY
+      const ry = dx * sinY + dy * cosY
+      return {
+        sx: centerX + rx * scale,
+        sy: centerY + (ry * cosP - dz * sinP) * scale,
+        depth: ry * sinP + dz * cosP,
+      }
+    }
+
+    // Ground grid
+    ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(30,41,59,0.08)'
+    ctx.lineWidth = 0.8
+    for (const [a, b] of scene.gridLines) {
+      const pa = P(a)
+      const pb = P(b)
+      ctx.beginPath()
+      ctx.moveTo(pa.sx, pa.sy)
+      ctx.lineTo(pb.sx, pb.sy)
+      ctx.stroke()
+    }
+
+    // Painter's algorithm depth sort
+    const projected = scene.faces.map((f) => {
+      const pts = f.pts.map(P)
+      const avgDepth = pts.reduce((s, p) => s + p.depth, 0) / pts.length
+      return { ...f, spts: pts, avgDepth }
+    })
+    projected.sort((a, b) => a.avgDepth - b.avgDepth)
+    hitPolysRef.current = projected
+
+    for (const f of projected) {
+      ctx.beginPath()
+      ctx.moveTo(f.spts[0].sx, f.spts[0].sy)
+      for (let i = 1; i < f.spts.length; i++) ctx.lineTo(f.spts[i].sx, f.spts[i].sy)
+      ctx.closePath()
+      ctx.save()
+      ctx.globalAlpha = f.alpha
+      ctx.fillStyle = f.fill
+      ctx.fill()
+      ctx.strokeStyle = f.stroke
+      ctx.lineWidth = 0.7
+      ctx.stroke()
+      ctx.restore()
+    }
+
+    // Elevation markers
+    ctx.font = '700 10px ui-monospace, monospace'
+    ctx.textAlign = 'left'
+    for (const m of scene.markers) {
+      const pm = P(m.pos)
+      ctx.fillStyle = isDark ? '#fdba74' : '#c2410c'
+      ctx.fillText(m.text, pm.sx, pm.sy)
+    }
+  }, [scene, yaw, pitch, zoom, pan, isDark])
 
   function onPointerDown(e) {
-    dragRef.current = { x: e.clientX, y: e.clientY, yaw, pitch }
+    dragRef.current = { x: e.clientX, y: e.clientY, yaw, pitch, panX: pan.x, panY: pan.y, shift: e.shiftKey }
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
 
   function onPointerMove(e) {
-    if (!dragRef.current) return
-    const dx = e.clientX - dragRef.current.x
-    const dy = e.clientY - dragRef.current.y
-    setYaw(dragRef.current.yaw + dx * 0.0085)
-    setPitch(Math.max(0.08, Math.min(1.48, dragRef.current.pitch + dy * 0.0075)))
+    if (dragRef.current) {
+      const dx = e.clientX - dragRef.current.x
+      const dy = e.clientY - dragRef.current.y
+      if (dragRef.current.shift) {
+        setPan({ x: dragRef.current.panX + dx, y: dragRef.current.panY + dy })
+      } else {
+        setYaw(dragRef.current.yaw + dx * 0.009)
+        setPitch(Math.max(0.05, Math.min(1.5, dragRef.current.pitch + dy * 0.008)))
+      }
+      return
+    }
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const mx = ((e.clientX - rect.left) / rect.width) * 560
+    const my = ((e.clientY - rect.top) / rect.height) * 380
+    const polys = hitPolysRef.current
+    for (let i = polys.length - 1; i >= 0; i--) {
+      const pts = polys[i].spts
+      let inside = false
+      for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+        const xi = pts[a].sx; const yi = pts[a].sy
+        const xj = pts[b].sx; const yj = pts[b].sy
+        if ((yi > my) !== (yj > my) && mx < ((xj - xi) * (my - yi)) / (yj - yi + 1e-9) + xi) inside = !inside
+      }
+      if (inside) {
+        setHoverLabel(polys[i].label || '')
+        return
+      }
+    }
+    setHoverLabel('')
   }
 
-  function onPointerUp() {
-    dragRef.current = null
+  function exportPng() {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const a = document.createElement('a')
+    a.href = canvas.toDataURL('image/png')
+    a.download = 'planohub-3d-model.png'
+    a.click()
   }
-
-  function resetView() {
-    setYaw(0.68)
-    setPitch(0.56)
-    setZoom(1)
-  }
-
-  const width = 460
-  const height = 340
-  const centerX = width / 2
-  const centerY = height / 2 + 12
 
   return (
     <div className={`rounded-xl border border-border bg-white shadow-sm overflow-hidden ${className}`}>
@@ -108,203 +471,70 @@ export default function Building3DView({ floors = [], className = '' }) {
         <div className="flex items-center gap-1.5 text-xs font-bold text-[#1e293b]">
           <Box size={14} className="text-[#f97316]" />
           <span>3D Building Model</span>
-          {scene ? (
+          {floors.length > 0 && (
             <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-semibold text-[#64748b]">
-              {scene.floors.length} floor{scene.floors.length === 1 ? '' : 's'}
+              {floors.length}F
             </span>
-          ) : null}
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setExplode((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-              explode
-                ? 'border-[#f97316] bg-[#f97316] text-white'
-                : 'border-border bg-white text-[#475569] hover:border-[#f97316]'
-            }`}
-          >
-            <Layers size={11} /> Explode Floors
+          <button type="button" onClick={() => setExplode((v) => !v)} className={`rounded border px-2 py-0.5 text-[10px] font-bold ${explode ? 'border-[#f97316] bg-[#f97316] text-white' : 'border-border text-[#475569]'}`}>
+            <Layers size={10} className="inline mr-1" />Explode
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setYaw(0.68)
-              setPitch(0.56)
-            }}
-            className="rounded border border-border px-1.5 py-0.5 text-[11px] font-medium text-[#475569] hover:border-[#f97316]"
-          >
-            Iso
+          <button type="button" onClick={() => setXray((v) => !v)} className={`rounded border px-2 py-0.5 text-[10px] font-bold ${xray ? 'border-[#0284c7] bg-[#0284c7] text-white' : 'border-border text-[#475569]'}`}>
+            X-Ray
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setYaw(0)
-              setPitch(0.05)
-            }}
-            className="rounded border border-border px-1.5 py-0.5 text-[11px] font-medium text-[#475569] hover:border-[#f97316]"
-          >
-            Top
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom in 3D view"
-            onClick={() => setZoom((z) => Math.min(3.5, z * 1.18))}
-            className="rounded border border-border p-1 text-[#475569] hover:border-[#f97316]"
-          >
-            <ZoomIn size={12} />
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom out 3D view"
-            onClick={() => setZoom((z) => Math.max(0.45, z * 0.85))}
-            className="rounded border border-border p-1 text-[#475569] hover:border-[#f97316]"
-          >
-            <ZoomOut size={12} />
-          </button>
-          <button
-            type="button"
-            aria-label="Reset 3D view"
-            onClick={resetView}
-            className="rounded border border-border p-1 text-[#475569] hover:border-[#f97316]"
-          >
-            <RotateCcw size={12} />
-          </button>
+          {[
+            { label: 'Iso', y: 0.66, p: 0.46 },
+            { label: 'Front', y: 0, p: 0.08 },
+            { label: 'Side', y: Math.PI / 2, p: 0.08 },
+            { label: 'Top', y: 0, p: 1.48 },
+          ].map((cam) => (
+            <button key={cam.label} type="button" onClick={() => { setYaw(cam.y); setPitch(cam.p) }} className="rounded border border-border px-1.5 py-0.5 text-[10px] font-semibold text-[#475569] hover:border-[#f97316]">
+              {cam.label}
+            </button>
+          ))}
+          <button type="button" aria-label="Zoom in 3D" onClick={() => setZoom((z) => Math.min(4, z * 1.18))} className="rounded border border-border p-1 text-[#475569]"><ZoomIn size={11} /></button>
+          <button type="button" aria-label="Zoom out 3D" onClick={() => setZoom((z) => Math.max(0.35, z * 0.85))} className="rounded border border-border p-1 text-[#475569]"><ZoomOut size={11} /></button>
+          <button type="button" aria-label="Reset 3D" onClick={() => { setYaw(0.66); setPitch(0.46); setZoom(1); setPan({ x: 0, y: 0 }) }} className="rounded border border-border p-1 text-[#475569]"><RotateCcw size={11} /></button>
+          <button type="button" aria-label="Save 3D PNG Snapshot" title="Download 3D PNG Snapshot" onClick={exportPng} className="rounded border border-border p-1 text-[#475569] hover:border-[#f97316]"><Camera size={11} /></button>
         </div>
       </div>
 
-      <div
-        ref={containerRef}
+      {/* 6 Layer toggles */}
+      <div className="flex flex-wrap items-center gap-1 border-b border-border bg-[#f8fafc] px-3 py-1.5">
+        {LAYER_KEYS.map((lk) => (
+          <button
+            key={lk.key}
+            type="button"
+            onClick={() => setVis((v) => ({ ...v, [lk.key]: !v[lk.key] }))}
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+              vis[lk.key]
+                ? 'border-[#1e293b] bg-[#1e293b] text-white'
+                : 'border-border bg-white text-[#94a3b8]'
+            }`}
+          >
+            {lk.label}
+          </button>
+        ))}
+        {hoverLabel ? (
+          <span className="ml-auto rounded bg-[#f97316]/15 px-2 py-0.5 text-[10px] font-bold text-[#c2410c]">
+            {hoverLabel}
+          </span>
+        ) : null}
+      </div>
+
+      <canvas
+        ref={canvasRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
+        onPointerUp={() => { dragRef.current = null }}
+        onPointerLeave={() => { dragRef.current = null; setHoverLabel('') }}
         style={{ touchAction: 'none' }}
-        className={`relative select-none ${scene ? 'cursor-grab active:cursor-grabbing' : ''} ${
-          isDark ? 'bg-[#0b1220]' : 'bg-[#f8fafc]'
-        }`}
-      >
-        {!scene ? (
-          <div className="flex h-[260px] flex-col items-center justify-center px-4 text-center">
-            <Box size={28} className="mb-2 text-[#94a3b8]" />
-            <p className="text-xs font-semibold text-[#475569]">3D Building Preview</p>
-            <p className="mt-1 text-[11px] text-[#94a3b8]">
-              Upload a DXF or add rooms in Manual Room Builder. Drag to orbit, scroll to zoom.
-            </p>
-          </div>
-        ) : (
-          <svg viewBox={`0 0 ${width} ${height}`} className="h-[300px] w-full block">
-            {scene.floors.map((floor) => {
-              const scale = (Math.min(width, height) * 0.62 * zoom) / scene.maxDim
-              const P = (x, y, z) => projectPoint([x - scene.cx, y - scene.cy, z - scene.midZ], yaw, pitch, scale, centerX, centerY)
-              const b = floor.bounds
-              const corners0 = [
-                P(b.minx, b.miny, floor.z0),
-                P(b.maxx, b.miny, floor.z0),
-                P(b.maxx, b.maxy, floor.z0),
-                P(b.minx, b.maxy, floor.z0),
-              ]
-              const corners1 = [
-                P(b.minx, b.miny, floor.z1),
-                P(b.maxx, b.miny, floor.z1),
-                P(b.maxx, b.maxy, floor.z1),
-                P(b.minx, b.maxy, floor.z1),
-              ]
-              const polyPts = (arr) => arr.map((p) => `${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(' ')
-              const isTerrace = Boolean(floor.isTerrace)
-              const slabFill = isTerrace
-                ? 'rgba(249, 115, 22, 0.24)'
-                : isDark
-                  ? 'rgba(148, 163, 184, 0.16)'
-                  : 'rgba(30, 41, 59, 0.08)'
-              const slabStroke = isTerrace ? '#f97316' : isDark ? '#94a3b8' : '#475569'
-              const cols = Array.isArray(floor.columns) && floor.columns.length > 0
-                ? floor.columns.slice(0, 24)
-                : [
-                    { cx: b.minx, cy: b.miny },
-                    { cx: b.maxx, cy: b.miny },
-                    { cx: b.maxx, cy: b.maxy },
-                    { cx: b.minx, cy: b.maxy },
-                  ]
-              const labelPos = P(b.maxx, b.miny, (floor.z0 + floor.z1) / 2)
-
-              return (
-                <g key={floor.key}>
-                  {/* Floor slab base */}
-                  <polygon points={polyPts(corners0)} fill={slabFill} stroke={slabStroke} strokeWidth={1.1} />
-                  {/* Room footprint lines if present */}
-                  {(floor.rooms || []).map((rm) => {
-                    const rp = [
-                      P(rm.x, rm.y, floor.z0),
-                      P(rm.x + rm.w, rm.y, floor.z0),
-                      P(rm.x + rm.w, rm.y + rm.h, floor.z0),
-                      P(rm.x, rm.y + rm.h, floor.z0),
-                    ]
-                    const isKitchen = rm.type === 'Kitchen'
-                    return (
-                      <polygon
-                        key={rm.id || rm.name}
-                        points={polyPts(rp)}
-                        fill={isKitchen ? 'rgba(56, 189, 248, 0.16)' : 'transparent'}
-                        stroke={isDark ? 'rgba(148,163,184,0.35)' : 'rgba(30,41,59,0.22)'}
-                        strokeWidth={0.7}
-                      />
-                    )
-                  })}
-                  {/* Vertical columns */}
-                  {cols.map((c, ci) => {
-                    const x = c.cx ?? c.x ?? b.minx
-                    const y = c.cy ?? c.y ?? b.miny
-                    const p0 = P(x, y, floor.z0)
-                    const p1 = P(x, y, floor.z1)
-                    return (
-                      <line
-                        key={`${floor.key}-c-${ci}`}
-                        x1={p0.sx}
-                        y1={p0.sy}
-                        x2={p1.sx}
-                        y2={p1.sy}
-                        stroke="#f97316"
-                        strokeWidth={2.2}
-                        strokeLinecap="round"
-                        opacity={0.9}
-                      />
-                    )
-                  })}
-                  {/* Top slab wireframe */}
-                  <polygon points={polyPts(corners1)} fill={isTerrace ? 'rgba(249,115,22,0.14)' : 'transparent'} stroke={slabStroke} strokeWidth={1.1} strokeDasharray={isTerrace ? 'none' : '3 2'} />
-                  {/* Vertical corner edges */}
-                  {[0, 1, 2, 3].map((idx) => (
-                    <line
-                      key={`${floor.key}-e-${idx}`}
-                      x1={corners0[idx].sx}
-                      y1={corners0[idx].sy}
-                      x2={corners1[idx].sx}
-                      y2={corners1[idx].sy}
-                      stroke={slabStroke}
-                      strokeWidth={0.8}
-                      opacity={0.55}
-                    />
-                  ))}
-                  <text
-                    x={labelPos.sx + 6}
-                    y={labelPos.sy}
-                    fontSize={9}
-                    fontWeight={700}
-                    fill={isTerrace ? '#f97316' : isDark ? '#cbd5e1' : '#334155'}
-                  >
-                    {floor.label}{isTerrace ? ' (T)' : ''}
-                  </text>
-                </g>
-              )
-            })}
-          </svg>
-        )}
-        {scene ? (
-          <div className="pointer-events-none absolute bottom-1.5 right-2 text-[10px] font-medium text-[#94a3b8]">
-            Drag to orbit · Scroll to zoom
-          </div>
-        ) : null}
+        className={`block h-[330px] w-full ${scene ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      />
+      <div className="border-t border-border px-3 py-1 text-[10px] text-[#94a3b8]">
+        Drag to orbit · Shift+drag to pan · Scroll to zoom · Hover any element to inspect
       </div>
     </div>
   )

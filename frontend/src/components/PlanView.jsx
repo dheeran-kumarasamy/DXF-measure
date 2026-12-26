@@ -1,10 +1,13 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react'
-import { ZoomIn, ZoomOut, Maximize2, Download } from 'lucide-react'
+import { ZoomIn, ZoomOut, Maximize2, Download, RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2 } from 'lucide-react'
+import { classifyLayerName, getLayerRoleMeta } from '../platform/bridge/boqStudioStandards.js'
 
 const COL = {
   segment: '#cbd5e1',
   wall: '#2563EB',
-  'RC Column': '#2563EB',
+  wall_int: '#64748b',
+  compound_wall: '#92400e',
+  'RC Column': '#f97316',
   'MS Column': '#D97706',
   window: '#16a34a',
   door: '#ea580c',
@@ -37,6 +40,9 @@ export default function PlanView({
   fileName = 'drawing',
   selectedEntityId = null,
   onClearSelection,
+  layerRoles = {},
+  highlightedLayer = '',
+  onLayerClick,
 }) {
   const bounds = plan?.bounds
   const init = useMemo(() => {
@@ -52,8 +58,11 @@ export default function PlanView({
   }, [bounds])
 
   const [vb, setVb] = useState(init)
-  const [show, setShow] = useState({ drawing: true, walls: true, columns: true, openings: true, labels: true })
+  const [show, setShow] = useState({ drawing: true, walls: true, columns: true, openings: true, site: true, labels: true })
   const [query, setQuery] = useState('')
+  const [rotDeg, setRotDeg] = useState(0)
+  const [flipX, setFlipX] = useState(false)
+  const [flipY, setFlipY] = useState(false)
   const svgRef = useRef(null)
   const drag = useRef(null)
   useEffect(() => { setVb(init) }, [init])
@@ -112,8 +121,16 @@ export default function PlanView({
   function onMove(e) {
     if (!drag.current) return
     const box = svgRef.current.getBoundingClientRect()
-    const dx = ((e.clientX - drag.current.cx) / box.width) * drag.current.vb.w
-    const dy = ((e.clientY - drag.current.cy) / box.height) * drag.current.vb.h
+    const rawDx = ((e.clientX - drag.current.cx) / box.width) * drag.current.vb.w
+    const rawDy = ((e.clientY - drag.current.cy) / box.height) * drag.current.vb.h
+    // Inverse transform screen drag into rotated/mirrored drawing axes
+    const rad = (-rotDeg * Math.PI) / 180
+    const cos = Math.cos(rad)
+    const sin = Math.sin(rad)
+    const rdx = rawDx * cos - rawDy * sin
+    const rdy = rawDx * sin + rawDy * cos
+    const dx = flipX ? -rdx : rdx
+    const dy = flipY ? -rdy : rdy
     setVb({ ...drag.current.vb, x: drag.current.vb.x - dx, y: drag.current.vb.y - dy })
   }
   function onUp() { drag.current = null }
@@ -220,9 +237,16 @@ export default function PlanView({
           </button>
           <Toggle on={show.drawing} set={(v) => setShow({ ...show, drawing: v })} color={COL.segment}>Plan</Toggle>
           <Toggle on={show.walls} set={(v) => setShow({ ...show, walls: v })} color={COL.wall}>Walls</Toggle>
-          <Toggle on={show.columns} set={(v) => setShow({ ...show, columns: v })} color={COL['RC Column']}>Columns</Toggle>
+          <Toggle on={show.columns} set={(v) => setShow({ ...show, columns: v })} color={COL['RC Column']}>Cols</Toggle>
           <Toggle on={show.openings} set={(v) => setShow({ ...show, openings: v })} color={COL.window}>Openings</Toggle>
+          <Toggle on={show.site} set={(v) => setShow({ ...show, site: v })} color="#0ea5e9">Site</Toggle>
           <Toggle on={show.labels} set={(v) => setShow({ ...show, labels: v })} color="#14181F">Labels</Toggle>
+          <span className="mx-1 h-4 w-px bg-border" />
+          <button type="button" onClick={() => setRotDeg((d) => (d + 270) % 360)} className="rounded-md border border-border bg-white p-1 text-ink/60 hover:text-blueprint" title="Rotate −90°"><RotateCcw size={13} /></button>
+          <input type="range" min={0} max={359} value={rotDeg} onChange={(e) => setRotDeg(Number(e.target.value))} aria-label="Rotate plan angle" className="w-16 accent-[#f97316]" />
+          <button type="button" onClick={() => setRotDeg((d) => (d + 90) % 360)} className="rounded-md border border-border bg-white p-1 text-ink/60 hover:text-blueprint" title="Rotate +90°"><RotateCw size={13} /></button>
+          <button type="button" onClick={() => setFlipX((v) => !v)} className={`rounded-md border p-1 ${flipX ? 'border-[#f97316] bg-orange-50 text-[#f97316]' : 'border-border bg-white text-ink/60'}`} title="Mirror Horizontal"><FlipHorizontal2 size={13} /></button>
+          <button type="button" onClick={() => setFlipY((v) => !v)} className={`rounded-md border p-1 ${flipY ? 'border-[#f97316] bg-orange-50 text-[#f97316]' : 'border-border bg-white text-ink/60'}`} title="Mirror Vertical"><FlipVertical2 size={13} /></button>
           <span className="mx-1 h-4 w-px bg-border" />
           <button type="button" onClick={downloadSvg} className="inline-flex items-center gap-1 rounded-md border border-border bg-white px-2 py-1 text-xs font-medium text-ink/70 hover:text-blueprint" title="Download drawing (SVG)">
             <Download size={14} /> SVG
@@ -233,20 +257,52 @@ export default function PlanView({
         </div>
       </div>
 
+      {/* Color-coded Role Legend */}
+      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-[#f8fafc] px-4 py-1 text-[10px] font-medium text-[#64748b]">
+        {[
+          ['Main Wall', '#2563eb'],
+          ['Int Wall', '#64748b'],
+          ['Compound', '#92400e'],
+          ['Column/Door', '#f97316'],
+          ['Win', '#16a34a'],
+          ['Pool', '#0ea5e9'],
+          ['Landscape', '#22c55e'],
+        ].map(([lbl, hex]) => (
+          <span key={lbl} className="inline-flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-sm" style={{ background: hex }} />
+            {lbl}
+          </span>
+        ))}
+        {highlightedLayer ? (
+          <span className="ml-auto rounded bg-orange-100 px-2 py-0.5 font-bold text-[#c2410c]">
+            Selected layer: {highlightedLayer}
+          </span>
+        ) : onLayerClick ? (
+          <span className="ml-auto text-[10px] text-[#94a3b8]">Click any wall line to reassign its layer role</span>
+        ) : null}
+      </div>
+
       <svg
         ref={svgRef}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
-        className="block h-[460px] w-full cursor-grab bg-paper/40 active:cursor-grabbing"
+        className="block h-[420px] w-full cursor-grab bg-paper/40 active:cursor-grabbing"
         style={{ touchAction: 'none', overscrollBehavior: 'contain' }}
         preserveAspectRatio="xMidYMid meet"
         onMouseDown={onDown} onMouseMove={onMove}
         onMouseUp={onUp} onMouseLeave={onUp}
       >
-        {/* room fills & labels (Manual Room Builder) */}
+        <g transform={`translate(${(bounds.minx + bounds.maxx) / 2} ${Y((bounds.miny + bounds.maxy) / 2)}) rotate(${rotDeg}) scale(${flipX ? -1 : 1} ${flipY ? -1 : 1}) translate(${-(bounds.minx + bounds.maxx) / 2} ${-Y((bounds.miny + bounds.maxy) / 2)})`}>
+        {/* room fills & labels (Manual Room Builder + Site Elements) */}
         {rooms.length > 0 && rooms.map((rm) => {
+          const isSite = Boolean(rm.isSiteElement || ['Swimming Pool', 'Landscape / Garden', 'Driveway / Parking', 'Planter Box'].includes(rm.type))
+          if (isSite && !show.site) return null
           const isKitchen = rm.type === 'Kitchen'
           const isToilet = rm.type === 'Toilet / Bathroom'
-          const fill = isKitchen ? 'rgba(56, 189, 248, 0.14)' : isToilet ? 'rgba(16, 185, 129, 0.10)' : 'rgba(249, 115, 22, 0.04)'
+          const isPool = rm.type === 'Swimming Pool'
+          const isLand = rm.type === 'Landscape / Garden' || rm.type === 'Planter Box'
+          const fill = isPool ? 'rgba(14, 165, 233, 0.22)' : isLand ? 'rgba(34, 197, 94, 0.18)' : isSite ? 'rgba(100, 116, 139, 0.16)' : isKitchen ? 'rgba(56, 189, 248, 0.14)' : isToilet ? 'rgba(16, 185, 129, 0.10)' : 'rgba(249, 115, 22, 0.04)'
+          const minDim = Math.min(rm.w || 1000, rm.h || 1000)
+          const dynFs = Math.min(fs * 0.85, Math.max(fs * 0.42, minDim * 0.14))
           return (
             <g key={rm.id || rm.name}>
               <rect
@@ -263,8 +319,8 @@ export default function PlanView({
                 <>
                   <text
                     x={rm.x + rm.w / 2}
-                    y={Y(rm.y + rm.h / 2) - fs * 0.45}
-                    fontSize={fs * 0.85}
+                    y={Y(rm.y + rm.h / 2) - dynFs * 0.52}
+                    fontSize={dynFs}
                     fontWeight={700}
                     fill="#1e293b"
                     textAnchor="middle"
@@ -275,8 +331,8 @@ export default function PlanView({
                   </text>
                   <text
                     x={rm.x + rm.w / 2}
-                    y={Y(rm.y + rm.h / 2) + fs * 0.6}
-                    fontSize={fs * 0.7}
+                    y={Y(rm.y + rm.h / 2) + dynFs * 0.62}
+                    fontSize={dynFs * 0.78}
                     fill="#64748b"
                     textAnchor="middle"
                     dominantBaseline="central"
@@ -291,17 +347,44 @@ export default function PlanView({
         })}
 
         {/* drawing line work */}
-        {show.drawing && segments.map((s, i) => (
-          <line key={`s${i}`} x1={s.x1} y1={Y(s.y1)} x2={s.x2} y2={Y(s.y2)}
-            stroke={COL.segment} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        ))}
+        {show.drawing && segments.map((s, i) => {
+          const role = s.layer ? (layerRoles[s.layer] || classifyLayerName(s.layer)) : null
+          const isHl = Boolean(highlightedLayer && s.layer === highlightedLayer)
+          const segStroke = isHl ? '#f97316' : (role ? getLayerRoleMeta(role).color : COL.segment)
+          return (
+            <line
+              key={`s${i}`}
+              x1={s.x1} y1={Y(s.y1)} x2={s.x2} y2={Y(s.y2)}
+              stroke={segStroke}
+              strokeWidth={isHl ? 3.5 : 1}
+              vectorEffect="non-scaling-stroke"
+              style={onLayerClick && s.layer ? { cursor: 'pointer' } : undefined}
+              onClick={onLayerClick && s.layer ? (e) => { e.stopPropagation(); onLayerClick(s.layer) } : undefined}
+            />
+          )
+        })}
 
         {/* measured wall runs */}
-        {show.walls && walls.map((w) => (
-          <line key={w.id} x1={w.x1} y1={Y(w.y1)} x2={w.x2} y2={Y(w.y2)}
-            stroke={COL.wall} strokeWidth={2.5} strokeLinecap="round"
-            vectorEffect="non-scaling-stroke" opacity={0.85} />
-        ))}
+        {show.walls && walls.map((w) => {
+          const layerName = w.layer || (w.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT')
+          const role = layerRoles[layerName] || (w.kind === 'internal' ? 'wall_int' : classifyLayerName(layerName))
+          if (role === 'ignore') return null
+          const isHl = Boolean(highlightedLayer && layerName === highlightedLayer)
+          const wColor = isHl ? '#f97316' : getLayerRoleMeta(role).color
+          return (
+            <line
+              key={w.id}
+              x1={w.x1} y1={Y(w.y1)} x2={w.x2} y2={Y(w.y2)}
+              stroke={wColor}
+              strokeWidth={isHl ? 4.5 : role === 'wall_int' ? 2 : 2.8}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              opacity={0.9}
+              style={onLayerClick ? { cursor: 'pointer' } : undefined}
+              onClick={onLayerClick ? (e) => { e.stopPropagation(); onLayerClick(layerName) } : undefined}
+            />
+          )
+        })}
         {show.walls && highlightedWall && (
           <line
             x1={highlightedWall.x1}
@@ -396,6 +479,8 @@ export default function PlanView({
         {show.openings && show.labels && openings.filter((o) => o.in_view && o.x != null).map((o) => (
           <g key={`${o.id}l`}>{label(o.x, Y(o.y) - r * 1.8, o.name, COL[o.type] || COL.opening)}</g>
         ))}
+        {/* close transform group before </svg> */}
+        </g>
       </svg>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-5 py-2 text-xs text-ink/60">

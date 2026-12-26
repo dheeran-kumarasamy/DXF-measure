@@ -50,6 +50,7 @@ def build_plan(dxf, wall_groups, columns, openings) -> dict:
                 "x1": r["x1_mm"], "y1": r["y1_mm"], "x2": r["x2_mm"], "y2": r["y2_mm"],
                 "thickness_mm": r.get("thickness_mm"),
                 "material": g.get("material"), "kind": r.get("kind"),
+                "layer": r.get("layer") or r.get("source_layer") or "",
                 "net_length_mm": r.get("net_length_mm"),
             })
             n += 1

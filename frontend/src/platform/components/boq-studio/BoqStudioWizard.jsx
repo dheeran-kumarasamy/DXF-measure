@@ -333,64 +333,108 @@ export default function BoqStudioWizard({
       unitSystem === 'metric'
         ? `${tankSizing.occupiedAreaM2.toFixed(2)} sqm`
         : `${Math.round(tankSizing.occupiedAreaSft).toLocaleString('en-IN')} sft`
+    const isManual = tanks.mode === 'manual'
+
+    const updateTankDim = (dimsKey, litreKey, field, val) => {
+      const num = Math.max(0.5, Number(val) || 0.5)
+      setTanks((p) => {
+        const nextDims = { ...(p[dimsKey] || { lM: 1.5, wM: 1.2, hM: 1.2 }), [field]: num }
+        const litres = Math.round(nextDims.lM * nextDims.wM * nextDims.hM * 1000)
+        return { ...p, [dimsKey]: nextDims, [litreKey]: litres }
+      })
+    }
 
     return (
       <div className="space-y-4">
-        <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
-          Built-Up Area (excl. Terrace): <strong>{areaDisplay}</strong> · Estimated Occupancy:{' '}
-          <strong>{tankSizing.occupancy} persons</strong> (IS 1172 / NBC 2016: 135 LPCD · IS 2470 Part 1)
+        <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900 space-y-0.5">
+          <div>
+            Space Analysis Basis: <strong>{tankSizing.bedrooms || 0} Bedroom(s)</strong> · <strong>{tankSizing.toilets || 0} Toilet(s)</strong> · <strong>{tankSizing.kitchens || 0} Kitchen(s)</strong> · <strong>{tankSizing.livingDining || 0} Living/Dining</strong>
+          </div>
+          <div>
+            Built-Up Area (excl. Terrace): <strong>{areaDisplay}</strong> · Estimated Occupancy:{' '}
+            <strong>{tankSizing.occupancy} persons</strong> (IS 1172 / NBC 2016: 135 LPCD · IS 2470 Part 1)
+          </div>
+        </div>
+
+        <div className="inline-flex rounded-lg border border-border bg-[#f8fafc] p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setTanks((p) => ({ ...p, mode: 'auto' }))}
+            className={`rounded-md px-3 py-1 font-semibold ${!isManual ? 'bg-[#1e293b] text-white' : 'text-[#64748b]'}`}
+          >
+            Auto-Size (IS 1172 / IS 2470)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTanks((p) => ({ ...p, mode: 'manual' }))}
+            className={`rounded-md px-3 py-1 font-semibold ${isManual ? 'bg-[#1e293b] text-white' : 'text-[#64748b]'}`}
+          >
+            Enter Manual Dimensions (L × W × H)
+          </button>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex items-start gap-2.5 rounded-lg border border-border bg-white p-3 text-xs cursor-pointer">
+          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-white p-3 text-xs">
             <input
+              id={`${uid}-sump-chk`}
               type="checkbox"
               checked={Boolean(tanks.includeUgSump)}
               onChange={(e) => setTanks((p) => ({ ...p, includeUgSump: e.target.checked }))}
               className="mt-0.5 accent-[#f97316]"
             />
             <div className="flex-1 space-y-1.5">
-              <div className="font-bold text-[#1e293b]">Underground Sump</div>
-              <div className="flex items-center gap-2 text-[#64748b]">
-                <span>Capacity (L):</span>
-                <input
-                  type="number"
-                  step="500"
-                  min="500"
-                  disabled={!tanks.includeUgSump}
-                  value={tanks.ugSumpL}
-                  onChange={(e) => setTanks((p) => ({ ...p, ugSumpL: Math.max(0, Number(e.target.value)) }))}
-                  className="num w-24 rounded border border-border px-2 py-0.5 text-xs disabled:opacity-50"
-                />
-              </div>
+              <label htmlFor={`${uid}-sump-chk`} className="font-bold text-[#1e293b] cursor-pointer block">
+                Underground Sump — {Math.round(tanks.ugSumpL || 0).toLocaleString('en-IN')} L
+              </label>
+              {tanks.includeUgSump && (isManual ? (
+                <div className="grid grid-cols-3 gap-1">
+                  {[['lM', 'L (m)'], ['wM', 'W (m)'], ['hM', 'H (m)']].map(([fk, fl]) => (
+                    <label key={fk} className="text-[10px] text-[#64748b]">
+                      {fl}
+                      <input type="number" step="0.05" min="0.5" value={tanks.sumpDims?.[fk] ?? 1.8} onChange={(e) => updateTankDim('sumpDims', 'ugSumpL', fk, e.target.value)} className="num mt-0.5 w-full rounded border border-border px-1.5 py-0.5 text-xs text-[#1e293b]" />
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-[#64748b]">
+                  <span>Capacity (L):</span>
+                  <input type="number" step="500" min="500" value={tanks.ugSumpL} onChange={(e) => setTanks((p) => ({ ...p, ugSumpL: Math.max(0, Number(e.target.value)) }))} className="num w-24 rounded border border-border px-2 py-0.5 text-xs" />
+                </div>
+              ))}
               <div className="text-[11px] text-[#94a3b8]">Suggested: {tankSizing.ugSumpL.toLocaleString('en-IN')} L</div>
             </div>
-          </label>
+          </div>
 
-          <label className="flex items-start gap-2.5 rounded-lg border border-border bg-white p-3 text-xs cursor-pointer">
+          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-white p-3 text-xs">
             <input
+              id={`${uid}-sep-chk`}
               type="checkbox"
               checked={Boolean(tanks.includeSepticTank)}
               onChange={(e) => setTanks((p) => ({ ...p, includeSepticTank: e.target.checked }))}
               className="mt-0.5 accent-[#f97316]"
             />
             <div className="flex-1 space-y-1.5">
-              <div className="font-bold text-[#1e293b]">Septic Tank</div>
-              <div className="flex items-center gap-2 text-[#64748b]">
-                <span>Capacity (L):</span>
-                <input
-                  type="number"
-                  step="500"
-                  min="500"
-                  disabled={!tanks.includeSepticTank}
-                  value={tanks.septicL}
-                  onChange={(e) => setTanks((p) => ({ ...p, septicL: Math.max(0, Number(e.target.value)) }))}
-                  className="num w-24 rounded border border-border px-2 py-0.5 text-xs disabled:opacity-50"
-                />
-              </div>
+              <label htmlFor={`${uid}-sep-chk`} className="font-bold text-[#1e293b] cursor-pointer block">
+                Septic Tank — {Math.round(tanks.septicL || 0).toLocaleString('en-IN')} L
+              </label>
+              {tanks.includeSepticTank && (isManual ? (
+                <div className="grid grid-cols-3 gap-1">
+                  {[['lM', 'L (m)'], ['wM', 'W (m)'], ['hM', 'H (m)']].map(([fk, fl]) => (
+                    <label key={fk} className="text-[10px] text-[#64748b]">
+                      {fl}
+                      <input type="number" step="0.05" min="0.5" value={tanks.septicDims?.[fk] ?? 1.5} onChange={(e) => updateTankDim('septicDims', 'septicL', fk, e.target.value)} className="num mt-0.5 w-full rounded border border-border px-1.5 py-0.5 text-xs text-[#1e293b]" />
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-[#64748b]">
+                  <span>Capacity (L):</span>
+                  <input type="number" step="500" min="500" value={tanks.septicL} onChange={(e) => setTanks((p) => ({ ...p, septicL: Math.max(0, Number(e.target.value)) }))} className="num w-24 rounded border border-border px-2 py-0.5 text-xs" />
+                </div>
+              ))}
               <div className="text-[11px] text-[#94a3b8]">Suggested: {tankSizing.septicL.toLocaleString('en-IN')} L</div>
             </div>
-          </label>
+          </div>
 
           <div className="flex items-start gap-2.5 rounded-lg border border-border bg-white p-3 text-xs sm:col-span-2">
             <input
@@ -402,22 +446,25 @@ export default function BoqStudioWizard({
             />
             <div className="flex-1 space-y-2">
               <label htmlFor={`${uid}-oht-chk`} className="block font-bold text-[#1e293b] cursor-pointer">
-                Overhead Tank — Suggested: {tankSizing.overheadL.toLocaleString('en-IN')} L
+                Overhead Tank — {Math.round(tanks.overheadL || 0).toLocaleString('en-IN')} L (Suggested: {tankSizing.overheadL.toLocaleString('en-IN')} L)
               </label>
               {tanks.includeOverheadTank ? (
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="flex items-center gap-2 text-[#64748b]">
-                    <span>Capacity (L):</span>
-                    <input
-                      type="number"
-                      step="250"
-                      min="250"
-                      aria-label="Overhead tank capacity in litres"
-                      value={tanks.overheadL}
-                      onChange={(e) => setTanks((p) => ({ ...p, overheadL: Math.max(0, Number(e.target.value)) }))}
-                      className="num w-24 rounded border border-border px-2 py-1 text-xs"
-                    />
-                  </div>
+                  {isManual ? (
+                    <div className="grid grid-cols-3 gap-1">
+                      {[['lM', 'L (m)'], ['wM', 'W (m)'], ['hM', 'H (m)']].map(([fk, fl]) => (
+                        <label key={fk} className="text-[10px] text-[#64748b]">
+                          {fl}
+                          <input type="number" step="0.05" min="0.5" value={tanks.ohtDims?.[fk] ?? 1.2} onChange={(e) => updateTankDim('ohtDims', 'overheadL', fk, e.target.value)} className="num mt-0.5 w-full rounded border border-border px-1.5 py-0.5 text-xs text-[#1e293b]" />
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-[#64748b]">
+                      <span>Capacity (L):</span>
+                      <input type="number" step="250" min="250" aria-label="Overhead tank capacity in litres" value={tanks.overheadL} onChange={(e) => setTanks((p) => ({ ...p, overheadL: Math.max(0, Number(e.target.value)) }))} className="num w-24 rounded border border-border px-2 py-1 text-xs" />
+                    </div>
+                  )}
                   <select
                     aria-label="Overhead tank type"
                     value={tanks.ohtType}
@@ -425,14 +472,12 @@ export default function BoqStudioWizard({
                       const nextType = e.target.value
                       setTanks((p) => ({ ...p, ohtType: nextType }))
                       const nextDefault = /steel/i.test(nextType) ? 'Purever' : 'Sintex'
-                      setBrands((b) => ({ ...b, overheadTank: nextDefault, overheadTankOther: '' }))
+                      setBrands((b) => ({ ...b, overheadTank: [nextDefault], overheadTankOther: '' }))
                     }}
                     className="rounded border border-border bg-white px-2 py-1 text-xs"
                   >
                     {SPEC_OPTIONS.ohtType.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
+                      <option key={opt} value={opt}>{opt}</option>
                     ))}
                   </select>
                 </div>
@@ -446,6 +491,15 @@ export default function BoqStudioWizard({
             {hasExplicitTerrace ? 'Terrace' : 'Terrace (Assumed above highest floor)'}
           </div>
           <div className="flex flex-wrap gap-4 text-xs">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={tanks.includeTerraceParapet !== false}
+                onChange={(e) => setTanks((p) => ({ ...p, includeTerraceParapet: e.target.checked }))}
+                className="accent-[#f97316]"
+              />
+              <span className="font-medium text-[#1e293b]">Parapet &amp; Coping Required</span>
+            </label>
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -693,10 +747,20 @@ export default function BoqStudioWizard({
                 )}
               </div>
             ))}
-            <div className="flex items-center gap-2 text-xs">
-              <label htmlFor={`${uid}-skirt`} className="font-semibold text-[#475569]">
-                Skirting Height ({unitSystem === 'metric' ? 'mm' : 'in'}):
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-2 font-semibold text-[#1e293b] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={specs.skirtingSameAsFloor !== false}
+                  onChange={(e) => setSpecs((p) => ({ ...p, skirtingSameAsFloor: e.target.checked }))}
+                  className="accent-[#f97316]"
+                />
+                Skirting Same as Primary Flooring
               </label>
+              <div className="flex items-center gap-2">
+                <label htmlFor={`${uid}-skirt`} className="font-semibold text-[#475569]">
+                  Skirting Height ({unitSystem === 'metric' ? 'mm' : 'in'}):
+                </label>
               <input
                 id={`${uid}-skirt`}
                 type="number"
@@ -712,6 +776,7 @@ export default function BoqStudioWizard({
                 }}
                 className="num w-20 rounded-lg border border-border bg-white px-2 py-1 text-xs"
               />
+              </div>
             </div>
           </div>
         )
@@ -865,7 +930,16 @@ export default function BoqStudioWizard({
             </div>
           </div>
         )
-      case 'staircase':
+      case 'staircase': {
+        const rHt = Math.max(750, Math.min(1250, Number(specs.railingHeightMm || 950)))
+        const rStyle = specs.railingStyle || 'Vertical Balusters'
+        const rSpace = Math.max(80, Math.min(300, Number(specs.railingSpacingMm || 120)))
+        const rPost = Math.max(25, Math.min(80, Number(specs.railingPostSizeMm || 40)))
+        const svgH = 120
+        const topY = 20
+        const botY = 98
+        const postCnt = 4
+        const railColor = /stainless/i.test(specs.staircaseRailing) ? '#64748b' : /wood/i.test(specs.staircaseRailing) ? '#92400e' : /glass/i.test(specs.staircaseRailing) ? '#0284c7' : '#334155'
         return (
           <div className="space-y-3">
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1e293b] cursor-pointer">
@@ -897,8 +971,61 @@ export default function BoqStudioWizard({
               onChange={(v) => setSpecs((p) => ({ ...p, staircaseRailing: v }))}
               onOtherChange={(v) => setSpecs((p) => ({ ...p, staircaseRailingOther: v }))}
             />
+            <div className="grid gap-2.5 sm:grid-cols-4 text-xs">
+              <div>
+                <label htmlFor={`${uid}-rstyle`} className="mb-0.5 block text-[11px] font-semibold text-[#475569]">Railing Style</label>
+                <select id={`${uid}-rstyle`} value={rStyle} onChange={(e) => setSpecs((p) => ({ ...p, railingStyle: e.target.value }))} className="w-full rounded border border-border bg-white px-2 py-1 text-xs">
+                  {SPEC_OPTIONS.railingStyle.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={`${uid}-rht`} className="mb-0.5 block text-[11px] font-semibold text-[#475569]">Height (mm)</label>
+                <input id={`${uid}-rht`} type="number" min={750} max={1250} value={rHt} onChange={(e) => setSpecs((p) => ({ ...p, railingHeightMm: Number(e.target.value) || 950 }))} className="num w-full rounded border border-border bg-white px-2 py-1 text-xs" />
+              </div>
+              <div>
+                <label htmlFor={`${uid}-rpost`} className="mb-0.5 block text-[11px] font-semibold text-[#475569]">Post Size (mm)</label>
+                <input id={`${uid}-rpost`} type="number" min={25} max={80} value={rPost} onChange={(e) => setSpecs((p) => ({ ...p, railingPostSizeMm: Number(e.target.value) || 40 }))} className="num w-full rounded border border-border bg-white px-2 py-1 text-xs" />
+              </div>
+              <div>
+                <label htmlFor={`${uid}-rsp`} className="mb-0.5 block text-[11px] font-semibold text-[#475569]">Spacing (mm)</label>
+                <input id={`${uid}-rsp`} type="number" min={80} max={300} value={rSpace} onChange={(e) => setSpecs((p) => ({ ...p, railingSpacingMm: Number(e.target.value) || 120 }))} className="num w-full rounded border border-border bg-white px-2 py-1 text-xs" />
+              </div>
+            </div>
+            {/* Live Railing Elevation SVG Diagram */}
+            <div className="rounded-lg border border-border bg-[#f8fafc] p-2.5">
+              <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                <span>Live Railing Elevation Preview</span>
+                <span className="num">{rStyle} · H={rHt}mm · Post {rPost}mm · @{rSpace}mm</span>
+              </div>
+              <svg viewBox={`0 0 360 ${svgH}`} className="h-[110px] w-full rounded border border-border bg-white">
+                {/* Base slab */}
+                <rect x={20} y={botY} width={320} height={14} fill="#cbd5e1" stroke="#64748b" strokeWidth={0.8} />
+                {/* Top handrail */}
+                <rect x={30} y={topY} width={300} height={6} rx={2} fill={railColor} />
+                {/* Main posts */}
+                {Array.from({ length: postCnt }).map((_, pi) => {
+                  const px = 40 + pi * 92
+                  return <rect key={pi} x={px} y={topY + 4} width={Math.max(4, rPost / 8)} height={botY - topY - 4} fill={railColor} />
+                })}
+                {/* Infill by style */}
+                {rStyle === 'Toughened Glass Panels' && (
+                  <rect x={44} y={topY + 10} width={272} height={botY - topY - 14} fill="rgba(56,189,248,0.22)" stroke="#0284c7" strokeWidth={0.7} />
+                )}
+                {rStyle === 'Horizontal Rails' && [0.28, 0.52, 0.76].map((f) => (
+                  <line key={f} x1={40} y1={topY + (botY - topY) * f} x2={316} y2={topY + (botY - topY) * f} stroke={railColor} strokeWidth={2} />
+                ))}
+                {rStyle === 'Vertical Balusters' && Array.from({ length: Math.max(4, Math.min(28, Math.floor(2700 / rSpace))) }).map((_, bi, arr) => {
+                  const bx = 46 + (bi * 270) / arr.length
+                  return <line key={bi} x1={bx} y1={topY + 6} x2={bx} y2={botY} stroke={railColor} strokeWidth={1.2} />
+                })}
+                <text x={180} y={13} textAnchor="middle" fontSize={8} fontWeight={700} fill="#f97316">
+                  H = {rHt} mm ({(rHt / 304.8).toFixed(2)} ft)
+                </text>
+              </svg>
+            </div>
           </div>
         )
+      }
       default:
         return null
     }
@@ -980,10 +1107,18 @@ export default function BoqStudioWizard({
   function renderStep4() {
     const categories = getActiveBrandCategories(tanks)
     const groups = [...new Set(categories.map((c) => c.group))]
+    const toggleBrandChip = (key, opt, fallbackDefault) => {
+      setBrands((p) => {
+        const curRaw = p[key]
+        const cur = Array.isArray(curRaw) ? curRaw : (curRaw ? [String(curRaw)] : [fallbackDefault])
+        const next = cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt]
+        return { ...p, [key]: next.length ? next : [opt] }
+      })
+    }
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748b]">
-          <span>Confirm approved brands for BOQ descriptions and Bill of Materials. Type any custom entry to override.</span>
+          <span>Multi-select approved brands for tender specs &amp; BOM, or add comma-separated custom brands.</span>
           <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1e293b]">
             {categories.length} Brand Categories
           </span>
@@ -992,18 +1127,40 @@ export default function BoqStudioWizard({
           <div key={grp} className="space-y-2.5 rounded-lg border border-border bg-[#f8fafc] p-3">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">{grp}</div>
             <div className="grid gap-3 md:grid-cols-2">
-              {categories.filter((c) => c.group === grp).map((cat) => (
-                <SelectWithOther
-                  key={cat.key}
-                  idPrefix={`${uid}-br-${cat.key}`}
-                  label={cat.label}
-                  value={brands[cat.key] || cat.default}
-                  otherValue={brands[`${cat.key}Other`]}
-                  options={cat.options}
-                  onChange={(v) => setBrands((p) => ({ ...p, [cat.key]: v }))}
-                  onOtherChange={(v) => setBrands((p) => ({ ...p, [`${cat.key}Other`]: v }))}
-                />
-              ))}
+              {categories.filter((c) => c.group === grp).map((cat) => {
+                const raw = brands[cat.key]
+                const selected = Array.isArray(raw) ? raw : (raw ? [String(raw)] : [cat.default])
+                return (
+                  <div key={cat.key} className="space-y-1.5 rounded-lg border border-border bg-white p-2.5">
+                    <div className="text-[11px] font-bold text-[#1e293b]">{cat.label}</div>
+                    <div className="flex flex-wrap gap-1">
+                      {cat.options.map((opt) => {
+                        const on = selected.includes(opt)
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => toggleBrandChip(cat.key, opt, cat.default)}
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                              on ? 'border-[#f97316] bg-[#f97316] text-white' : 'border-border bg-[#f8fafc] text-[#475569] hover:border-[#f97316]'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      value={brands[`${cat.key}Other`] || ''}
+                      onChange={(e) => setBrands((p) => ({ ...p, [`${cat.key}Other`]: e.target.value }))}
+                      placeholder="Add custom brand(s), comma-separated"
+                      aria-label={`${cat.label} custom brands`}
+                      className="w-full rounded border border-border bg-white px-2 py-1 text-[11px] focus:border-[#f97316] focus:outline-none"
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
         ))}

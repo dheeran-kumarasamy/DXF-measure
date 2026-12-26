@@ -5,14 +5,19 @@ import {
   collectAllRooms,
   computeActiveFinishKeys,
   computeStudioBoqReport,
+  computeStructuralDesign,
   computeTankSizing,
   convertQtyFromDisplayToMetric,
   convertQtyToDisplay,
   createDefaultBrands,
   createDefaultFinishCosts,
   createDefaultFloorMeta,
+  createDefaultLevels,
   createDefaultSpecs,
+  createDefaultStructureConfig,
   createDefaultTankConfig,
+  classifyLayerName,
+  deriveLevelMetrics,
   formatGlassSpec,
   getActiveBrandCategories,
   getCompositeRatePreview,
@@ -235,4 +240,105 @@ test('AAC Block BOM uses realistic block count vs Flyash Brick and Basic Cost de
   assert.ok(brickReport.items.find((i) => i.id === 'floor_0:7.1').description.includes('5% wastage'))
   assert.equal(getCompositeRatePreview('floorTileSft', { floorTileSft: 80 }, createDefaultSpecs(allRooms), 'imperial_ftin'), '₹143 / sft')
   assert.equal(getCompositeRatePreview('floorTileSft', { floorTileSft: 100 }, createDefaultSpecs(allRooms), 'imperial_ftin'), '₹163 / sft')
+})
+
+test('Levels cascade, smart Layer classification & shared internal partition walls work accurately', () => {
+  const lv = deriveLevelMetrics({ ...createDefaultLevels(), excavationDepthM: 1.52, fglToEglM: 0.30, gfFflToFglM: 0.46, sandCushionM: 0.15, footingPccM: 0.23, footingDepthM: 0.46 })
+  assert.equal(lv.plinthHeightM, 0.76)
+  assert.ok(Math.abs(lv.colBelowPlinthM - 1.44) < 0.02)
+
+  // Smarter DXF layer classifier fixes prototype misclassifications
+  assert.equal(classifyLayerName('A-WALL-INT'), 'wall_int')
+  assert.equal(classifyLayerName('A-WALL'), 'wall_ext')
+  assert.equal(classifyLayerName('MISC-CUSTOM'), 'ignore')
+  assert.equal(classifyLayerName('L-POOL'), 'pool')
+  assert.equal(classifyLayerName('C-COMPOUND'), 'compound_wall')
+
+  // Adjacent manual rooms produce MANUAL-WALL-INT on shared wall & separate site elements
+  const plan = buildPlanFromManualRooms(
+    [
+      { id: 'r1', name: 'Living', type: 'Living / Hall', lengthM: 4, widthM: 3 },
+      { id: 'r2', name: 'Bed', type: 'Bedroom', lengthM: 4, widthM: 3 },
+      { id: 's1', name: 'Pool', type: 'Swimming Pool', lengthM: 5, widthM: 3 },
+    ],
+    FLOOR_META.floor_0,
+    'Ground Floor',
+  )
+  assert.ok(plan.plan.walls.some((w) => w.kind === 'internal'))
+  assert.ok(plan.walls.some((g) => /Internal/i.test(g.material)))
+  assert.ok(plan.layers.some((l) => l.name === 'MANUAL-WALL-INT'))
+  assert.ok(plan.layers.some((l) => l.name === 'L-POOL'))
+})
+
+test('Structure differentiates Isolated / Raft / Pile, respects autoEnabled=false, converts wiring rm->rft, and schedules members', () => {
+  const lv = createDefaultLevels()
+  const iso = computeStructuralDesign({ structure: { ...createDefaultStructureConfig(), foundationType: 'Isolated Footing', soilSbcKnM2: 100 }, levels: lv, occupiedStoreys: 2, footprintAreaM2: 80, columnCount: 8 })
+  const raft = computeStructuralDesign({ structure: { ...createDefaultStructureConfig(), foundationType: 'Raft / Mat Foundation' }, levels: lv, occupiedStoreys: 2, footprintAreaM2: 80, columnCount: 8 })
+  const pile = computeStructuralDesign({ structure: { ...createDefaultStructureConfig(), foundationType: 'Pile Foundation' }, levels: lv, occupiedStoreys: 2, footprintAreaM2: 80, columnCount: 8 })
+  assert.ok(iso.foundationSummary.includes('×'))
+  assert.ok(raft.foundationSummary.includes('Raft Mat'))
+  assert.ok(pile.foundationSummary.includes('piles'))
+
+  const roomsWithSite = {
+    floor_0: [
+      ...ROOMS.floor_0,
+      { id: 't1', name: 'Toilet', type: 'Toilet / Bathroom', lengthM: 2.1, widthM: 1.5 },
+      { id: 'p1', name: 'Lap Pool', type: 'Swimming Pool', lengthM: 4, widthM: 2.5 },
+    ],
+  }
+  const analyses = { floor_0: { combined: buildPlanFromManualRooms(roomsWithSite.floor_0, FLOOR_META.floor_0, 'Ground Floor') } }
+  const allRooms = collectAllRooms([FLOORS[0]], FLOOR_META, roomsWithSite)
+  const ops = seedOpeningSchedule([FLOORS[0]], FLOOR_META, analyses, roomsWithSite)
+  assert.ok(ops.some((o) => o.label === 'Toilet Door'))
+  assert.ok(ops.some((o) => o.label === 'Kitchen Window'))
+  assert.ok(ops.some((o) => o.label === 'Ventilator'))
+
+  const enabledReport = computeStudioBoqReport({
+    projectName: 'Struct ON',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: roomsWithSite,
+    levels: lv,
+    structure: { ...createDefaultStructureConfig(), foundationType: 'Pile Foundation', seismicZone: 'Zone V', concreteGrade: 'M30' },
+    openings: ops,
+    tanks: createDefaultTankConfig(computeTankSizing([FLOORS[0]], FLOOR_META, analyses, roomsWithSite)),
+    specs: createDefaultSpecs(allRooms),
+    brands: createDefaultBrands(),
+    finishCosts: createDefaultFinishCosts(),
+  })
+  assert.ok(enabledReport.items.some((i) => i.slNo === '3a' && i.description.includes('Pile Foundation')))
+  assert.ok(enabledReport.items.some((i) => i.slNo === '4fw')) // Formwork
+  assert.ok(enabledReport.items.some((i) => i.slNo === 'SP1')) // Swimming Pool
+  assert.ok(enabledReport.structuralSchedules.footings.length > 0)
+  assert.ok(enabledReport.items.every((i) => i.formulaTrace))
+  assert.ok(enabledReport.bom.length >= 16)
+
+  // Electrical wiring converts rm -> rft accurately (fixing prototype bug!)
+  const wire = enabledReport.bom.find((b) => /Electrical Conduits/.test(b.material))
+  assert.equal(wire.metricUnit, 'rm')
+  const wireFt = convertQtyToDisplay(wire.qtyMetric, wire.metricUnit, 'imperial_ftin')
+  assert.equal(wireFt.unit, 'rft')
+  assert.ok(wireFt.qty > wire.qtyMetric * 3.2)
+
+  // Skirting matches floor tile when skirtingSameAsFloor=true (never leaks Granite rate!)
+  const skirt = enabledReport.items.find((i) => i.slNo === '8')
+  assert.ok(skirt.description.includes('tile skirting'))
+
+  // autoEnabled=false excludes footings, columns, beams, rebar & formwork
+  const disabledReport = computeStudioBoqReport({
+    projectName: 'Struct OFF',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: roomsWithSite,
+    levels: lv,
+    structure: { ...createDefaultStructureConfig(), autoEnabled: false },
+    openings: ops,
+    tanks: createDefaultTankConfig(computeTankSizing([FLOORS[0]], FLOOR_META, analyses, roomsWithSite)),
+    specs: createDefaultSpecs(allRooms),
+    brands: createDefaultBrands(),
+    finishCosts: createDefaultFinishCosts(),
+  })
+  assert.equal(disabledReport.items.some((i) => i.slNo === '3a' || i.slNo === '3d' || i.slNo === '4' || i.slNo === '4fw'), false)
 })

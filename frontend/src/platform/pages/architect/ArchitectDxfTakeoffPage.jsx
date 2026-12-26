@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   Building2,
   CheckCircle2,
   FileUp,
@@ -11,6 +12,8 @@ import {
   LayoutGrid,
   Plus,
   Replace,
+  Ruler,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react'
@@ -22,6 +25,12 @@ import PushToBoqPanel from '../../bridge/PushToBoqPanel.jsx'
 import ManualRoomBuilderPanel from '../../components/boq-studio/ManualRoomBuilderPanel.jsx'
 import BoqStudioWizard from '../../components/boq-studio/BoqStudioWizard.jsx'
 import FinalBoqDashboard from '../../components/boq-studio/FinalBoqDashboard.jsx'
+import ISCodesModal from '../../components/boq-studio/ISCodesModal.jsx'
+import {
+  LayersTabPanel,
+  LevelsTabPanel,
+  StructureTabPanel,
+} from '../../components/boq-studio/LevelsLayersStructureTabs.jsx'
 import { useWorkspacePreferences } from '../../context/WorkspacePreferencesContext.jsx'
 import {
   getProjectFloorList,
@@ -34,14 +43,20 @@ import {
   buildPlanFromManualRooms,
   collectAllRooms,
   computeStudioBoqReport,
+  computeStructuralDesign,
   computeTankSizing,
   createDefaultBrands,
   createDefaultFinishCosts,
   createDefaultFloorMeta,
+  createDefaultLevels,
   createDefaultSpecs,
+  createDefaultStructureConfig,
   createDefaultTankConfig,
+  deriveLevelMetrics,
+  extractDiscoveredLayers,
   getActiveBrandCategories,
   seedOpeningSchedule,
+  summarizeFloorGeometry,
 } from '../../bridge/boqStudioEngine.js'
 import { api } from '../../../apiClient.js'
 import { apiUrl } from '../../services/api'
@@ -112,6 +127,12 @@ export default function ArchitectDxfTakeoffPage({
 
   // BOQ Studio state (P0 + P1 + P2)
   const [inputMode, setInputMode] = useState('dxf') // 'dxf' | 'manual'
+  const [studioTab, setStudioTab] = useState('plan') // 'plan' | 'levels' | 'layers' | 'structure'
+  const [levels, setLevels] = useState(() => createDefaultLevels())
+  const [layerRoles, setLayerRoles] = useState({})
+  const [highlightedLayer, setHighlightedLayer] = useState('')
+  const [structure, setStructure] = useState(() => createDefaultStructureConfig())
+  const [showISCodes, setShowISCodes] = useState(false)
   const [customFloors, setCustomFloors] = useState([])
   const [floorMetaMap, setFloorMetaMap] = useState({})
   const [manualRoomsMap, setManualRoomsMap] = useState({})
@@ -198,6 +219,9 @@ export default function ArchitectDxfTakeoffPage({
       setBrands(studio.brands || createDefaultBrands())
       setFinishCosts(studio.finishCosts || createDefaultFinishCosts())
       setRowOverrides(studio.rowOverrides || {})
+      setLevels(studio.levels || createDefaultLevels())
+      setLayerRoles(studio.layerRoles || {})
+      setStructure(studio.structure || createDefaultStructureConfig())
     } else {
       setCustomFloors([])
       setFloorMetaMap({})
@@ -208,6 +232,9 @@ export default function ArchitectDxfTakeoffPage({
       setBrands(createDefaultBrands())
       setFinishCosts(createDefaultFinishCosts())
       setRowOverrides({})
+      setLevels(createDefaultLevels())
+      setLayerRoles({})
+      setStructure(createDefaultStructureConfig())
     }
     setPendingUpload(null)
     setError('')
@@ -227,8 +254,11 @@ export default function ArchitectDxfTakeoffPage({
       brands,
       finishCosts,
       rowOverrides,
+      levels,
+      layerRoles,
+      structure,
     })
-  }, [selectedProjectId, allowBoqGeneration, customFloors, floorMetaMap, manualRoomsMap, openings, tanks, specs, brands, finishCosts, rowOverrides])
+  }, [selectedProjectId, allowBoqGeneration, customFloors, floorMetaMap, manualRoomsMap, openings, tanks, specs, brands, finishCosts, rowOverrides, levels, layerRoles, structure])
 
   const activeProject = useMemo(() => {
     const listMatch = projects.find((p) => p.id === selectedProjectId) || null
@@ -299,9 +329,12 @@ export default function ArchitectDxfTakeoffPage({
           key: floor.key,
           label: floor.label,
           bounds: plan.bounds,
+          buildingBounds: plan.buildingBounds || plan.bounds,
           columns: plan.columns || [],
           rooms: plan.rooms || [],
-          heightMm: Math.round(Number(meta.wallHeightM || 3.05) * 1000),
+          walls: plan.walls || [],
+          hasStaircase: Boolean(meta.hasStaircase),
+          heightMm: Math.round(Number(meta.wallHeightM || levels.clearHeightM || 3.05) * 1000),
           isTerrace: Boolean(meta.isTerrace),
         }
       })
@@ -352,6 +385,33 @@ export default function ArchitectDxfTakeoffPage({
     if (setResult) setResult(activeResult || activeManualPlan)
   }, [activeResult, activeManualPlan, setResult])
 
+  const derivedLevels = useMemo(() => deriveLevelMetrics(levels), [levels])
+
+  const discoveredLayers = useMemo(() => {
+    const activeAnalysis = activeResult || activeManualPlan
+    return extractDiscoveredLayers(activeAnalysis, layerRoles)
+  }, [activeResult, activeManualPlan, layerRoles])
+
+  const liveStructuralDesign = useMemo(() => {
+    const occupiedFloors = floorList.filter((f, idx) => {
+      const hasGeom = Boolean(floorTakeoffs[f.key]?.combined) || Boolean(manualRoomsMap[f.key]?.length)
+      const isTer = Boolean((floorMetaMap[f.key] || createDefaultFloorMeta(f, idx)).isTerrace)
+      return hasGeom && !isTer
+    })
+    const gf = occupiedFloors[0] || floorList[0]
+    const gfGeom = gf
+      ? summarizeFloorGeometry(combinedFloorAnalyses[gf.key]?.combined, manualRoomsMap[gf.key] || [], floorMetaMap[gf.key], layerRoles)
+      : summarizeFloorGeometry(null, [], {}, layerRoles)
+    return computeStructuralDesign({
+      structure,
+      levels: derivedLevels,
+      occupiedStoreys: Math.max(1, occupiedFloors.length),
+      extWallMm: gfGeom.extWallMm,
+      footprintAreaM2: Math.max(20, gfGeom.builtUpAreaM2),
+      columnCount: gfGeom.colCount,
+    })
+  }, [floorList, floorTakeoffs, manualRoomsMap, floorMetaMap, combinedFloorAnalyses, layerRoles, structure, derivedLevels])
+
   const boqStudioReport = useMemo(() => {
     if (!allowBoqGeneration || !anyFloorReady) return null
     return computeStudioBoqReport({
@@ -360,6 +420,9 @@ export default function ArchitectDxfTakeoffPage({
       floorMetaMap,
       floorAnalysesMap: combinedFloorAnalyses,
       manualRoomsMap,
+      levels: derivedLevels,
+      layerRoles,
+      structure,
       openings,
       tanks: tanks || createDefaultTankConfig(tankSizing),
       specs: specs || createDefaultSpecs(allRooms),
@@ -367,7 +430,7 @@ export default function ArchitectDxfTakeoffPage({
       finishCosts,
       rowOverrides,
     })
-  }, [allowBoqGeneration, anyFloorReady, activeProject?.name, floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, openings, tanks, tankSizing, specs, allRooms, brands, finishCosts, rowOverrides])
+  }, [allowBoqGeneration, anyFloorReady, activeProject?.name, floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, derivedLevels, layerRoles, structure, openings, tanks, tankSizing, specs, allRooms, brands, finishCosts, rowOverrides])
 
   function updateFloorMeta(floorKey, patch) {
     const idx = floorList.findIndex((f) => f.key === floorKey)
@@ -576,6 +639,9 @@ export default function ArchitectDxfTakeoffPage({
 
           {allowBoqGeneration ? (
             <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setShowISCodes(true)} className="posh-btn-ghost text-xs">
+                <BookOpen size={13} /> IS Codes &amp; Basis
+              </button>
               {anyFloorReady && viewMode === 'workspace' && (
                 <button
                   type="button"
@@ -707,6 +773,8 @@ export default function ArchitectDxfTakeoffPage({
           setRowOverrides={setRowOverrides}
           onBackToWorkspace={() => setViewMode('workspace')}
           onOpenStep={(stepNum) => handleLaunchWizard(stepNum, true)}
+          onOpenISCodes={() => setShowISCodes(true)}
+          layerRoles={layerRoles}
           onBoqPublished={(res) => {
             setGeneratedBoq(res)
             if (res?.boq?.project_id) setSelectedProjectId(res.boq.project_id)
@@ -891,28 +959,77 @@ export default function ArchitectDxfTakeoffPage({
               </div>
             )}
 
-            {/* Mode Switcher: CAD Upload vs Manual Room Builder */}
+            {/* Studio Workspace Tabs: Plan | Levels | Layers | Structure */}
             {allowBoqGeneration && (
-              <div className="inline-flex rounded-lg border border-border bg-[#f8fafc] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setInputMode('dxf')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
-                    inputMode === 'dxf' ? 'bg-[#1e293b] text-white' : 'text-[#64748b] hover:text-[#1e293b]'
-                  }`}
-                >
-                  <FileUp size={12} /> CAD DXF Upload
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputMode('manual')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
-                    inputMode === 'manual' ? 'bg-[#1e293b] text-white' : 'text-[#64748b] hover:text-[#1e293b]'
-                  }`}
-                >
-                  <LayoutGrid size={12} /> Manual Room Builder
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+                <div className="inline-flex flex-wrap rounded-lg border border-border bg-[#f8fafc] p-0.5">
+                  {[
+                    { id: 'plan', label: 'Plan', icon: LayoutGrid },
+                    { id: 'levels', label: 'Levels (19)', icon: Ruler },
+                    { id: 'layers', label: `Layers (${discoveredLayers.length})`, icon: Layers },
+                    { id: 'structure', label: 'Structure', icon: ShieldCheck },
+                  ].map((tab) => {
+                    const Icon = tab.icon
+                    const active = studioTab === tab.id
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setStudioTab(tab.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
+                          active ? 'bg-[#1e293b] text-white' : 'text-[#64748b] hover:text-[#1e293b]'
+                        }`}
+                      >
+                        <Icon size={12} /> {tab.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {studioTab === 'plan' && (
+                  <div className="inline-flex rounded-lg border border-border bg-[#f8fafc] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setInputMode('dxf')}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
+                        inputMode === 'dxf' ? 'bg-[#f97316] text-white' : 'text-[#64748b] hover:text-[#1e293b]'
+                      }`}
+                    >
+                      <FileUp size={12} /> CAD DXF Upload
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInputMode('manual')}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
+                        inputMode === 'manual' ? 'bg-[#f97316] text-white' : 'text-[#64748b] hover:text-[#1e293b]'
+                      }`}
+                    >
+                      <LayoutGrid size={12} /> Manual Room Builder
+                    </button>
+                  </div>
+                )}
               </div>
+            )}
+
+            {allowBoqGeneration && studioTab === 'levels' && (
+              <LevelsTabPanel levels={levels} onChangeLevels={setLevels} unitSystem={unitSystem} />
+            )}
+            {allowBoqGeneration && studioTab === 'layers' && (
+              <LayersTabPanel
+                discoveredLayers={discoveredLayers}
+                layerRoles={layerRoles}
+                highlightedLayer={highlightedLayer}
+                onHighlightLayer={setHighlightedLayer}
+                onSetLayerRole={(name, role) => setLayerRoles((p) => ({ ...p, [name]: role }))}
+              />
+            )}
+            {allowBoqGeneration && studioTab === 'structure' && (
+              <StructureTabPanel
+                structure={structure}
+                onChangeStructure={setStructure}
+                structuralDesign={liveStructuralDesign}
+                structuralSchedules={boqStudioReport?.structuralSchedules}
+                onOpenISCodes={() => setShowISCodes(true)}
+              />
             )}
           </section>
 
@@ -960,32 +1077,49 @@ export default function ArchitectDxfTakeoffPage({
             </section>
           )}
 
-          {/* Active Input Mode */}
-          {inputMode === 'manual' && allowBoqGeneration ? (
-            <ManualRoomBuilderPanel
-              floorLabel={activeFloor?.label || 'Floor'}
-              rooms={activeRooms}
-              unitSystem={unitSystem}
-              onAddRoom={handleAddRoom}
-              onRemoveRoom={handleRemoveRoom}
-            />
-          ) : (
-            <UploadZone
-              onAnalyze={handleAnalyzeRequest}
-              phase={phase}
-              error={error}
-              selectedFloorLabel={activeFloor?.label || ''}
-              hasExistingFloorPlan={Boolean(activeFloorEntry?.files?.length)}
-              existingFileNames={activeFloorEntry?.files || []}
-              resetKey={`${activeFloor?.key || ''}:${uploadResetCounter}`}
-            />
+          {/* Active Input Mode (shown on Plan tab or for Builder) */}
+          {(!allowBoqGeneration || studioTab === 'plan') && (
+            inputMode === 'manual' && allowBoqGeneration ? (
+              <ManualRoomBuilderPanel
+                floorLabel={activeFloor?.label || 'Floor'}
+                rooms={activeRooms}
+                unitSystem={unitSystem}
+                onAddRoom={handleAddRoom}
+                onRemoveRoom={handleRemoveRoom}
+              />
+            ) : (
+              <UploadZone
+                onAnalyze={handleAnalyzeRequest}
+                phase={phase}
+                error={error}
+                selectedFloorLabel={activeFloor?.label || ''}
+                hasExistingFloorPlan={Boolean(activeFloorEntry?.files?.length)}
+                existingFileNames={activeFloorEntry?.files || []}
+                resetKey={`${activeFloor?.key || ''}:${uploadResetCounter}`}
+              />
+            )
           )}
 
           {/* Side-by-Side 2D Plan & 3D Building Preview */}
           {(displayed2DPlan || floor3DData.length > 0) && (
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-              <PlanView plan={displayed2DPlan} fileName={activeFloor?.label || 'floor-plan'} />
-              <Building3DView floors={floor3DData} />
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+              <PlanView
+                plan={displayed2DPlan}
+                fileName={activeFloor?.label || 'floor-plan'}
+                layerRoles={layerRoles}
+                highlightedLayer={highlightedLayer}
+                onLayerClick={(layerName) => {
+                  setHighlightedLayer(layerName)
+                  if (allowBoqGeneration) setStudioTab('layers')
+                }}
+              />
+              <Building3DView
+                floors={floor3DData}
+                levels={derivedLevels}
+                structuralDesign={liveStructuralDesign}
+                tanks={tanks || createDefaultTankConfig(tankSizing)}
+                layerRoles={layerRoles}
+              />
             </div>
           )}
 
@@ -1021,6 +1155,11 @@ export default function ArchitectDxfTakeoffPage({
             />
           ) : null}
         </>
+      )}
+
+      {/* IS Codes & Basis Modal */}
+      {allowBoqGeneration && (
+        <ISCodesModal open={showISCodes} onClose={() => setShowISCodes(false)} />
       )}
 
       {/* 5-Step Guided BOQ Configuration Wizard */}

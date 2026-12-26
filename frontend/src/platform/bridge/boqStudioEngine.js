@@ -1,10 +1,41 @@
 /**
  * Canonical Metric BOQ Studio Engine (pure JS, zero React imports).
  *
- * All quantities, dimensions, and rates are stored and computed in Metric
+ * All dimensions, quantities, and rates are stored and computed in Metric
  * (m, m², m³, kg, L, nos) so toggling Architectural (ft-in) <-> Metric (m-mm)
- * NEVER changes Sub Total, GST (18%), or Grand Total.
+ * NEVER shifts Sub Total, GST (18%), or Grand Total.
  */
+
+import {
+  EXTENDED_ROOM_TYPES,
+  SITE_ELEMENT_TYPES,
+  classifyLayerName,
+  computeStructuralDesign,
+  createDefaultLevels,
+  createDefaultStructureConfig,
+  deriveLevelMetrics,
+} from './boqStudioStandards.js'
+
+export {
+  BUILDING_USAGES,
+  CALCULATION_BASIS_ITEMS,
+  COLUMN_STRATEGIES,
+  CONCRETE_GRADES,
+  EXTENDED_ROOM_TYPES,
+  FOUNDATION_TYPES,
+  IS_CODE_CATALOG,
+  LAYER_ROLES,
+  LEVEL_FIELDS,
+  SEISMIC_ZONES,
+  SITE_ELEMENT_TYPES,
+  STEEL_GRADES,
+  classifyLayerName,
+  computeStructuralDesign,
+  createDefaultLevels,
+  createDefaultStructureConfig,
+  deriveLevelMetrics,
+  getLayerRoleMeta,
+} from './boqStudioStandards.js'
 
 export const M_TO_FT = 3.280839895013123
 export const M_TO_IN = 39.37007874015748
@@ -14,18 +45,7 @@ export const MM_PER_FT = 304.8
 export const MM_PER_IN = 25.4
 export const GST_RATE = 0.18
 
-export const ROOM_TYPES = [
-  'Living / Hall',
-  'Dining',
-  'Bedroom',
-  'Kitchen',
-  'Toilet / Bathroom',
-  'Balcony / Sitout',
-  'Office / Study',
-  'Corridor / Passage',
-  'Staircase',
-  'Other',
-]
+export const ROOM_TYPES = EXTENDED_ROOM_TYPES
 
 export const SPEC_SECTIONS = [
   { id: 'masonry', title: 'Wall Masonry & Mortar' },
@@ -59,6 +79,7 @@ export const SPEC_OPTIONS = {
   exteriorPaint: ['Exterior Weatherproof Emulsion', 'Emulsion', 'Enamel'],
   staircaseMaterial: ['Granite', 'Tile', 'Marble', 'Wood'],
   staircaseRailing: ['Stainless Steel', 'Mild Steel', 'Wood', 'Glass with Stainless Steel'],
+  railingStyle: ['Vertical Balusters', 'Horizontal Rails', 'Toughened Glass Panels'],
   ohtType: ['RCC Overhead Tank', 'Plastic Tank', 'Stainless Steel Tank'],
 }
 
@@ -78,25 +99,23 @@ export const BRAND_CATEGORIES = [
   { key: 'electrical', group: 'Waterproofing & MEP', label: 'Electrical Wires & Switches', options: ['Polycab', 'Havells', 'Finolex', 'Legrand'], default: 'Polycab' },
 ]
 
-/**
- * Returns active brand categories (13 by default; adds 14th conditional "Overhead Tank"
- * category with type-appropriate brands when a non-RCC Overhead Tank is enabled).
- */
 export function getActiveBrandCategories(tanks) {
   if (!tanks?.includeOverheadTank || !tanks?.ohtType || tanks.ohtType === 'RCC Overhead Tank') {
     return BRAND_CATEGORIES
   }
   const isSteel = /steel/i.test(tanks.ohtType)
-  const ohtCategory = {
-    key: 'overheadTank',
-    group: 'Waterproofing & MEP',
-    label: isSteel ? 'Overhead Tank (Stainless Steel)' : 'Overhead Tank (Plastic)',
-    options: isSteel
-      ? ['Purever', 'Beltecno', 'Jindal', 'Sun Stellar']
-      : ['Sintex', 'Ashirvad', 'Vectus', 'Supreme'],
-    default: isSteel ? 'Purever' : 'Sintex',
-  }
-  return [...BRAND_CATEGORIES, ohtCategory]
+  return [
+    ...BRAND_CATEGORIES,
+    {
+      key: 'overheadTank',
+      group: 'Waterproofing & MEP',
+      label: isSteel ? 'Overhead Tank (Stainless Steel)' : 'Overhead Tank (Plastic)',
+      options: isSteel
+        ? ['Purever', 'Beltecno', 'Jindal', 'Sun Stellar']
+        : ['Sintex', 'Ashirvad', 'Vectus', 'Supreme'],
+      default: isSteel ? 'Purever' : 'Sintex',
+    },
+  ]
 }
 
 export const FINISH_COST_FIELDS = [
@@ -112,10 +131,29 @@ export const FINISH_COST_FIELDS = [
   { key: 'windowGlazingSft', group: 'Additional Material Basic Costs', label: 'Window Glazing & Profile', unitImperial: '₹/sft', unitMetric: '₹/sqm', defaultRateSft: 599 },
 ]
 
-/**
- * Computes the live resulting composite BOQ unit rate preview shown inside Step 5.
- * Uses exact Metric laying adders so toggling ft-in <-> m-mm is always 1:1.
- */
+function pos(v, fallback = 0) {
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+function round2(n) {
+  return Number(Number(n || 0).toFixed(2))
+}
+
+function round3(n) {
+  return Number(Number(n || 0).toFixed(3))
+}
+
+function resolveChoice(value, other) {
+  const custom = String(other || '').trim()
+  if (Array.isArray(value)) {
+    const joined = value.map((v) => String(v || '').trim()).filter(Boolean).join(', ')
+    if (custom && joined) return `${joined}, ${custom}`
+    return custom || joined
+  }
+  return custom || String(value || '').trim()
+}
+
 export function getCompositeRatePreview(fieldKey, finishCosts, specs, unitSystem = 'imperial_ftin') {
   const basicSft = Number(finishCosts?.[fieldKey] ?? 0)
   const basicSqm = basicSft * M2_TO_FT2
@@ -159,24 +197,6 @@ export function getCompositeRatePreview(fieldKey, finishCosts, specs, unitSystem
   }
 }
 
-function pos(v, fallback = 0) {
-  const n = Number(v)
-  return Number.isFinite(n) && n > 0 ? n : fallback
-}
-
-function round2(n) {
-  return Number(Number(n || 0).toFixed(2))
-}
-
-function round3(n) {
-  return Number(Number(n || 0).toFixed(3))
-}
-
-function resolveChoice(value, other) {
-  const custom = String(other || '').trim()
-  return custom || String(value || '').trim()
-}
-
 export function formatLengthMetricOrFtIn(metres, unitSystem) {
   const m = Number(metres || 0)
   if (unitSystem === 'metric') return `${m.toFixed(2)} m`
@@ -190,9 +210,7 @@ export function formatTileSize(sizeMmStr, unitSystem) {
   if (unitSystem === 'metric') return sizeMmStr
   const match = String(sizeMmStr || '').match(/(\d+)\s*[×x]\s*(\d+)/i)
   if (!match) return sizeMmStr
-  const wFt = Math.round((Number(match[1]) / MM_PER_FT) * 10) / 10
-  const hFt = Math.round((Number(match[2]) / MM_PER_FT) * 10) / 10
-  return `${formatLengthMetricOrFtIn(wFt / M_TO_FT, 'imperial_ftin')} × ${formatLengthMetricOrFtIn(hFt / M_TO_FT, 'imperial_ftin')}`
+  return `${formatLengthMetricOrFtIn(Number(match[1]) / 1000, 'imperial_ftin')} × ${formatLengthMetricOrFtIn(Number(match[2]) / 1000, 'imperial_ftin')}`
 }
 
 export function formatGlassSpec(thicknessMm, glassType) {
@@ -206,9 +224,9 @@ export function createDefaultFloorMeta(floor, index = 0) {
   const isTerrace = Boolean(/terrace|roof/i.test(floor?.label || ''))
   return {
     isTerrace,
-    hasStaircase: false, // Never silently carry over staircase flag to upper/terrace floors
-    wallHeightM: 3.05, // ~10 ft
-    plinthHeightM: isGround ? 0.61 : 0, // ~2 ft, shown on Ground Floor only
+    hasStaircase: false,
+    wallHeightM: 3.05,
+    plinthHeightM: isGround ? 0.76 : 0,
     extWallMm: '',
     intWallMm: '',
   }
@@ -216,10 +234,10 @@ export function createDefaultFloorMeta(floor, index = 0) {
 
 export function createDefaultSpecs(allRooms = []) {
   const primaryRoomIds = allRooms
-    .filter((r) => !r.isTerrace && !['Kitchen', 'Toilet / Bathroom', 'Balcony / Sitout'].includes(r.type))
+    .filter((r) => !r.isTerrace && !SITE_ELEMENT_TYPES.has(r.type) && !['Kitchen', 'Toilet / Bathroom', 'Balcony / Sitout'].includes(r.type))
     .map((r) => r.uid)
   const paintEmulsionIds = allRooms
-    .filter((r) => !r.isTerrace && !['Toilet / Bathroom'].includes(r.type))
+    .filter((r) => !r.isTerrace && !SITE_ELEMENT_TYPES.has(r.type) && !['Toilet / Bathroom'].includes(r.type))
     .map((r) => r.uid)
 
   return {
@@ -255,12 +273,17 @@ export function createDefaultSpecs(allRooms = []) {
         roomIds: primaryRoomIds,
       },
     ],
-    skirtingHeightMm: 100, // 4 in equivalent, always stored in mm
+    skirtingSameAsFloor: true,
+    skirtingHeightMm: 100,
 
     kitchenTileSizeMm: '600 × 600 mm',
+    kitchenTileSizeOther: '',
     kitchenTileHeight: '2.13 m (7 ft)',
+    kitchenTileHeightOther: '',
     toiletTileSizeMm: '600 × 600 mm',
+    toiletTileSizeOther: '',
     toiletTileHeight: 'Match to Lintel Height',
+    toiletTileHeightOther: '',
 
     platformMaterial: 'Granite',
     platformMaterialOther: '',
@@ -271,20 +294,26 @@ export function createDefaultSpecs(allRooms = []) {
     emulsionRoomIds: paintEmulsionIds,
     enamelRoomIds: [],
     exteriorFinish: 'Putty',
+    exteriorFinishOther: '',
     exteriorPaint: 'Exterior Weatherproof Emulsion',
+    exteriorPaintOther: '',
 
     staircaseSameAsFlooring: true,
     staircaseMaterial: 'Granite',
     staircaseMaterialOther: '',
     staircaseRailing: 'Stainless Steel',
     staircaseRailingOther: '',
+    railingHeightMm: 950,
+    railingStyle: 'Vertical Balusters',
+    railingPostSizeMm: 40,
+    railingSpacingMm: 120,
   }
 }
 
 export function createDefaultBrands() {
   const out = {}
   for (const cat of BRAND_CATEGORIES) {
-    out[cat.key] = cat.default
+    out[cat.key] = [cat.default] // Multi-select array by default (still accepts string!)
     out[`${cat.key}Other`] = ''
   }
   return out
@@ -298,9 +327,6 @@ export function createDefaultFinishCosts() {
   return out
 }
 
-/**
- * Collects a flat list of rooms across all floors with globally unique `uid`s.
- */
 export function collectAllRooms(floorList, floorMetaMap, manualRoomsMap) {
   const out = []
   for (const floor of floorList || []) {
@@ -313,6 +339,7 @@ export function collectAllRooms(floorList, floorMetaMap, manualRoomsMap) {
         floorKey: floor.key,
         floorLabel: floor.label,
         isTerrace: Boolean(meta.isTerrace),
+        isSiteElement: SITE_ELEMENT_TYPES.has(r.type),
         areaM2: pos(r.lengthM) * pos(r.widthM),
         perimeterM: 2 * (pos(r.lengthM) + pos(r.widthM)),
       })
@@ -322,106 +349,192 @@ export function collectAllRooms(floorList, floorMetaMap, manualRoomsMap) {
 }
 
 /**
- * Auto-packs manual rooms into a crisp non-overlapping 2D floor plan layout
- * compatible with the existing PlanView.jsx SVG viewer AND Building3DView.jsx.
+ * Discovers layers from any DXF analysis or Manual Room Builder plan.
+ */
+export function extractDiscoveredLayers(analysis, layerRoles = {}) {
+  const counts = new Map()
+  const addCount = (layerName, delta = 1) => {
+    const name = String(layerName || '0').trim() || '0'
+    counts.set(name, (counts.get(name) || 0) + delta)
+  }
+
+  const inner = analysis?.geometry || analysis || {}
+  if (Array.isArray(inner?.layers) && inner.layers.length > 0) {
+    for (const l of inner.layers) {
+      addCount(l.name, Number(l.count || 0))
+    }
+  } else {
+    for (const w of inner?.walls || []) {
+      for (const r of w.runs || []) addCount(r.layer || (r.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT'))
+    }
+    for (const seg of inner?.plan?.segments || []) {
+      if (seg.layer) addCount(seg.layer)
+    }
+    for (const c of inner?.columns || []) {
+      addCount(c.layer || 'S-COL', Number(c.count || c.instances?.length || 1))
+    }
+    for (const o of inner?.openings || []) {
+      addCount(o.layer || (o.type === 'door' ? 'A-DOOR' : o.type === 'ventilator' ? 'A-VENT' : 'A-WINDOW'))
+    }
+    for (const rm of inner?.rooms || []) {
+      if (rm.type === 'Swimming Pool') addCount('L-POOL')
+      else if (rm.type === 'Landscape / Garden') addCount('L-LANDSCAPE')
+      else if (rm.type === 'Driveway / Parking') addCount('C-DRIVEWAY')
+      else if (rm.type === 'Planter Box') addCount('L-PLANTER')
+      else if (rm.type === 'Kitchen') addCount('MANUAL-COUNTER')
+    }
+  }
+
+  return [...counts.entries()]
+    .map(([name, qty]) => ({
+      name,
+      qty,
+      role: layerRoles[name] || classifyLayerName(name),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Packs manual rooms into a crisp non-overlapping layout.
+ * - Separates site elements (Pool/Landscape/Driveway/Planter) neatly beside building footprint.
+ * - Tags exterior edges as MANUAL-WALL-EXT and shared internal edges as MANUAL-WALL-INT.
+ * - Places columns ONLY on actual building room corners/intersections (ZERO floating columns!).
  */
 export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Floor') {
   const safeRooms = Array.isArray(rooms) ? rooms.filter((r) => pos(r.lengthM) > 0 && pos(r.widthM) > 0) : []
   if (!safeRooms.length) return null
 
+  const buildingRooms = safeRooms.filter((r) => !SITE_ELEMENT_TYPES.has(r.type))
+  const siteRooms = safeRooms.filter((r) => SITE_ELEMENT_TYPES.has(r.type))
   const extMm = pos(floorMeta.extWallMm, 230)
   const intMm = pos(floorMeta.intWallMm, 115)
   const wallHeightMm = Math.round(pos(floorMeta.wallHeightM, 3.05) * 1000)
 
-  const totalAreaMm2 = safeRooms.reduce((s, r) => s + r.lengthM * r.widthM * 1e6, 0)
-  const targetRowMm = Math.max(
-    Math.max(...safeRooms.map((r) => r.widthM * 1000)),
-    Math.sqrt(totalAreaMm2) * 1.25,
-  )
+  const placedBuilding = []
+  const placedSite = []
 
-  let cursorX = 0
-  let cursorY = 0
-  let rowHeight = 0
-  const placedRooms = []
-
-  for (const room of safeRooms) {
-    const wMm = room.widthM * 1000
-    const lMm = room.lengthM * 1000
-    if (cursorX > 0 && cursorX + wMm > targetRowMm) {
-      cursorX = 0
-      cursorY += rowHeight
-      rowHeight = 0
+  if (buildingRooms.length > 0) {
+    const totalAreaMm2 = buildingRooms.reduce((s, r) => s + r.lengthM * r.widthM * 1e6, 0)
+    const targetRowMm = Math.max(
+      Math.max(...buildingRooms.map((r) => r.widthM * 1000)),
+      Math.sqrt(totalAreaMm2) * 1.25,
+    )
+    let cursorX = 0
+    let cursorY = 0
+    let rowHeight = 0
+    for (const room of buildingRooms) {
+      const wMm = room.widthM * 1000
+      const lMm = room.lengthM * 1000
+      if (cursorX > 0 && cursorX + wMm > targetRowMm) {
+        cursorX = 0
+        cursorY += rowHeight
+        rowHeight = 0
+      }
+      placedBuilding.push({
+        id: room.id,
+        name: room.name || room.type,
+        type: room.type || 'Other',
+        x: cursorX,
+        y: cursorY,
+        w: wMm,
+        h: lMm,
+        lengthM: room.lengthM,
+        widthM: room.widthM,
+        areaM2: room.lengthM * room.widthM,
+        isSiteElement: false,
+      })
+      cursorX += wMm
+      rowHeight = Math.max(rowHeight, lMm)
     }
-    placedRooms.push({
-      id: room.id,
-      name: room.name || room.type,
-      type: room.type || 'Other',
-      x: cursorX,
-      y: cursorY,
-      w: wMm,
-      h: lMm,
-      lengthM: room.lengthM,
-      widthM: room.widthM,
-      areaM2: room.lengthM * room.widthM,
-    })
-    cursorX += wMm
-    rowHeight = Math.max(rowHeight, lMm)
   }
 
-  const maxx = Math.max(...placedRooms.map((r) => r.x + r.w))
-  const maxy = Math.max(...placedRooms.map((r) => r.y + r.h))
+  const bMaxX = placedBuilding.length ? Math.max(...placedBuilding.map((r) => r.x + r.w)) : 0
+  let siteX = bMaxX > 0 ? bMaxX + 900 : 0
+  let siteY = 0
+  for (const sr of siteRooms) {
+    const wMm = sr.widthM * 1000
+    const lMm = sr.lengthM * 1000
+    placedSite.push({
+      id: sr.id,
+      name: sr.name || sr.type,
+      type: sr.type,
+      x: siteX,
+      y: siteY,
+      w: wMm,
+      h: lMm,
+      lengthM: sr.lengthM,
+      widthM: sr.widthM,
+      areaM2: sr.lengthM * sr.widthM,
+      isSiteElement: true,
+    })
+    siteY += lMm + 600
+  }
+
+  const allPlaced = [...placedBuilding, ...placedSite]
+  const maxx = Math.max(...allPlaced.map((r) => r.x + r.w), 1000)
+  const maxy = Math.max(...allPlaced.map((r) => r.y + r.h), 1000)
+
+  // Shared edge detection: edges referenced by 2 building rooms => INTERNAL WALL!
+  const edgeCounts = new Map()
+  const edgeKey = (x1, y1, x2, y2) => {
+    const a = `${Math.round(x1)},${Math.round(y1)}`
+    const b = `${Math.round(x2)},${Math.round(y2)}`
+    return a < b ? `${a}|${b}` : `${b}|${a}`
+  }
+
+  const recordEdge = (x1, y1, x2, y2) => {
+    const k = edgeKey(x1, y1, x2, y2)
+    const prev = edgeCounts.get(k)
+    if (prev) prev.count += 1
+    else edgeCounts.set(k, { x1, y1, x2, y2, count: 1 })
+  }
+
+  const cornerMap = new Map()
+  const addCorner = (x, y) => {
+    const k = `${Math.round(x / 50) * 50}:${Math.round(y / 50) * 50}`
+    if (!cornerMap.has(k)) cornerMap.set(k, { x, y })
+  }
+
+  for (const r of placedBuilding) {
+    recordEdge(r.x, r.y, r.x + r.w, r.y)
+    recordEdge(r.x, r.y + r.h, r.x + r.w, r.y + r.h)
+    recordEdge(r.x, r.y, r.x, r.y + r.h)
+    recordEdge(r.x + r.w, r.y, r.x + r.w, r.y + r.h)
+    addCorner(r.x, r.y)
+    addCorner(r.x + r.w, r.y)
+    addCorner(r.x, r.y + r.h)
+    addCorner(r.x + r.w, r.y + r.h)
+  }
 
   const segments = []
   const wallRuns = []
-  const cornerMap = new Map()
   let extLenMm = 0
   let intLenMm = 0
   let wallCounter = 1
 
-  const addCorner = (x, y) => {
-    const key = `${Math.round(x / 50) * 50}:${Math.round(y / 50) * 50}`
-    if (!cornerMap.has(key)) cornerMap.set(key, { x, y })
-  }
-
-  const seenEdge = new Set()
-  const addEdge = (x1, y1, x2, y2, isExternal) => {
-    const a = `${Math.round(x1)},${Math.round(y1)}`
-    const b = `${Math.round(x2)},${Math.round(y2)}`
-    const key = a < b ? `${a}|${b}` : `${b}|${a}`
-    if (seenEdge.has(key)) return
-    seenEdge.add(key)
-    const lenMm = Math.hypot(x2 - x1, y2 - y1)
-    if (lenMm <= 1) return
-    segments.push({ x1, y1, x2, y2, isExternal })
-    const thk = isExternal ? extMm : intMm
-    if (isExternal) extLenMm += lenMm
-    else intLenMm += lenMm
+  for (const e of edgeCounts.values()) {
+    const lenMm = Math.hypot(e.x2 - e.x1, e.y2 - e.y1)
+    if (lenMm <= 1) continue
+    const isInternal = e.count >= 2
+    const layer = isInternal ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT'
+    const thk = isInternal ? intMm : extMm
+    segments.push({ x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, layer, isExternal: !isInternal })
+    if (isInternal) intLenMm += lenMm
+    else extLenMm += lenMm
     wallRuns.push({
       id: `R${wallCounter++}`,
-      x1,
-      y1,
-      x2,
-      y2,
-      kind: isExternal ? 'external' : 'internal',
+      x1: e.x1,
+      y1: e.y1,
+      x2: e.x2,
+      y2: e.y2,
+      kind: isInternal ? 'internal' : 'external',
+      layer,
       thickness_mm: thk,
       gross_length_mm: Math.round(lenMm),
       net_length_mm: Math.round(lenMm),
       column_deduction_mm: 0,
       classification_source: 'manual_room_builder',
     })
-  }
-
-  const eps = 25
-  for (const r of placedRooms) {
-    const { x, y, w, h } = r
-    addEdge(x, y, x + w, y, Math.abs(y) < eps)
-    addEdge(x, y + h, x + w, y + h, Math.abs(y + h - maxy) < eps)
-    addEdge(x, y, x, y + h, Math.abs(x) < eps)
-    addEdge(x + w, y, x + w, y + h, Math.abs(x + w - maxx) < eps)
-    addCorner(x, y)
-    addCorner(x + w, y)
-    addCorner(x, y + h)
-    addCorner(x + w, y + h)
   }
 
   const colW = Math.max(230, extMm)
@@ -432,8 +545,11 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
     y: pt.y,
     cx: pt.x,
     cy: pt.y,
+    w: colW,
+    h: colH,
     width_mm: colW,
     height_mm: colH,
+    layer: 'MANUAL-COLUMN',
     type: 'RC Column',
   }))
 
@@ -442,12 +558,28 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
   const totalNetM3 = extGrossM3 + intGrossM3
   const colVolM3 = (colInstances.length * colW * colH * wallHeightMm) * 1e-9
 
+  const layers = [
+    ...(wallRuns.some((w) => w.kind === 'external')
+      ? [{ name: 'MANUAL-WALL-EXT', count: wallRuns.filter((w) => w.kind === 'external').length }]
+      : []),
+    ...(wallRuns.some((w) => w.kind === 'internal')
+      ? [{ name: 'MANUAL-WALL-INT', count: wallRuns.filter((w) => w.kind === 'internal').length }]
+      : []),
+    ...(colInstances.length > 0 ? [{ name: 'MANUAL-COLUMN', count: colInstances.length }] : []),
+    ...(placedBuilding.some((r) => r.type === 'Kitchen') ? [{ name: 'MANUAL-COUNTER', count: placedBuilding.filter((r) => r.type === 'Kitchen').length }] : []),
+    ...(placedSite.some((r) => r.type === 'Swimming Pool') ? [{ name: 'L-POOL', count: placedSite.filter((r) => r.type === 'Swimming Pool').length }] : []),
+    ...(placedSite.some((r) => r.type === 'Landscape / Garden') ? [{ name: 'L-LANDSCAPE', count: placedSite.filter((r) => r.type === 'Landscape / Garden').length }] : []),
+    ...(placedSite.some((r) => r.type === 'Driveway / Parking') ? [{ name: 'C-DRIVEWAY', count: placedSite.filter((r) => r.type === 'Driveway / Parking').length }] : []),
+    ...(placedSite.some((r) => r.type === 'Planter Box') ? [{ name: 'L-PLANTER', count: placedSite.filter((r) => r.type === 'Planter Box').length }] : []),
+  ]
+
   return {
     file: `${floorLabel} (Manual Room Builder)`,
     source_type: 'manual_rooms',
     source_units: 'mm',
     wall_height_mm: wallHeightMm,
-    built_up_area_m2: safeRooms.reduce((s, r) => s + r.lengthM * r.widthM, 0),
+    built_up_area_m2: placedBuilding.reduce((s, r) => s + r.areaM2, 0),
+    layers,
     walls: [
       {
         material: 'External Masonry',
@@ -470,16 +602,19 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
           ]
         : []),
     ],
-    columns: [
-      {
-        type: 'RC Column',
-        width_mm: colW,
-        height_mm: colH,
-        count: colInstances.length,
-        volume_m3: colVolM3,
-        instances: colInstances,
-      },
-    ],
+    columns: colInstances.length
+      ? [
+          {
+            type: 'RC Column',
+            width_mm: colW,
+            height_mm: colH,
+            layer: 'MANUAL-COLUMN',
+            count: colInstances.length,
+            volume_m3: colVolM3,
+            instances: colInstances,
+          },
+        ]
+      : [],
     openings: [],
     volume: {
       gross_m3: round3(totalNetM3),
@@ -489,55 +624,90 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
       opening_deduction_m3: 0,
       deduction_thickness_mm: extMm,
     },
-    rooms: placedRooms,
+    rooms: allPlaced,
     plan: {
-      bounds: { minx: 0, miny: 0, maxx, maxy },
+      bounds: {
+        minx: 0,
+        miny: 0,
+        maxx,
+        maxy,
+      },
+      buildingBounds: placedBuilding.length
+        ? {
+            minx: Math.min(...placedBuilding.map((r) => r.x)),
+            miny: Math.min(...placedBuilding.map((r) => r.y)),
+            maxx: Math.max(...placedBuilding.map((r) => r.x + r.w)),
+            maxy: Math.max(...placedBuilding.map((r) => r.y + r.h)),
+          }
+        : null,
       segments,
       walls: wallRuns,
       columns: colInstances,
       openings: [],
-      rooms: placedRooms,
+      rooms: allPlaced,
     },
   }
 }
 
-/**
- * Extracts floor geometry stats from either a real DXF /analyze result or a manual room plan.
- */
-export function summarizeFloorGeometry(analysis, rooms = [], meta = {}) {
+export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRoles = {}) {
   const inner = analysis?.geometry || analysis || null
-  const roomAreaM2 = rooms.reduce((s, r) => s + pos(r.lengthM) * pos(r.widthM), 0)
-  const roomPerimeterM = rooms.reduce((s, r) => s + 2 * (pos(r.lengthM) + pos(r.widthM)), 0)
+  const bldgRooms = rooms.filter((r) => !SITE_ELEMENT_TYPES.has(r.type))
+  const siteRooms = rooms.filter((r) => SITE_ELEMENT_TYPES.has(r.type))
+  const roomAreaM2 = bldgRooms.reduce((s, r) => s + pos(r.lengthM) * pos(r.widthM), 0)
+  const roomPerimeterM = bldgRooms.reduce((s, r) => s + 2 * (pos(r.lengthM) + pos(r.widthM)), 0)
 
   const wallHeightM = pos(meta.wallHeightM, pos(inner?.wall_height_mm, 3050) / 1000)
   const extWallMm = pos(meta.extWallMm, 230)
   const intWallMm = pos(meta.intWallMm, 115)
 
   let boundsAreaM2 = 0
-  if (inner?.plan?.bounds) {
-    const b = inner.plan.bounds
-    boundsAreaM2 = Math.max(0, (b.maxx - b.minx) * (b.maxy - b.miny)) * 1e-6
+  const bBox = inner?.plan?.buildingBounds || inner?.plan?.bounds
+  if (bBox) {
+    boundsAreaM2 = Math.max(0, (bBox.maxx - bBox.minx) * (bBox.maxy - bBox.miny)) * 1e-6
   }
-
   const builtUpAreaM2 = roomAreaM2 > 0 ? roomAreaM2 : boundsAreaM2 > 0 ? boundsAreaM2 : 0
-  const walls = Array.isArray(inner?.walls) ? inner.walls : []
 
+  const walls = Array.isArray(inner?.walls) ? inner.walls : []
   let extWallLenM = 0
   let intWallLenM = 0
+  let compoundWallLenM = 0
   let extWallVolM3 = 0
   let intWallVolM3 = 0
+
   for (const g of walls) {
-    const thkMm = pos(g.thickness_mm, extWallMm)
-    const lenM = pos(g.net_length_mm ?? g.total_length_mm ?? g.gross_length_mm) / 1000
-    const isInt = thkMm < 190 || /internal|partition/i.test(String(g.material || ''))
-    const effThkMm = isInt ? pos(meta.intWallMm, thkMm) : pos(meta.extWallMm, thkMm)
-    const vol = lenM * (effThkMm / 1000) * wallHeightM
-    if (isInt) {
-      intWallLenM += lenM
-      intWallVolM3 += vol
+    const runs = Array.isArray(g.runs) && g.runs.length ? g.runs : null
+    if (runs) {
+      for (const r of runs) {
+        const layerName = r.layer || (r.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT')
+        const role = layerRoles[layerName] || (r.kind === 'internal' ? 'wall_int' : classifyLayerName(layerName))
+        if (role === 'ignore' || role === 'label') continue
+        const lenM = pos(r.net_length_mm ?? r.gross_length_mm ?? r.length_mm) / 1000
+        if (role === 'compound_wall') {
+          compoundWallLenM += lenM
+          continue
+        }
+        if (role === 'wall_int') {
+          const effThkMm = pos(meta.intWallMm, pos(r.thickness_mm, intWallMm))
+          intWallLenM += lenM
+          intWallVolM3 += lenM * (effThkMm / 1000) * wallHeightM
+        } else if (role === 'wall_ext') {
+          const effThkMm = pos(meta.extWallMm, pos(r.thickness_mm, extWallMm))
+          extWallLenM += lenM
+          extWallVolM3 += lenM * (effThkMm / 1000) * wallHeightM
+        }
+      }
     } else {
-      extWallLenM += lenM
-      extWallVolM3 += vol
+      const thkMm = pos(g.thickness_mm, extWallMm)
+      const lenM = pos(g.net_length_mm ?? g.total_length_mm ?? g.gross_length_mm) / 1000
+      const isInt = thkMm < 190 || /internal|partition/i.test(String(g.material || ''))
+      const effThkMm = isInt ? pos(meta.intWallMm, thkMm) : pos(meta.extWallMm, thkMm)
+      if (isInt) {
+        intWallLenM += lenM
+        intWallVolM3 += lenM * (effThkMm / 1000) * wallHeightM
+      } else {
+        extWallLenM += lenM
+        extWallVolM3 += lenM * (effThkMm / 1000) * wallHeightM
+      }
     }
   }
 
@@ -549,18 +719,18 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}) {
 
   const cols = Array.isArray(inner?.columns) ? inner.columns : []
   let colCount = 0
-  let colVolM3 = 0
   for (const c of cols) {
-    const cnt = pos(c.count, 1)
-    colCount += cnt
-    colVolM3 += (pos(c.width_mm, 230) * pos(c.height_mm, 300) * (wallHeightM * 1000) * cnt) * 1e-9
+    colCount += pos(c.count, c.instances?.length || 1)
   }
   if (colCount === 0 && builtUpAreaM2 > 0) {
     colCount = Math.max(4, Math.ceil(builtUpAreaM2 / 14) + 2)
-    colVolM3 = colCount * 0.23 * 0.30 * wallHeightM
   }
 
-  const openings = Array.isArray(inner?.openings) ? inner.openings : []
+  const poolAreaM2 = siteRooms.filter((r) => r.type === 'Swimming Pool').reduce((s, r) => s + r.lengthM * r.widthM, 0)
+  const landscapeAreaM2 = siteRooms.filter((r) => r.type === 'Landscape / Garden').reduce((s, r) => s + r.lengthM * r.widthM, 0)
+  const drivewayAreaM2 = siteRooms.filter((r) => r.type === 'Driveway / Parking').reduce((s, r) => s + r.lengthM * r.widthM, 0)
+  const planterLenM = siteRooms.filter((r) => r.type === 'Planter Box').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0)
+
   return {
     builtUpAreaM2,
     roomPerimeterM: roomPerimeterM > 0 ? roomPerimeterM : extWallLenM + 2 * intWallLenM,
@@ -571,20 +741,25 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}) {
     intWallLenM,
     extWallVolM3,
     intWallVolM3,
+    compoundWallLenM,
     colCount,
-    colVolM3,
-    dxfOpenings: openings,
-    hasKitchen: rooms.some((r) => r.type === 'Kitchen'),
-    hasToilet: rooms.some((r) => r.type === 'Toilet / Bathroom'),
-    kitchenPerimeterM: rooms.filter((r) => r.type === 'Kitchen').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0),
-    kitchenWidthM: rooms.filter((r) => r.type === 'Kitchen').reduce((s, r) => s + Math.max(r.lengthM, r.widthM), 0),
-    toiletPerimeterM: rooms.filter((r) => r.type === 'Toilet / Bathroom').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0),
+    hasKitchen: bldgRooms.some((r) => r.type === 'Kitchen'),
+    hasToilet: bldgRooms.some((r) => r.type === 'Toilet / Bathroom'),
+    kitchenPerimeterM: bldgRooms.filter((r) => r.type === 'Kitchen').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0),
+    kitchenWidthM: bldgRooms.filter((r) => r.type === 'Kitchen').reduce((s, r) => s + Math.max(r.lengthM, r.widthM), 0),
+    toiletPerimeterM: bldgRooms.filter((r) => r.type === 'Toilet / Bathroom').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0),
+    poolAreaM2,
+    landscapeAreaM2,
+    drivewayAreaM2,
+    planterLenM,
+    dxfOpenings: Array.isArray(inner?.openings) ? inner.openings : [],
   }
 }
 
 /**
- * Seeds the Opening Schedule from detected DXF openings (or residential defaults
- * on non-terrace floors). Terrace floors receive no auto-seeded doors/windows.
+ * Richer Opening Schedule Seeder:
+ * Main Door, Internal Door, Toilet Door, Window, Kitchen Window, Ventilator.
+ * Terrace floors receive zero openings.
  */
 export function seedOpeningSchedule(floorList, floorMetaMap, floorAnalysesMap, manualRoomsMap) {
   const rows = []
@@ -592,7 +767,7 @@ export function seedOpeningSchedule(floorList, floorMetaMap, floorAnalysesMap, m
   for (const floor of floorList || []) {
     const meta = floorMetaMap?.[floor.key] || createDefaultFloorMeta(floor)
     const analysis = floorAnalysesMap?.[floor.key]?.combined || null
-    const rooms = manualRoomsMap?.[floor.key] || []
+    const rooms = (manualRoomsMap?.[floor.key] || []).filter((r) => !SITE_ELEMENT_TYPES.has(r.type))
     if (!analysis && rooms.length === 0) continue
     if (meta.isTerrace) continue
 
@@ -628,55 +803,105 @@ export function seedOpeningSchedule(floorList, floorMetaMap, floorAnalysesMap, m
       }
       rows.push(...grouped.values())
     } else {
-      rows.push(
-        {
+      const toilets = rooms.filter((r) => r.type === 'Toilet / Bathroom').length
+      const kitchens = rooms.filter((r) => r.type === 'Kitchen').length
+      const habRooms = rooms.filter((r) => !['Toilet / Bathroom', 'Kitchen', 'Corridor / Passage', 'Staircase'].includes(r.type)).length
+      const internalDoors = Math.max(1, rooms.filter((r) => ['Bedroom', 'Office / Study', 'Kitchen'].includes(r.type)).length)
+
+      rows.push({
+        id: `op-${seq++}`,
+        floorKey: floor.key,
+        floorLabel: floor.label,
+        type: 'door',
+        label: 'Main Door',
+        widthM: 1.067,
+        heightM: 2.134,
+        sillM: 0,
+        lintelM: 2.13,
+        count: 1,
+      })
+      rows.push({
+        id: `op-${seq++}`,
+        floorKey: floor.key,
+        floorLabel: floor.label,
+        type: 'door',
+        label: 'Internal Door',
+        widthM: 0.914,
+        heightM: 2.134,
+        sillM: 0,
+        lintelM: 2.13,
+        count: internalDoors,
+      })
+      if (toilets > 0) {
+        rows.push({
           id: `op-${seq++}`,
           floorKey: floor.key,
           floorLabel: floor.label,
           type: 'door',
-          label: 'Main Door',
-          widthM: 1.067, // 3'-6"
-          heightM: 2.134, // 7'-0"
-          sillM: 0,
-          lintelM: 2.13,
-          count: 1,
-        },
-        {
-          id: `op-${seq++}`,
-          floorKey: floor.key,
-          floorLabel: floor.label,
-          type: 'door',
-          label: 'Internal Door',
-          widthM: 0.914, // 3'-0"
+          label: 'Toilet Door',
+          widthM: 0.762,
           heightM: 2.134,
           sillM: 0,
           lintelM: 2.13,
-          count: Math.max(1, rooms.filter((r) => !['Living / Hall', 'Dining', 'Corridor / Passage'].includes(r.type)).length),
-        },
-        {
+          count: toilets,
+        })
+      }
+      rows.push({
+        id: `op-${seq++}`,
+        floorKey: floor.key,
+        floorLabel: floor.label,
+        type: 'window',
+        label: 'Window',
+        widthM: 1.524,
+        heightM: 1.219,
+        sillM: 0.91,
+        lintelM: 2.13,
+        count: Math.max(2, habRooms),
+      })
+      if (kitchens > 0) {
+        rows.push({
           id: `op-${seq++}`,
           floorKey: floor.key,
           floorLabel: floor.label,
           type: 'window',
-          label: 'Window',
-          widthM: 1.524, // 5'-0"
-          heightM: 1.219, // 4'-0"
-          sillM: 0.91,
+          label: 'Kitchen Window',
+          widthM: 1.219,
+          heightM: 1.067,
+          sillM: 1.07,
           lintelM: 2.13,
-          count: Math.max(2, rooms.filter((r) => !['Toilet / Bathroom', 'Corridor / Passage', 'Staircase'].includes(r.type)).length),
-        },
-      )
+          count: kitchens,
+        })
+      }
+      if (toilets > 0) {
+        rows.push({
+          id: `op-${seq++}`,
+          floorKey: floor.key,
+          floorLabel: floor.label,
+          type: 'ventilator',
+          label: 'Ventilator',
+          widthM: 0.61,
+          heightM: 0.457,
+          sillM: 1.68,
+          lintelM: 2.13,
+          count: toilets,
+        })
+      }
     }
   }
   return rows
 }
 
 /**
- * Water Tank sizing per IS 1172 / NBC 2016 (135 LPCD) & IS 2470 Part 1.
- * Excludes Terrace / Roof floors from occupancy & built-up area.
+ * Water Tank sizing per IS 1172 / NBC 2016 (135 LPCD) & IS 2470 Part 1
+ * with space-analysis breakdown (Bedrooms, Toilets, Kitchens, Living/Dining).
  */
 export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, manualRoomsMap) {
   let occupiedAreaM2 = 0
+  let bedrooms = 0
+  let toilets = 0
+  let kitchens = 0
+  let livingDining = 0
+
   for (const floor of floorList || []) {
     const meta = floorMetaMap?.[floor.key] || createDefaultFloorMeta(floor)
     if (meta.isTerrace) continue
@@ -684,13 +909,21 @@ export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, man
     const rooms = manualRoomsMap?.[floor.key] || []
     if (!analysis && rooms.length === 0) continue
     occupiedAreaM2 += summarizeFloorGeometry(analysis, rooms, meta).builtUpAreaM2
+    for (const r of rooms) {
+      if (r.type === 'Bedroom') bedrooms += 1
+      else if (r.type === 'Toilet / Bathroom') toilets += 1
+      else if (r.type === 'Kitchen') kitchens += 1
+      else if (['Living / Hall', 'Dining'].includes(r.type)) livingDining += 1
+    }
   }
   const occupiedAreaSft = occupiedAreaM2 * M2_TO_FT2
-  const occupancy = Math.max(4, Math.ceil(occupiedAreaSft / 150))
+  const occByArea = Math.ceil(occupiedAreaSft / 150)
+  const occByRooms = bedrooms > 0 ? bedrooms * 2 + 1 : 0
+  const occupancy = Math.max(4, occByArea, occByRooms)
   const dailyDemandL = occupancy * 135
-  const ugSumpL = 5000 // Standard residential minimum reserve (editable)
-  const septicL = Math.max(3000, Math.ceil((occupancy * 350) / 500) * 500) // IS 2470 Part 1
-  const overheadL = Math.max(1000, Math.ceil((occupancy * 135) / 500) * 500) // IS 1172 / NBC 2016
+  const ugSumpL = 5000
+  const septicL = Math.max(3000, Math.ceil((occupancy * 350) / 500) * 500)
+  const overheadL = Math.max(1000, Math.ceil((occupancy * 135) / 500) * 500)
   return {
     occupiedAreaM2: round2(occupiedAreaM2),
     occupiedAreaSft: round2(occupiedAreaSft),
@@ -699,36 +932,52 @@ export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, man
     ugSumpL,
     septicL,
     overheadL,
+    bedrooms,
+    toilets,
+    kitchens,
+    livingDining,
   }
 }
 
+function dimsForLitres(litres, depthM = 1.5) {
+  const volM3 = Math.max(0.5, Number(litres || 1000) / 1000)
+  const area = volM3 / depthM
+  const wM = Number(Math.max(1.0, Math.sqrt(area / 1.35)).toFixed(2))
+  const lM = Number((volM3 / (wM * depthM)).toFixed(3))
+  return { lM, wM, hM: round2(depthM) }
+}
+
 export function createDefaultTankConfig(sizing) {
+  const sumpL = sizing?.ugSumpL || 5000
+  const septicL = sizing?.septicL || 3000
+  const overheadL = sizing?.overheadL || 1000
   return {
+    mode: 'auto', // 'auto' | 'manual'
     includeUgSump: true,
-    ugSumpL: sizing?.ugSumpL || 5000,
+    ugSumpL: sumpL,
+    sumpDims: dimsForLitres(sumpL, 1.8),
     includeSepticTank: true,
-    septicL: sizing?.septicL || 3000,
+    septicL,
+    septicDims: dimsForLitres(septicL, 1.5),
     includeOverheadTank: true,
-    overheadL: sizing?.overheadL || 1000,
+    overheadL,
+    ohtDims: dimsForLitres(overheadL, 1.2),
     ohtType: 'RCC Overhead Tank',
+    includeTerraceParapet: true,
     includeTerraceWaterproofing: true,
     includeCoolRoofTile: true,
   }
 }
 
-/**
- * Determines which Basic Cost of Finishes fields are actively used in the BOQ.
- */
 export function computeActiveFinishKeys({ allRooms, openings, tanks, specs }) {
   const active = new Set()
-  const nonTerraceRooms = allRooms.filter((r) => !r.isTerrace)
+  const bldgRooms = allRooms.filter((r) => !r.isTerrace && !r.isSiteElement)
   const groups = Array.isArray(specs?.flooringGroups) ? specs.flooringGroups : []
   const hasTileGroup = groups.some((g) => resolveChoice(g.material, g.materialOther) === 'Tile' && g.roomIds.length > 0)
   const hasGraniteGroup = groups.some((g) => resolveChoice(g.material, g.materialOther) === 'Granite' && g.roomIds.length > 0)
-  const hasAssignedFloorRooms = groups.some((g) => g.roomIds.length > 0)
-  if (hasTileGroup || (!hasGraniteGroup && nonTerraceRooms.length > 0)) active.add('floorTileSft')
+  if (hasTileGroup || (!hasGraniteGroup && bldgRooms.length > 0)) active.add('floorTileSft')
   if (hasGraniteGroup) active.add('floorGraniteSft')
-  if (hasAssignedFloorRooms || nonTerraceRooms.length > 0) active.add('skirtingGraniteSft')
+  if (bldgRooms.length > 0) active.add('skirtingGraniteSft')
   if (allRooms.some((r) => r.type === 'Kitchen')) {
     active.add('kitchenWallTileSft')
     active.add('kitchenPlatformGraniteSft')
@@ -745,11 +994,9 @@ export function computeActiveFinishKeys({ allRooms, openings, tanks, specs }) {
 
 function displayFromMetric(qtyMetric, ratePerMetric, metricUnit) {
   return {
-    metric: { qty: qtyMetric, rate: ratePerMetric, unit: metricUnit },
     convert(unitSystem) {
       if (unitSystem === 'metric') {
-        const displayUnit = metricUnit === 'cum' ? 'cum' : metricUnit === 'sqm' ? 'sqm' : metricUnit === 'rm' ? 'rm' : metricUnit === 'kg' ? 'kg' : metricUnit
-        return { qty: qtyMetric, rate: ratePerMetric, unit: displayUnit, factor: 1 }
+        return { qty: qtyMetric, rate: ratePerMetric, unit: metricUnit, factor: 1 }
       }
       if (metricUnit === 'cum') {
         return { qty: qtyMetric * M3_TO_FT3, rate: ratePerMetric / M3_TO_FT3, unit: 'cft', factor: M3_TO_FT3 }
@@ -788,8 +1035,8 @@ export function convertRateFromDisplayToMetric(displayRate, metricUnit, unitSyst
 }
 
 /**
- * Generates the complete Final BOQ, Consolidated BOM (14+ materials),
- * and Floor-wise Abstract Summary using canonical Metric math.
+ * Generates Final BOQ, Detailed Estimate (formula trace), Consolidated BOM (20+ materials),
+ * Floor-wise Abstract, Structural Design Output, and Structural Schedules.
  */
 export function computeStudioBoqReport({
   projectName = 'Residential Building Project',
@@ -797,19 +1044,49 @@ export function computeStudioBoqReport({
   floorMetaMap = {},
   floorAnalysesMap = {},
   manualRoomsMap = {},
+  levels = null,
+  layerRoles = {},
+  structure = null,
   openings = [],
   tanks = null,
   specs = null,
   brands = null,
   finishCosts = null,
-  rowOverrides = {}, // { [rowId]: { qtyMetric?: number, ratePerMetric?: number } }
+  rowOverrides = {}, // { [rowId]: { qtyMetric?, ratePerMetric?, description? } }
 }) {
+  const lv = deriveLevelMetrics(levels || createDefaultLevels())
   const allRooms = collectAllRooms(floorList, floorMetaMap, manualRoomsMap)
   const resolvedSpecs = specs || createDefaultSpecs(allRooms)
   const resolvedBrands = brands || createDefaultBrands()
   const resolvedCosts = { ...createDefaultFinishCosts(), ...(finishCosts || {}) }
   const sizing = computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, manualRoomsMap)
   const resolvedTanks = tanks || createDefaultTankConfig(sizing)
+
+  const activeFloors = floorList.filter((floor) => {
+    const hasDxf = Boolean(floorAnalysesMap?.[floor.key]?.combined)
+    const hasRooms = Boolean(manualRoomsMap?.[floor.key]?.length)
+    return hasDxf || hasRooms
+  })
+
+  const occupiedFloors = activeFloors.filter((f) => !(floorMetaMap?.[f.key]?.isTerrace))
+  const lowestNonTerraceFloor = occupiedFloors[0] || activeFloors[0] || null
+  const gfGeom = lowestNonTerraceFloor
+    ? summarizeFloorGeometry(
+        floorAnalysesMap?.[lowestNonTerraceFloor.key]?.combined,
+        manualRoomsMap?.[lowestNonTerraceFloor.key] || [],
+        floorMetaMap?.[lowestNonTerraceFloor.key],
+        layerRoles,
+      )
+    : summarizeFloorGeometry(null, [], {}, layerRoles)
+
+  const structuralDesign = computeStructuralDesign({
+    structure: structure || createDefaultStructureConfig(),
+    levels: lv,
+    occupiedStoreys: Math.max(1, occupiedFloors.length),
+    extWallMm: gfGeom.extWallMm,
+    footprintAreaM2: Math.max(20, gfGeom.builtUpAreaM2),
+    columnCount: gfGeom.colCount,
+  })
 
   const wallMat = resolveChoice(resolvedSpecs.wallMaterial, resolvedSpecs.wallMaterialOther)
   const mortarMix = resolveChoice(resolvedSpecs.mortarMix, resolvedSpecs.mortarMixOther)
@@ -849,12 +1126,6 @@ export function computeStudioBoqReport({
   const ohtDefaultBrand = /steel/i.test(resolvedTanks.ohtType || '') ? 'Purever' : 'Sintex'
   const ohtBrand = resolveChoice(resolvedBrands.overheadTank || ohtDefaultBrand, resolvedBrands.overheadTankOther)
 
-  const activeFloors = floorList.filter((floor) => {
-    const hasDxf = Boolean(floorAnalysesMap?.[floor.key]?.combined)
-    const hasRooms = Boolean(manualRoomsMap?.[floor.key]?.length)
-    return hasDxf || hasRooms
-  })
-
   const items = []
   const sectionTotals = new Map()
   const addSectionAmount = (sectionName, amt) => {
@@ -872,10 +1143,16 @@ export function computeStudioBoqReport({
     defaultQtyMetric,
     defaultRatePerMetric,
     isEstimatedRebar = false,
+    formulaTrace = '',
+    nos = 1,
+    lM = null,
+    bM = null,
+    hM = null,
   }) => {
     const ov = rowOverrides?.[id] || {}
     const qtyMetric = ov.qtyMetric != null && Number.isFinite(Number(ov.qtyMetric)) ? Number(ov.qtyMetric) : Number(defaultQtyMetric || 0)
     const ratePerMetric = ov.ratePerMetric != null && Number.isFinite(Number(ov.ratePerMetric)) ? Number(ov.ratePerMetric) : Number(defaultRatePerMetric || 0)
+    const finalDesc = ov.description != null && String(ov.description).trim() !== '' ? String(ov.description) : description
     if (qtyMetric <= 0 && ov.qtyMetric == null) return null
     const amount = round2(qtyMetric * ratePerMetric)
     const row = {
@@ -884,24 +1161,29 @@ export function computeStudioBoqReport({
       section,
       floorLabel,
       heading,
-      description,
+      description: finalDesc,
       metricUnit,
       qtyMetric,
       ratePerMetric,
       amount,
       isEstimatedRebar,
-      isOverridden: ov.qtyMetric != null || ov.ratePerMetric != null,
+      formulaTrace,
+      nos,
+      lM,
+      bM,
+      hM,
+      isOverridden: ov.qtyMetric != null || ov.ratePerMetric != null || ov.description != null,
     }
     items.push(row)
     addSectionAmount(section, amount)
     return row
   }
 
-  // Accumulators for complete Consolidated BOM (14+ materials)
   let totalConcreteM3 = 0
   let totalPccM3 = 0
   let totalBrickM3 = 0
   let totalSteelKg = 0
+  let totalFormworkM2 = 0
   let totalPlasterM2 = 0
   let totalPuttyM2 = 0
   let totalInteriorPaintM2 = 0
@@ -910,27 +1192,32 @@ export function computeStudioBoqReport({
   let totalWallTileM2 = 0
   let totalGraniteM2 = 0
   let totalWaterproofM2 = 0
+  let totalAntiTermiteM2 = 0
   let totalDoorsNos = 0
   let totalWindowsNos = 0
   let totalWindowsM2 = 0
+  let totalRailingRm = 0
   let totalBuiltUpM2 = 0
+  let totalCompoundWallM = 0
 
-  const lowestNonTerraceFloor = activeFloors.find((f) => !(floorMetaMap?.[f.key]?.isTerrace)) || activeFloors[0]
-  const highestFloor = activeFloors[activeFloors.length - 1] || null
-  const terraceFloor = activeFloors.find((f) => floorMetaMap?.[f.key]?.isTerrace) || highestFloor
+  const structuralSchedules = { footings: [], columns: [], beams: [], slabs: [] }
+  const rccRate = structuralDesign.concreteRatePerM3
+  const autoStruct = structuralDesign.autoEnabled
+  const colW = structuralDesign.colWidthMm / 1000
+  const colD = structuralDesign.colDepthMm / 1000
 
-  // Floor-by-floor Civil & Finish Calculations
-  for (const floor of activeFloors) {
-    const meta = floorMetaMap?.[floor.key] || createDefaultFloorMeta(floor)
+  for (let fIdx = 0; fIdx < activeFloors.length; fIdx++) {
+    const floor = activeFloors[fIdx]
+    const meta = floorMetaMap?.[floor.key] || createDefaultFloorMeta(floor, fIdx)
     const rooms = Array.isArray(manualRoomsMap?.[floor.key]) ? manualRoomsMap[floor.key] : []
     const analysis = floorAnalysesMap?.[floor.key]?.combined || null
-    const geom = summarizeFloorGeometry(analysis, rooms, meta)
+    const geom = summarizeFloorGeometry(analysis, rooms, { ...meta, wallHeightM: meta.wallHeightM || lv.clearHeightM }, layerRoles)
     const section = `${floor.label} Civil Works`
     const isGround = lowestNonTerraceFloor?.key === floor.key
+    const wallHtM = geom.wallHeightM
 
     if (!meta.isTerrace) totalBuiltUpM2 += geom.builtUpAreaM2
 
-    const plinthH = isGround ? pos(meta.plinthHeightM, 0.61) : 0
     const floorOpenings = openings.filter((o) => o.floorKey === floor.key)
     const doorOpenings = floorOpenings.filter((o) => o.type === 'door' && pos(o.count) > 0)
     const winOpenings = floorOpenings.filter((o) => o.type === 'window' && pos(o.count) > 0)
@@ -940,526 +1227,638 @@ export function computeStudioBoqReport({
       0,
     )
 
-    // 1. Substructure (Lowest non-terrace floor only)
+    // 1. Substructure (Differentiated Isolated / Raft / Pile!)
+    let floorSubRccM3 = 0
+    let floorFormworkM2 = 0
     if (isGround && geom.builtUpAreaM2 > 0) {
-      const excVolM3 = Math.max(geom.colCount * 1.5 * 1.5 * 1.52, geom.builtUpAreaM2 * 0.42)
-      const earthFillM3 = geom.builtUpAreaM2 * Math.max(0.45, plinthH)
-      const pccM3 = geom.builtUpAreaM2 * 0.125 + geom.colCount * 1.5 * 1.5 * 0.15
-      totalPccM3 += pccM3
+      let excVolM3 = 0
+      let ftgPccM3 = 0
+      let sandM3 = 0
+      let ftgRccM3 = 0
+      let ftgDesc = ''
+      let ftgFormula = ''
+      let ftgSizeLabel = structuralDesign.foundationSummary
+
+      if (autoStruct) {
+        if (structuralDesign.foundationType === 'Raft / Mat Foundation') {
+          const raftArea = geom.builtUpAreaM2 * 1.18
+          excVolM3 = raftArea * lv.excavationDepthM
+          sandM3 = raftArea * lv.sandCushionM
+          ftgPccM3 = raftArea * lv.footingPccM
+          ftgRccM3 = raftArea * structuralDesign.raftThicknessM
+          floorFormworkM2 += Math.sqrt(raftArea) * 4 * structuralDesign.raftThicknessM
+          ftgDesc = `RCC ${structuralDesign.concreteGrade} Raft / Mat Foundation (${Math.round(structuralDesign.raftThicknessM * 1000)} mm thk) — ${cementBrand}`
+          ftgFormula = `${raftArea.toFixed(2)} m² × ${structuralDesign.raftThicknessM.toFixed(2)} m`
+          structuralSchedules.footings.push({ mark: 'RAFT-1', type: 'Raft / Mat', size: ftgSizeLabel, depthM: structuralDesign.raftThicknessM, count: 1, rccM3: round2(ftgRccM3) })
+        } else if (structuralDesign.foundationType === 'Pile Foundation') {
+          const totalPiles = geom.colCount * structuralDesign.pilesPerCap
+          const pileArea = Math.PI * (structuralDesign.pileDiaM / 2) ** 2
+          const pileVol = totalPiles * pileArea * structuralDesign.pileDepthM
+          const capVol = geom.colCount * structuralDesign.pileCapSizeM * structuralDesign.pileCapSizeM * lv.footingDepthM
+          excVolM3 = pileVol + geom.colCount * (structuralDesign.pileCapSizeM + 0.6) ** 2 * Math.min(lv.excavationDepthM, 1.5)
+          sandM3 = geom.colCount * structuralDesign.pileCapSizeM ** 2 * lv.sandCushionM
+          ftgPccM3 = geom.colCount * (structuralDesign.pileCapSizeM + 0.2) ** 2 * lv.footingPccM
+          ftgRccM3 = pileVol + capVol
+          floorFormworkM2 += geom.colCount * 4 * structuralDesign.pileCapSizeM * lv.footingDepthM
+          ftgDesc = `RCC ${structuralDesign.concreteGrade} Pile Foundation (${totalPiles} bored piles Ø${Math.round(structuralDesign.pileDiaM * 1000)}mm × ${structuralDesign.pileDepthM}m + ${geom.colCount} pile caps) — ${cementBrand}`
+          ftgFormula = `Piles ${pileVol.toFixed(2)} + Caps ${capVol.toFixed(2)}`
+          structuralSchedules.footings.push({ mark: 'P-1', type: 'Pile + Cap', size: ftgSizeLabel, depthM: structuralDesign.pileDepthM, count: totalPiles, rccM3: round2(ftgRccM3) })
+        } else {
+          const fl = structuralDesign.footingLengthM
+          const fw = structuralDesign.footingWidthM
+          excVolM3 = geom.colCount * (fl + 0.6) * (fw + 0.6) * lv.excavationDepthM
+          sandM3 = geom.colCount * (fl + 0.2) * (fw + 0.2) * lv.sandCushionM
+          ftgPccM3 = geom.colCount * (fl + 0.2) * (fw + 0.2) * lv.footingPccM
+          ftgRccM3 = geom.colCount * fl * fw * lv.footingDepthM
+          floorFormworkM2 += geom.colCount * 2 * (fl + fw) * lv.footingDepthM
+          ftgDesc = `RCC ${structuralDesign.concreteGrade} Isolated Footings (${geom.colCount} nos, ${fl.toFixed(2)}×${fw.toFixed(2)}×${lv.footingDepthM.toFixed(2)} m) — ${cementBrand}`
+          ftgFormula = `${geom.colCount} × ${fl.toFixed(2)} × ${fw.toFixed(2)} × ${lv.footingDepthM.toFixed(2)}`
+          structuralSchedules.footings.push({ mark: 'F1', type: 'Isolated', size: `${fl.toFixed(2)}×${fw.toFixed(2)} m`, depthM: lv.footingDepthM, count: geom.colCount, rccM3: round2(ftgRccM3) })
+        }
+      } else {
+        excVolM3 = geom.extWallLenM * 0.6 * Math.min(1.0, lv.excavationDepthM)
+      }
+
+      const earthFillM3 = geom.builtUpAreaM2 * Math.max(0.15, lv.plinthHeightM)
+      const floorBedPccM3 = geom.builtUpAreaM2 * lv.floorBedPccM
+      totalPccM3 += ftgPccM3 + floorBedPccM3
+      totalAntiTermiteM2 += geom.builtUpAreaM2
 
       pushItem({
-        id: `${floor.key}:1a`,
-        slNo: '1a',
-        section,
-        floorLabel: floor.label,
-        heading: 'Earthwork',
-        description: 'Earthwork excavation in all classes of soil up to 1.52 m depth for footings & foundation trenches',
-        metricUnit: 'cum',
-        defaultQtyMetric: round3(excVolM3),
-        defaultRatePerMetric: 320,
+        id: `${floor.key}:1a`, slNo: '1a', section, floorLabel: floor.label, heading: 'Earthwork',
+        description: `Earthwork excavation in all classes of soil (${autoStruct ? structuralDesign.foundationType : 'Wall Strip'}, depth ${lv.excavationDepthM.toFixed(2)} m)`,
+        metricUnit: 'cum', defaultQtyMetric: round3(excVolM3), defaultRatePerMetric: 320,
+        formulaTrace: `Pit/Trench depth ${lv.excavationDepthM.toFixed(2)} m`, nos: geom.colCount, hM: lv.excavationDepthM,
       })
       pushItem({
-        id: `${floor.key}:1b`,
-        slNo: '1b',
-        section,
-        floorLabel: floor.label,
-        heading: 'Earthwork',
-        description: 'Earthwork filling inside plinth basement in 150 mm compacted layers with watering',
-        metricUnit: 'cum',
-        defaultQtyMetric: round3(earthFillM3),
-        defaultRatePerMetric: 420,
+        id: `${floor.key}:1b`, slNo: '1b', section, floorLabel: floor.label, heading: 'Earthwork',
+        description: `Earthwork filling inside plinth basement (height ${lv.plinthHeightM.toFixed(2)} m) in 150 mm compacted layers`,
+        metricUnit: 'cum', defaultQtyMetric: round3(earthFillM3), defaultRatePerMetric: 420,
+        formulaTrace: `${geom.builtUpAreaM2.toFixed(2)} m² × ${lv.plinthHeightM.toFixed(2)} m`, hM: lv.plinthHeightM,
+      })
+      if (sandM3 > 0) {
+        pushItem({
+          id: `${floor.key}:1c`, slNo: '1c', section, floorLabel: floor.label, heading: 'Earthwork',
+          description: `Sand cushion bed below foundation (${Math.round(lv.sandCushionM * 1000)} mm thk)`,
+          metricUnit: 'cum', defaultQtyMetric: round3(sandM3), defaultRatePerMetric: 1450,
+          formulaTrace: `Depth ${lv.sandCushionM.toFixed(2)} m`, hM: lv.sandCushionM,
+        })
+      }
+      if (ftgPccM3 > 0) {
+        pushItem({
+          id: `${floor.key}:2a_pcc`, slNo: '2a', section, floorLabel: floor.label, heading: 'PCC',
+          description: `P.C.C 1:4:8 footing levelling bed (${Math.round(lv.footingPccM * 1000)} mm thk, 40 mm metal, ${cementBrand})`,
+          metricUnit: 'cum', defaultQtyMetric: round3(ftgPccM3), defaultRatePerMetric: 5400,
+          formulaTrace: `Thickness ${lv.footingPccM.toFixed(2)} m`, hM: lv.footingPccM,
+        })
+      }
+      pushItem({
+        id: `${floor.key}:2b_pcc`, slNo: '2b', section, floorLabel: floor.label, heading: 'PCC',
+        description: `P.C.C 1:4:8 floor bed concrete (${Math.round(lv.floorBedPccM * 1000)} mm thk, ${cementBrand})`,
+        metricUnit: 'cum', defaultQtyMetric: round3(floorBedPccM3), defaultRatePerMetric: 5400,
+        formulaTrace: `${geom.builtUpAreaM2.toFixed(2)} m² × ${lv.floorBedPccM.toFixed(2)} m`, hM: lv.floorBedPccM,
       })
       pushItem({
-        id: `${floor.key}:2`,
-        slNo: '2',
-        section,
-        floorLabel: floor.label,
-        heading: 'PCC',
-        description: `P.C.C 1:4:8 mix using 40 mm hard blue granite metal (${cementBrand} cement)`,
-        metricUnit: 'cum',
-        defaultQtyMetric: round3(pccM3),
-        defaultRatePerMetric: 5400,
-      })
-      pushItem({
-        id: `${floor.key}:2a`,
-        slNo: '2a',
-        section,
-        floorLabel: floor.label,
-        heading: 'Anti-Termite',
+        id: `${floor.key}:2_at`, slNo: '2c', section, floorLabel: floor.label, heading: 'Anti-Termite',
         description: 'Pre-constructional anti-termite chemical treatment as per IS 6313-1981',
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(geom.builtUpAreaM2),
-        defaultRatePerMetric: 145,
+        metricUnit: 'sqm', defaultQtyMetric: round2(geom.builtUpAreaM2), defaultRatePerMetric: 145,
+        formulaTrace: `GF plinth footprint ${geom.builtUpAreaM2.toFixed(2)} m²`,
+      })
+      if (autoStruct && ftgRccM3 > 0) {
+        floorSubRccM3 += ftgRccM3
+        pushItem({
+          id: `${floor.key}:3a`, slNo: '3a', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+          description: ftgDesc, metricUnit: 'cum', defaultQtyMetric: round3(ftgRccM3), defaultRatePerMetric: rccRate,
+          formulaTrace: ftgFormula,
+        })
+        const colBelowM3 = geom.colCount * colW * colD * lv.colBelowPlinthM
+        floorSubRccM3 += colBelowM3
+        floorFormworkM2 += geom.colCount * 2 * (colW + colD) * lv.colBelowPlinthM
+        pushItem({
+          id: `${floor.key}:3b`, slNo: '3b', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+          description: `Columns below plinth (${geom.colCount} nos, ${structuralDesign.colWidthMm}×${structuralDesign.colDepthMm} mm, ht ${lv.colBelowPlinthM.toFixed(2)} m)`,
+          metricUnit: 'cum', defaultQtyMetric: round3(colBelowM3), defaultRatePerMetric: rccRate + 250,
+          formulaTrace: `${geom.colCount}×${colW.toFixed(2)}×${colD.toFixed(2)}×${lv.colBelowPlinthM.toFixed(2)} (ExD+Plinth−ScD−PccD−FD)`,
+          nos: geom.colCount, lM: colW, bM: colD, hM: lv.colBelowPlinthM,
+        })
+        const plinthBeamM3 = geom.extWallLenM * lv.roofBeamWidthM * lv.plinthBeamDepthM
+        floorSubRccM3 += plinthBeamM3
+        floorFormworkM2 += geom.extWallLenM * (lv.roofBeamWidthM + 2 * lv.plinthBeamDepthM)
+        pushItem({
+          id: `${floor.key}:3c`, slNo: '3c', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+          description: `Plinth beam (${Math.round(lv.roofBeamWidthM * 1000)}×${Math.round(lv.plinthBeamDepthM * 1000)} mm, ${cementBrand})`,
+          metricUnit: 'cum', defaultQtyMetric: round3(plinthBeamM3), defaultRatePerMetric: rccRate + 150,
+          formulaTrace: `${geom.extWallLenM.toFixed(2)}×${lv.roofBeamWidthM.toFixed(2)}×${lv.plinthBeamDepthM.toFixed(2)}`,
+          lM: round2(geom.extWallLenM), bM: lv.roofBeamWidthM, hM: lv.plinthBeamDepthM,
+        })
+      }
+    }
+
+    // 2. Superstructure RCC (respects autoEnabled!)
+    const colAboveM3 = autoStruct ? geom.colCount * colW * colD * wallHtM : 0
+    const sillBandM3 = autoStruct && lv.sillConcreteM > 0
+      ? winOpenings.reduce((s, o) => s + (pos(o.widthM) + 0.30) * (geom.extWallMm / 1000) * lv.sillConcreteM * pos(o.count), 0)
+      : 0
+    const lintelM3 = autoStruct
+      ? floorOpenings.reduce((s, o) => s + (pos(o.widthM) + 0.30) * (geom.extWallMm / 1000) * lv.lintelBeamDepthM * pos(o.count), 0)
+      : 0
+    const chajjaM3 = autoStruct
+      ? winOpenings.reduce((s, o) => s + (pos(o.widthM) + 0.30) * 0.60 * 0.085 * pos(o.count), 0)
+      : 0
+    const roofBeamLenM = geom.extWallLenM + geom.intWallLenM * 0.5
+    const roofBeamM3 = autoStruct ? roofBeamLenM * lv.roofBeamWidthM * lv.roofBeamDepthM : 0
+    const slabM3 = geom.builtUpAreaM2 * lv.slabThicknessM
+    const stairM3 = autoStruct && meta.hasStaircase ? 2.15 : 0
+
+    if (autoStruct && colAboveM3 > 0) {
+      floorFormworkM2 += geom.colCount * 2 * (colW + colD) * wallHtM
+      pushItem({
+        id: `${floor.key}:3d`, slNo: '3d', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+        description: `RCC Columns above plinth (${geom.colCount} nos, ${structuralDesign.colWidthMm}×${structuralDesign.colDepthMm} mm, ${cementBrand})`,
+        metricUnit: 'cum', defaultQtyMetric: round3(colAboveM3), defaultRatePerMetric: rccRate + 350,
+        formulaTrace: `${geom.colCount}×${colW.toFixed(2)}×${colD.toFixed(2)}×${wallHtM.toFixed(2)}`,
+        nos: geom.colCount, lM: colW, bM: colD, hM: wallHtM,
+      })
+      structuralSchedules.columns.push({ mark: `C1-${floor.label}`, size: `${structuralDesign.colWidthMm}×${structuralDesign.colDepthMm} mm`, heightM: round2(wallHtM), count: geom.colCount, rccM3: round2(colAboveM3) })
+    }
+    if (sillBandM3 > 0) {
+      pushItem({
+        id: `${floor.key}:3e`, slNo: '3e', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+        description: `Sill concrete band under windows (${Math.round(lv.sillConcreteM * 1000)} mm thk)`,
+        metricUnit: 'cum', defaultQtyMetric: round3(sillBandM3), defaultRatePerMetric: rccRate,
+        formulaTrace: `Window widths × wall thk × ${lv.sillConcreteM.toFixed(2)} m`,
+      })
+    }
+    if (lintelM3 > 0) {
+      pushItem({
+        id: `${floor.key}:3f`, slNo: '3f', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+        description: `Lintel beam / seismic band (${Math.round(lv.lintelBeamDepthM * 1000)} mm deep)`,
+        metricUnit: 'cum', defaultQtyMetric: round3(lintelM3), defaultRatePerMetric: rccRate + 150,
+        formulaTrace: `Opening widths (+0.30m bearing) × wall thk × ${lv.lintelBeamDepthM.toFixed(2)} m`,
+      })
+    }
+    if (chajjaM3 > 0) {
+      pushItem({
+        id: `${floor.key}:3g`, slNo: '3g', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+        description: 'Window sunshades / chajjas (0.60 m projection, avg 85 mm thick)',
+        metricUnit: 'cum', defaultQtyMetric: round3(chajjaM3), defaultRatePerMetric: rccRate + 250,
+        formulaTrace: `Window widths (+0.30m) × 0.60 m × 0.085 m`,
+      })
+    }
+    if (roofBeamM3 > 0) {
+      floorFormworkM2 += roofBeamLenM * (lv.roofBeamWidthM + 2 * lv.roofBeamDepthM)
+      pushItem({
+        id: `${floor.key}:3h`, slNo: '3h', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+        description: `Roof beams (${Math.round(lv.roofBeamWidthM * 1000)}×${Math.round(lv.roofBeamDepthM * 1000)} mm, ${cementBrand})`,
+        metricUnit: 'cum', defaultQtyMetric: round3(roofBeamM3), defaultRatePerMetric: rccRate + 250,
+        formulaTrace: `${roofBeamLenM.toFixed(2)}×${lv.roofBeamWidthM.toFixed(2)}×${lv.roofBeamDepthM.toFixed(2)}`,
+        lM: round2(roofBeamLenM), bM: lv.roofBeamWidthM, hM: lv.roofBeamDepthM,
+      })
+      structuralSchedules.beams.push({ mark: `B1-${floor.label}`, size: `${Math.round(lv.roofBeamWidthM * 1000)}×${Math.round(lv.roofBeamDepthM * 1000)} mm`, lengthM: round2(roofBeamLenM), rccM3: round2(roofBeamM3) })
+    }
+    if (slabM3 > 0) {
+      floorFormworkM2 += geom.builtUpAreaM2
+      pushItem({
+        id: `${floor.key}:3i`, slNo: '3i', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+        description: `Roof slab (${Math.round(lv.slabThicknessM * 1000)} mm thick, ${structuralDesign.concreteGrade}, ${cementBrand})`,
+        metricUnit: 'cum', defaultQtyMetric: round3(slabM3), defaultRatePerMetric: rccRate + 100,
+        formulaTrace: `${geom.builtUpAreaM2.toFixed(2)} m² × ${lv.slabThicknessM.toFixed(3)} m`,
+        hM: lv.slabThicknessM,
+      })
+      structuralSchedules.slabs.push({ mark: `S1-${floor.label}`, thicknessMm: Math.round(lv.slabThicknessM * 1000), areaM2: round2(geom.builtUpAreaM2), rccM3: round2(slabM3) })
+    }
+    if (stairM3 > 0) {
+      floorFormworkM2 += 12.5
+      pushItem({
+        id: `${floor.key}:3j`, slNo: '3j', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+        description: `Staircase 2 flight slabs + mid-landing slab (${structuralDesign.concreteGrade}, ${cementBrand})`,
+        metricUnit: 'cum', defaultQtyMetric: round3(stairM3), defaultRatePerMetric: rccRate + 500,
+        formulaTrace: '2 waist flights + mid-landing (incl. steps)',
       })
     }
 
-    // 2. RCC & Estimated Reinforcement Steel
-    const footingM3 = isGround ? geom.colCount * 1.35 * 1.35 * 0.35 : 0
-    const plinthBeamM3 = isGround ? geom.extWallLenM * 0.23 * 0.30 : 0
-    const beamM3 = (geom.extWallLenM + geom.intWallLenM * 0.5) * 0.23 * 0.30
-    const slabM3 = geom.builtUpAreaM2 * 0.125
-    const lintelM3 = floorOpenings.reduce((s, o) => s + (pos(o.widthM) + 0.30) * 0.23 * 0.15 * pos(o.count), 0)
-    const stairM3 = meta.hasStaircase ? 1.85 : 0
-    const rccM3 = footingM3 + plinthBeamM3 + geom.colVolM3 + beamM3 + slabM3 + lintelM3 + stairM3
-    const steelKg = rccM3 * 95 // Estimated 95 kg/m³ — strictly flagged vs BBS
-    totalConcreteM3 += rccM3
-    totalSteelKg += steelKg
+    const floorTotalRccM3 = floorSubRccM3 + colAboveM3 + sillBandM3 + lintelM3 + chajjaM3 + roofBeamM3 + (autoStruct ? slabM3 : 0) + stairM3
+    totalConcreteM3 += floorTotalRccM3
+    if (autoStruct && floorTotalRccM3 > 0) {
+      const steelKg = floorTotalRccM3 * structuralDesign.steelKgPerM3
+      totalSteelKg += steelKg
+      pushItem({
+        id: `${floor.key}:4`, slNo: '4', section, floorLabel: floor.label, heading: 'Reinforcement Steel',
+        description: `${structuralDesign.steelGrade} HYSD TMT steel (${steelBrand}) — ${structuralDesign.steelKgPerM3} kg/m³ preliminary factor (${structuralDesign.seismicZone}); verify actual bars in BBS Schedule`,
+        metricUnit: 'kg', defaultQtyMetric: round2(steelKg), defaultRatePerMetric: 82, isEstimatedRebar: true,
+        formulaTrace: `${floorTotalRccM3.toFixed(2)} m³ × ${structuralDesign.steelKgPerM3} kg/m³`,
+      })
+      totalFormworkM2 += floorFormworkM2
+      pushItem({
+        id: `${floor.key}:4fw`, slNo: '4fw', section, floorLabel: floor.label, heading: 'Formwork / Shuttering',
+        description: 'Centering, shuttering & strutting for RCC footings, columns, beams, slab & staircase',
+        metricUnit: 'sqm', defaultQtyMetric: round2(floorFormworkM2), defaultRatePerMetric: 480,
+        formulaTrace: 'Contact surface area of structural RCC elements',
+      })
+    }
 
-    pushItem({
-      id: `${floor.key}:3`,
-      slNo: '3',
-      section,
-      floorLabel: floor.label,
-      heading: 'RCC M20',
-      description: `R.C.C M20 (1:1.5:3) — ${isGround ? 'footings, plinth beams, ' : ''}columns (${geom.colCount} nos), beams, lintels${meta.hasStaircase ? ', staircase' : ''} & roof slab (${cementBrand})`,
-      metricUnit: 'cum',
-      defaultQtyMetric: round3(rccM3),
-      defaultRatePerMetric: 6900,
-    })
-    pushItem({
-      id: `${floor.key}:4`,
-      slNo: '4',
-      section,
-      floorLabel: floor.label,
-      heading: 'Reinforcement Steel',
-      description: `Fe500D HYSD TMT reinforcement steel (${steelBrand}) — estimated factor 95 kg/m³; verify actual bars in BBS Schedule`,
-      metricUnit: 'kg',
-      defaultQtyMetric: round2(steelKg),
-      defaultRatePerMetric: 82,
-      isEstimatedRebar: true,
-    })
-
-    // 3. Masonry
-    const extBrickM3 = Math.max(0, geom.extWallVolM3 - openingDedVolM3)
-    const intBrickM3 = geom.intWallVolM3
+    // 3. Masonry (deduct roof beam depth cleanly where autoStruct active!)
+    const effWallHtM = Math.max(1.8, wallHtM - (autoStruct ? lv.roofBeamDepthM * 0.5 : 0))
+    const extBrickM3 = Math.max(0, geom.extWallLenM * (geom.extWallMm / 1000) * effWallHtM - openingDedVolM3)
+    const intBrickM3 = geom.intWallLenM * (geom.intWallMm / 1000) * effWallHtM
     totalBrickM3 += extBrickM3 + intBrickM3
     if (extBrickM3 > 0) {
       pushItem({
-        id: `${floor.key}:5a`,
-        slNo: '5a',
-        section,
-        floorLabel: floor.label,
-        heading: 'Masonry',
+        id: `${floor.key}:5a`, slNo: '5a', section, floorLabel: floor.label, heading: 'Masonry',
         description: `External ${wallMat} masonry (${Math.round(geom.extWallMm)} mm thk) in ${mortarMix} (${brickBrand})`,
-        metricUnit: 'cum',
-        defaultQtyMetric: round3(extBrickM3),
-        defaultRatePerMetric: 6100,
+        metricUnit: 'cum', defaultQtyMetric: round3(extBrickM3), defaultRatePerMetric: 6100,
+        formulaTrace: `${geom.extWallLenM.toFixed(2)}×${(geom.extWallMm / 1000).toFixed(2)}×${effWallHtM.toFixed(2)} − opening ded ${openingDedVolM3.toFixed(2)}`,
       })
     }
     if (intBrickM3 > 0) {
       pushItem({
-        id: `${floor.key}:5b`,
-        slNo: '5b',
-        section,
-        floorLabel: floor.label,
-        heading: 'Masonry',
+        id: `${floor.key}:5b`, slNo: '5b', section, floorLabel: floor.label, heading: 'Masonry',
         description: `Internal ${wallMat} partition (${Math.round(geom.intWallMm)} mm thk) in ${mortarMix} (${brickBrand})`,
-        metricUnit: 'cum',
-        defaultQtyMetric: round3(intBrickM3),
-        defaultRatePerMetric: 6250,
+        metricUnit: 'cum', defaultQtyMetric: round3(intBrickM3), defaultRatePerMetric: 6250,
+        formulaTrace: `${geom.intWallLenM.toFixed(2)}×${(geom.intWallMm / 1000).toFixed(2)}×${effWallHtM.toFixed(2)}`,
       })
     }
 
-    // 4. Plastering (IS 1200-style opening deductions for faces)
+    // 4. Plastering (IS 1200 opening rules)
     let plasterOpeningDedM2 = 0
     for (const op of floorOpenings) {
-      const a = pos(oArea(op))
+      const a = pos(op.widthM) * pos(op.heightM)
       if (a > 3.0) plasterOpeningDedM2 += a * 2 * pos(op.count)
       else if (a > 0.5) plasterOpeningDedM2 += a * 1 * pos(op.count)
     }
-    const grossWallPlasterM2 = (geom.extWallLenM + geom.intWallLenM) * 2 * geom.wallHeightM
-    const netWallPlasterM2 = Math.max(0, grossWallPlasterM2 - plasterOpeningDedM2)
+    const netWallPlasterM2 = Math.max(0, (geom.extWallLenM + geom.intWallLenM) * 2 * wallHtM - plasterOpeningDedM2)
     const ceilingPlasterM2 = geom.builtUpAreaM2 * 1.15
     totalPlasterM2 += netWallPlasterM2 + ceilingPlasterM2
-
     pushItem({
-      id: `${floor.key}:6a`,
-      slNo: '6a',
-      section,
-      floorLabel: floor.label,
-      heading: 'Plastering',
-      description: `12 mm thick wall plastering in C.M 1:5 mix (net of opening deductions) (${cementBrand})`,
-      metricUnit: 'sqm',
-      defaultQtyMetric: round2(netWallPlasterM2),
-      defaultRatePerMetric: 380,
+      id: `${floor.key}:6a`, slNo: '6a', section, floorLabel: floor.label, heading: 'Plastering',
+      description: `12 mm thick wall plastering in C.M 1:5 mix (IS 1200 opening ded) (${cementBrand})`,
+      metricUnit: 'sqm', defaultQtyMetric: round2(netWallPlasterM2), defaultRatePerMetric: 380,
+      formulaTrace: `2×(${geom.extWallLenM.toFixed(1)}+${geom.intWallLenM.toFixed(1)})×${wallHtM.toFixed(2)} − ${plasterOpeningDedM2.toFixed(2)}`,
     })
     pushItem({
-      id: `${floor.key}:6b`,
-      slNo: '6b',
-      section,
-      floorLabel: floor.label,
-      heading: 'Plastering',
+      id: `${floor.key}:6b`, slNo: '6b', section, floorLabel: floor.label, heading: 'Plastering',
       description: `12 mm thick ceiling, beam & column plastering in C.M 1:3 mix (${cementBrand})`,
-      metricUnit: 'sqm',
-      defaultQtyMetric: round2(ceilingPlasterM2),
-      defaultRatePerMetric: 420,
+      metricUnit: 'sqm', defaultQtyMetric: round2(ceilingPlasterM2), defaultRatePerMetric: 420,
+      formulaTrace: `${geom.builtUpAreaM2.toFixed(2)} × 1.15`,
     })
 
-    // 5. Putty & Painting (Explicitly INCLUDED — prototype dropped these!)
-    const floorRooms = allRooms.filter((r) => r.floorKey === floor.key)
-    const internalPaintAreaM2 = floorRooms.length > 0
-      ? Math.max(0, floorRooms.reduce((s, r) => s + r.perimeterM * geom.wallHeightM + r.areaM2, 0) - openingAreaM2)
+    // 5. Putty & Painting
+    const bldgFloorRooms = allRooms.filter((r) => r.floorKey === floor.key && !r.isSiteElement)
+    const internalPaintAreaM2 = bldgFloorRooms.length > 0
+      ? Math.max(0, bldgFloorRooms.reduce((s, r) => s + r.perimeterM * wallHtM + r.areaM2, 0) - openingAreaM2)
       : netWallPlasterM2 * 0.65 + ceilingPlasterM2
-    const extPaintAreaM2 = geom.extWallLenM * geom.wallHeightM
+    const extPaintAreaM2 = geom.extWallLenM * wallHtM
 
     if (resolvedSpecs.interiorPutty && !meta.isTerrace && internalPaintAreaM2 > 0) {
       totalPuttyM2 += internalPaintAreaM2
       pushItem({
-        id: `${floor.key}:6c`,
-        slNo: '6c',
-        section,
-        floorLabel: floor.label,
-        heading: 'Putty & Painting',
+        id: `${floor.key}:6c`, slNo: '6c', section, floorLabel: floor.label, heading: 'Putty & Painting',
         description: `Interior wall & ceiling putty (2 coats) with primer (${paintBrand})`,
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(internalPaintAreaM2),
-        defaultRatePerMetric: 145,
+        metricUnit: 'sqm', defaultQtyMetric: round2(internalPaintAreaM2), defaultRatePerMetric: 145,
+        formulaTrace: `Room perimeters × ${wallHtM.toFixed(2)} + ceiling − openings`,
       })
     }
-
     if (!meta.isTerrace && internalPaintAreaM2 > 0) {
-      const emulsionRooms = floorRooms.filter((r) => (resolvedSpecs.emulsionRoomIds || []).includes(r.uid))
-      const enamelRooms = floorRooms.filter((r) => (resolvedSpecs.enamelRoomIds || []).includes(r.uid))
-      const emArea = emulsionRooms.length > 0
-        ? emulsionRooms.reduce((s, r) => s + r.perimeterM * geom.wallHeightM + r.areaM2, 0)
-        : enamelRooms.length === 0 ? internalPaintAreaM2 : 0
-      const enArea = enamelRooms.reduce((s, r) => s + r.perimeterM * geom.wallHeightM, 0)
-
+      const emRooms = bldgFloorRooms.filter((r) => (resolvedSpecs.emulsionRoomIds || []).includes(r.uid))
+      const enRooms = bldgFloorRooms.filter((r) => (resolvedSpecs.enamelRoomIds || []).includes(r.uid))
+      const emArea = emRooms.length > 0
+        ? emRooms.reduce((s, r) => s + r.perimeterM * wallHtM + r.areaM2, 0)
+        : enRooms.length === 0 ? internalPaintAreaM2 : 0
+      const enArea = enRooms.reduce((s, r) => s + r.perimeterM * wallHtM, 0)
       if (emArea > 0) {
         totalInteriorPaintM2 += emArea
         pushItem({
-          id: `${floor.key}:6d`,
-          slNo: '6d',
-          section,
-          floorLabel: floor.label,
-          heading: 'Putty & Painting',
-          description: `Interior emulsion painting (2 coats over primer) — ${emulsionRooms.length ? emulsionRooms.map((r) => r.name).join(', ') : 'General Interior'} (${paintBrand})`,
-          metricUnit: 'sqm',
-          defaultQtyMetric: round2(emArea),
-          defaultRatePerMetric: 210,
+          id: `${floor.key}:6d`, slNo: '6d', section, floorLabel: floor.label, heading: 'Putty & Painting',
+          description: `Interior emulsion painting (2 coats) — ${emRooms.length ? emRooms.map((r) => r.name).join(', ') : 'General Interior'} (${paintBrand})`,
+          metricUnit: 'sqm', defaultQtyMetric: round2(emArea), defaultRatePerMetric: 210,
+          formulaTrace: 'Interior wall + ceiling surface area',
         })
       }
       if (enArea > 0) {
         totalInteriorPaintM2 += enArea
         pushItem({
-          id: `${floor.key}:6e`,
-          slNo: '6e',
-          section,
-          floorLabel: floor.label,
-          heading: 'Putty & Painting',
-          description: `Interior enamel painting (2 coats) — ${enamelRooms.map((r) => r.name).join(', ')} (${paintBrand})`,
-          metricUnit: 'sqm',
-          defaultQtyMetric: round2(enArea),
-          defaultRatePerMetric: 255,
+          id: `${floor.key}:6e`, slNo: '6e', section, floorLabel: floor.label, heading: 'Putty & Painting',
+          description: `Interior enamel painting (2 coats) — ${enRooms.map((r) => r.name).join(', ')} (${paintBrand})`,
+          metricUnit: 'sqm', defaultQtyMetric: round2(enArea), defaultRatePerMetric: 255,
+          formulaTrace: 'Selected room wall surface area',
         })
       }
     }
-
     if (extPaintAreaM2 > 0) {
       totalExteriorPaintM2 += extPaintAreaM2
       pushItem({
-        id: `${floor.key}:6f`,
-        slNo: '6f',
-        section,
-        floorLabel: floor.label,
-        heading: 'Putty & Painting',
+        id: `${floor.key}:6f`, slNo: '6f', section, floorLabel: floor.label, heading: 'Putty & Painting',
         description: `Exterior ${exteriorFinish} finish & ${exteriorPaint} (${paintBrand})`,
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(extPaintAreaM2),
+        metricUnit: 'sqm', defaultQtyMetric: round2(extPaintAreaM2),
         defaultRatePerMetric: /textured/i.test(exteriorFinish) ? 360 : /no putty/i.test(exteriorFinish) ? 210 : 240,
+        formulaTrace: `${geom.extWallLenM.toFixed(2)} m × ${wallHtM.toFixed(2)} m`,
       })
     }
 
-    // 6. Flooring Groups & Skirting (Terrace rooms NEVER auto-receive primary flooring!)
+    // 6. Flooring Groups (incl. Kitchen/Toilet floor coverage + correct skirting cost basis!)
     let skirtingLenM = 0
+    let primaryFloorIsTile = true
     if (!meta.isTerrace) {
       let groupIdx = 1
-      let assignedAnyRoom = false
+      const assignedIds = new Set()
       for (const grp of resolvedSpecs.flooringGroups || []) {
-        const gRooms = floorRooms.filter((r) => (grp.roomIds || []).includes(r.uid))
+        const gRooms = bldgFloorRooms.filter((r) => (grp.roomIds || []).includes(r.uid))
         if (!gRooms.length) continue
-        assignedAnyRoom = true
-        const areaM2 = gRooms.reduce((s, r) => s + r.areaM2, 0) * 1.05 // 5% cutting/wastage allowance
+        gRooms.forEach((r) => assignedIds.add(r.uid))
+        const areaM2 = gRooms.reduce((s, r) => s + r.areaM2, 0) * 1.05
         skirtingLenM += gRooms.reduce((s, r) => s + r.perimeterM, 0)
         const mat = resolveChoice(grp.material, grp.materialOther)
         const isGranite = /granite|marble/i.test(mat)
+        if (groupIdx === 1) primaryFloorIsTile = !isGranite
         if (isGranite) totalGraniteM2 += areaM2
         else totalFloorTileM2 += areaM2
         const baseCostSft = isGranite ? pos(resolvedCosts.floorGraniteSft, 220) : pos(resolvedCosts.floorTileSft, 80)
-        const ratePerSqm = baseCostSft * M2_TO_FT2 + 680 // exact +₹680/sqm (+₹63/sft) laying allowance
         pushItem({
-          id: `${floor.key}:7.${groupIdx}`,
-          slNo: `7.${groupIdx}`,
-          section,
-          floorLabel: floor.label,
-          heading: 'Flooring & Skirting',
+          id: `${floor.key}:7.${groupIdx}`, slNo: `7.${groupIdx}`, section, floorLabel: floor.label, heading: 'Flooring & Skirting',
           description: `${mat} flooring for ${grp.name} (${gRooms.map((r) => r.name).join(', ')}) — ${isGranite ? `${grp.graniteFinish} finish` : grp.tileSizeMm}, incl. 5% wastage (${isGranite ? graniteBrand : tileBrand})`,
-          metricUnit: 'sqm',
-          defaultQtyMetric: round2(areaM2),
-          defaultRatePerMetric: round2(ratePerSqm),
+          metricUnit: 'sqm', defaultQtyMetric: round2(areaM2), defaultRatePerMetric: round2(baseCostSft * M2_TO_FT2 + 680),
+          formulaTrace: `Net room area × 1.05 wastage`,
         })
         groupIdx += 1
       }
-      if (!assignedAnyRoom && geom.builtUpAreaM2 > 0 && floorRooms.length === 0) {
-        const floorQtyWastage = geom.builtUpAreaM2 * 1.05
-        totalFloorTileM2 += floorQtyWastage
+      // Kitchen & Toilet floors explicitly included (never dropped!)
+      const unassignedWet = bldgFloorRooms.filter((r) => !assignedIds.has(r.uid) && ['Kitchen', 'Toilet / Bathroom'].includes(r.type))
+      if (unassignedWet.length > 0) {
+        const wetAreaM2 = unassignedWet.reduce((s, r) => s + r.areaM2, 0) * 1.05
+        totalFloorTileM2 += wetAreaM2
+        pushItem({
+          id: `${floor.key}:7.wet`, slNo: '7.w', section, floorLabel: floor.label, heading: 'Flooring & Skirting',
+          description: `Anti-skid ceramic tile flooring (${unassignedWet.map((r) => r.name).join(', ')}), incl. 5% wastage (${tileBrand})`,
+          metricUnit: 'sqm', defaultQtyMetric: round2(wetAreaM2), defaultRatePerMetric: round2(pos(resolvedCosts.floorTileSft, 80) * M2_TO_FT2 + 680),
+          formulaTrace: 'Kitchen/Toilet floor area × 1.05',
+        })
+      } else if (assignedIds.size === 0 && geom.builtUpAreaM2 > 0 && bldgFloorRooms.length === 0) {
+        const flW = geom.builtUpAreaM2 * 1.05
+        totalFloorTileM2 += flW
         skirtingLenM += geom.roomPerimeterM
         pushItem({
-          id: `${floor.key}:7.1`,
-          slNo: '7.1',
-          section,
-          floorLabel: floor.label,
-          heading: 'Flooring & Skirting',
-          description: `Tile flooring (${resolvedSpecs.flooringGroups?.[0]?.tileSizeMm || '600 × 600 mm'}) w/ polymer grout, incl. 5% wastage (${tileBrand})`,
-          metricUnit: 'sqm',
-          defaultQtyMetric: round2(floorQtyWastage),
-          defaultRatePerMetric: round2(pos(resolvedCosts.floorTileSft, 80) * M2_TO_FT2 + 680),
+          id: `${floor.key}:7.1`, slNo: '7.1', section, floorLabel: floor.label, heading: 'Flooring & Skirting',
+          description: `Tile flooring (${resolvedSpecs.flooringGroups?.[0]?.tileSizeMm || '600 × 600 mm'}), incl. 5% wastage (${tileBrand})`,
+          metricUnit: 'sqm', defaultQtyMetric: round2(flW), defaultRatePerMetric: round2(pos(resolvedCosts.floorTileSft, 80) * M2_TO_FT2 + 680),
+          formulaTrace: `${geom.builtUpAreaM2.toFixed(2)} m² × 1.05`,
         })
       }
 
       if (skirtingLenM > 0) {
         const skirtHtM = pos(resolvedSpecs.skirtingHeightMm, 100) / 1000
-        totalGraniteM2 += skirtingLenM * skirtHtM
-        const skirtRateRm = pos(resolvedCosts.skirtingGraniteSft, 220) * M2_TO_FT2 * skirtHtM + 260
+        const useTileSkirt = Boolean(resolvedSpecs.skirtingSameAsFloor) && primaryFloorIsTile
+        const skirtBaseSft = useTileSkirt ? pos(resolvedCosts.floorTileSft, 80) : pos(resolvedCosts.skirtingGraniteSft, 220)
+        if (useTileSkirt) totalFloorTileM2 += skirtingLenM * skirtHtM
+        else totalGraniteM2 += skirtingLenM * skirtHtM
         pushItem({
-          id: `${floor.key}:8`,
-          slNo: '8',
-          section,
-          floorLabel: floor.label,
-          heading: 'Flooring & Skirting',
-          description: `${Math.round(pos(resolvedSpecs.skirtingHeightMm, 100))} mm height granite skirting (19 mm thick) (${graniteBrand})`,
-          metricUnit: 'rm',
-          defaultQtyMetric: round2(skirtingLenM),
-          defaultRatePerMetric: round2(skirtRateRm),
+          id: `${floor.key}:8`, slNo: '8', section, floorLabel: floor.label, heading: 'Flooring & Skirting',
+          description: `${Math.round(pos(resolvedSpecs.skirtingHeightMm, 100))} mm height ${useTileSkirt ? 'tile' : 'granite'} skirting (${useTileSkirt ? tileBrand : graniteBrand})`,
+          metricUnit: 'rm', defaultQtyMetric: round2(skirtingLenM),
+          defaultRatePerMetric: round2(skirtBaseSft * M2_TO_FT2 * skirtHtM + 260),
+          formulaTrace: `Room perimeters × ${skirtHtM.toFixed(3)} m height`,
         })
       }
 
-      // 7. Kitchen Wall Tile, Toilet Wall Tile & Kitchen Platform (Explicitly INCLUDED!)
+      // Kitchen Wall Tile, Platform & Toilet Wall Tile
       if (geom.hasKitchen) {
-        const kHtM = resolveTileHeightM(kitchenTileHt, geom.wallHeightM)
+        const kHtM = resolveTileHeightM(kitchenTileHt, wallHtM)
         const kWallAreaM2 = geom.kitchenPerimeterM * kHtM * 0.78
         totalWallTileM2 += kWallAreaM2
         pushItem({
-          id: `${floor.key}:7k`,
-          slNo: '7.k',
-          section,
-          floorLabel: floor.label,
-          heading: 'Wall Tiles & Platform',
-          description: `Kitchen glazed wall tile (${kitchenTileSize}, height ${kitchenTileHt}) (${tileBrand})`,
-          metricUnit: 'sqm',
-          defaultQtyMetric: round2(kWallAreaM2),
-          defaultRatePerMetric: round2(pos(resolvedCosts.kitchenWallTileSft, 80) * M2_TO_FT2 + 625),
+          id: `${floor.key}:7k`, slNo: '7.k', section, floorLabel: floor.label, heading: 'Wall Tiles & Platform',
+          description: `Kitchen glazed wall tile (${kitchenTileSize}, ht ${kitchenTileHt}) (${tileBrand})`,
+          metricUnit: 'sqm', defaultQtyMetric: round2(kWallAreaM2), defaultRatePerMetric: round2(pos(resolvedCosts.kitchenWallTileSft, 80) * M2_TO_FT2 + 625),
+          formulaTrace: `Perim ${geom.kitchenPerimeterM.toFixed(1)} × ${kHtM.toFixed(2)} × 0.78`,
         })
         const platformAreaM2 = Math.max(1.5, geom.kitchenWidthM * 0.61)
         totalGraniteM2 += platformAreaM2
         pushItem({
-          id: `${floor.key}:7kp`,
-          slNo: '7.kp',
-          section,
-          floorLabel: floor.label,
-          heading: 'Wall Tiles & Platform',
-          description: `Kitchen platform slab — ${platformMat} (${platformFinish} finish, 19 mm thick w/ edge moulding) (${graniteBrand})`,
-          metricUnit: 'sqm',
-          defaultQtyMetric: round2(platformAreaM2),
-          defaultRatePerMetric: round2(pos(resolvedCosts.kitchenPlatformGraniteSft, 220) * M2_TO_FT2 + 1290),
+          id: `${floor.key}:7kp`, slNo: '7.kp', section, floorLabel: floor.label, heading: 'Wall Tiles & Platform',
+          description: `Kitchen platform slab — ${platformMat} (${platformFinish} finish, 19 mm thick) (${graniteBrand})`,
+          metricUnit: 'sqm', defaultQtyMetric: round2(platformAreaM2), defaultRatePerMetric: round2(pos(resolvedCosts.kitchenPlatformGraniteSft, 220) * M2_TO_FT2 + 1290),
+          formulaTrace: `Length ${geom.kitchenWidthM.toFixed(2)} × 0.61 m`,
         })
       }
       if (geom.hasToilet) {
-        const tHtM = resolveTileHeightM(toiletTileHt, geom.wallHeightM)
+        const tHtM = resolveTileHeightM(toiletTileHt, wallHtM)
         const tWallAreaM2 = geom.toiletPerimeterM * tHtM * 0.85
         totalWallTileM2 += tWallAreaM2
         pushItem({
-          id: `${floor.key}:7t`,
-          slNo: '7.t',
-          section,
-          floorLabel: floor.label,
-          heading: 'Wall Tiles & Platform',
-          description: `Toilet ceramic wall dado tile (${toiletTileSize}, height ${toiletTileHt}) (${tileBrand})`,
-          metricUnit: 'sqm',
-          defaultQtyMetric: round2(tWallAreaM2),
-          defaultRatePerMetric: round2(pos(resolvedCosts.toiletWallTileSft, 80) * M2_TO_FT2 + 625),
+          id: `${floor.key}:7t`, slNo: '7.t', section, floorLabel: floor.label, heading: 'Wall Tiles & Platform',
+          description: `Toilet ceramic wall dado tile (${toiletTileSize}, ht ${toiletTileHt}) (${tileBrand})`,
+          metricUnit: 'sqm', defaultQtyMetric: round2(tWallAreaM2), defaultRatePerMetric: round2(pos(resolvedCosts.toiletWallTileSft, 80) * M2_TO_FT2 + 625),
+          formulaTrace: `Perim ${geom.toiletPerimeterM.toFixed(1)} × ${tHtM.toFixed(2)} × 0.85`,
         })
       }
     }
 
-    // 8. Window Jambs Granite
+    // 7. Window Jambs, Doors, Windows & Staircase Railing
     const jambAreaM2 = winOpenings.reduce((s, o) => s + (2 * pos(o.heightM) + pos(o.widthM)) * 0.15 * pos(o.count), 0)
     if (jambAreaM2 > 0) {
       totalGraniteM2 += jambAreaM2
       pushItem({
-        id: `${floor.key}:8a`,
-        slNo: '8a',
-        section,
-        floorLabel: floor.label,
-        heading: 'Joinery',
+        id: `${floor.key}:8a`, slNo: '8a', section, floorLabel: floor.label, heading: 'Joinery',
         description: `19 mm thick granite for window jambs w/ 45° edge polish (${graniteBrand})`,
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(jambAreaM2),
-        defaultRatePerMetric: round2(pos(resolvedCosts.jambGraniteSft, 200) * M2_TO_FT2 + 920),
+        metricUnit: 'sqm', defaultQtyMetric: round2(jambAreaM2), defaultRatePerMetric: round2(pos(resolvedCosts.jambGraniteSft, 200) * M2_TO_FT2 + 920),
+        formulaTrace: '∑(2H + W) × 0.15 m reveal',
       })
     }
-
-    // 9. Doors
     doorOpenings.forEach((op, idx) => {
       const areaM2 = pos(op.widthM) * pos(op.heightM) * pos(op.count)
       totalDoorsNos += pos(op.count)
       const lockAllowance = pos(resolvedCosts.doorLockNos, 3000)
-      const lockAdderPerSqm = (lockAllowance * pos(op.count)) / Math.max(areaM2, 0.1)
       pushItem({
-        id: `${floor.key}:9.${idx + 1}`,
-        slNo: `9.${idx + 1}`,
-        section,
-        floorLabel: floor.label,
-        heading: 'Doors',
-        description: `${op.label} (${op.count} nos) — ${doorShutter} flush, ${doorFrame} frame (${doorFrameSize}), ${doorFinish}, ${doorBrand} w/ ${hwBrand} lock (incl. ₹${Math.round(lockAllowance).toLocaleString('en-IN')}/nos lock allowance)`,
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(areaM2),
-        defaultRatePerMetric: round2(4550 + lockAdderPerSqm),
+        id: `${floor.key}:9.${idx + 1}`, slNo: `9.${idx + 1}`, section, floorLabel: floor.label, heading: 'Doors',
+        description: `${op.label} (${op.count} nos) — ${doorShutter} flush, ${doorFrame} (${doorFrameSize}), ${doorFinish}, ${doorBrand} w/ ${hwBrand} lock (incl. ₹${Math.round(lockAllowance).toLocaleString('en-IN')}/nos)`,
+        metricUnit: 'sqm', defaultQtyMetric: round2(areaM2), defaultRatePerMetric: round2(4550 + (lockAllowance * pos(op.count)) / Math.max(areaM2, 0.1)),
+        formulaTrace: `${op.count} × ${op.widthM} × ${op.heightM}`, nos: op.count, lM: op.widthM, hM: op.heightM,
       })
     })
-
-    // 10. Windows
     winOpenings.forEach((op, idx) => {
       const areaM2 = pos(op.widthM) * pos(op.heightM) * pos(op.count)
       totalWindowsNos += pos(op.count)
       totalWindowsM2 += areaM2
       pushItem({
-        id: `${floor.key}:10.${idx + 1}`,
-        slNo: `10.${idx + 1}`,
-        section,
-        floorLabel: floor.label,
-        heading: 'Windows',
+        id: `${floor.key}:10.${idx + 1}`, slNo: `10.${idx + 1}`, section, floorLabel: floor.label, heading: 'Windows',
         description: `${op.label} (${op.count} nos) — ${winType} (${winBrand}), ${glassLabel} (${glassBrand})`,
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(areaM2),
-        defaultRatePerMetric: round2(pos(resolvedCosts.windowGlazingSft, 599) * M2_TO_FT2),
+        metricUnit: 'sqm', defaultQtyMetric: round2(areaM2), defaultRatePerMetric: round2(pos(resolvedCosts.windowGlazingSft, 599) * M2_TO_FT2),
+        formulaTrace: `${op.count} × ${op.widthM} × ${op.heightM}`, nos: op.count, lM: op.widthM, hM: op.heightM,
       })
     })
-
-    // 11. Staircase Railing (strictly per-floor checkbox — zero carry-over bleed!)
     if (meta.hasStaircase) {
+      totalRailingRm += 7.5
       pushItem({
-        id: `${floor.key}:11`,
-        slNo: '11',
-        section,
-        floorLabel: floor.label,
-        heading: 'Staircase & Railing',
-        description: `Staircase railing — ${stairRailing}${stairMaterial ? ` (steps finish: ${stairMaterial})` : ' (steps finish: same as primary flooring)'}`,
-        metricUnit: 'rm',
-        defaultQtyMetric: 7.5,
+        id: `${floor.key}:11`, slNo: '11', section, floorLabel: floor.label, heading: 'Staircase & Railing',
+        description: `Staircase railing (${resolvedSpecs.railingStyle || 'Vertical Balusters'}, ht ${resolvedSpecs.railingHeightMm || 950} mm) — ${stairRailing}${stairMaterial ? ` (steps: ${stairMaterial})` : ' (steps: same as flooring)'}`,
+        metricUnit: 'rm', defaultQtyMetric: 7.5,
         defaultRatePerMetric: /stainless/i.test(stairRailing) ? 4250 : /glass/i.test(stairRailing) ? 5400 : 2850,
+        formulaTrace: '2 flights + landing handrail run',
+      })
+    }
+
+    // Site Elements per floor (if added via Manual Room Builder or DXF layer!)
+    if (geom.compoundWallLenM > 0) {
+      totalCompoundWallM += geom.compoundWallLenM
+      const cwM3 = geom.compoundWallLenM * 0.23 * lv.compoundWallHeightM
+      totalBrickM3 += cwM3
+      pushItem({
+        id: `${floor.key}:site_cw`, slNo: 'CW1', section: 'Site Works', floorLabel: 'Site', heading: 'Compound Wall',
+        description: `Compound wall masonry (${Math.round(lv.compoundWallHeightM * 1000)} mm ht, 230 mm ${wallMat}) (${brickBrand})`,
+        metricUnit: 'cum', defaultQtyMetric: round3(cwM3), defaultRatePerMetric: 6100,
+        formulaTrace: `${geom.compoundWallLenM.toFixed(2)}×0.23×${lv.compoundWallHeightM.toFixed(2)}`,
+      })
+    }
+    if (geom.poolAreaM2 > 0) {
+      pushItem({
+        id: `${floor.key}:site_pool`, slNo: 'SP1', section: 'Site Works', floorLabel: 'Site', heading: 'Swimming Pool',
+        description: `Swimming pool RCC shell, waterproofing & mosaic tiling (${wpBrand})`,
+        metricUnit: 'sqm', defaultQtyMetric: round2(geom.poolAreaM2), defaultRatePerMetric: 18500,
+        formulaTrace: `Pool water area ${geom.poolAreaM2.toFixed(2)} m²`,
+      })
+    }
+    if (geom.drivewayAreaM2 > 0) {
+      pushItem({
+        id: `${floor.key}:site_drv`, slNo: 'DW1', section: 'Site Works', floorLabel: 'Site', heading: 'Driveway',
+        description: 'Driveway interlocking paver block laying over compacted sub-base',
+        metricUnit: 'sqm', defaultQtyMetric: round2(geom.drivewayAreaM2), defaultRatePerMetric: 1180,
+        formulaTrace: `Driveway area ${geom.drivewayAreaM2.toFixed(2)} m²`,
+      })
+    }
+    if (geom.landscapeAreaM2 > 0) {
+      pushItem({
+        id: `${floor.key}:site_lnd`, slNo: 'LS1', section: 'Site Works', floorLabel: 'Site', heading: 'Landscape',
+        description: `Landscape garden soil filling (depth ${lv.landscapeDepthM.toFixed(2)} m) & lawn preparation`,
+        metricUnit: 'cum', defaultQtyMetric: round2(geom.landscapeAreaM2 * lv.landscapeDepthM), defaultRatePerMetric: 760,
+        formulaTrace: `${geom.landscapeAreaM2.toFixed(2)} × ${lv.landscapeDepthM.toFixed(2)}`,
+      })
+    }
+    if (geom.planterLenM > 0) {
+      pushItem({
+        id: `${floor.key}:site_plt`, slNo: 'PB1', section: 'Site Works', floorLabel: 'Site', heading: 'Planter Box',
+        description: `Planter box masonry & waterproofing (${Math.round(lv.planterBoxHeightM * 1000)} mm ht)`,
+        metricUnit: 'rm', defaultQtyMetric: round2(geom.planterLenM), defaultRatePerMetric: 2450,
+        formulaTrace: `Perimeter ${geom.planterLenM.toFixed(2)} m`,
       })
     }
   }
 
-  // Terrace Works
-  const terraceAreaM2 = terraceFloor
-    ? summarizeFloorGeometry(
-        floorAnalysesMap?.[terraceFloor.key]?.combined,
-        manualRoomsMap?.[terraceFloor.key] || [],
-        floorMetaMap?.[terraceFloor.key],
-      ).builtUpAreaM2
-    : 0
-  if (terraceAreaM2 > 0 && (resolvedTanks.includeTerraceWaterproofing || resolvedTanks.includeCoolRoofTile)) {
+  // Terrace Works (TRUE open terrace area = below top occupied floor minus smaller headroom!)
+  const topOccupiedFloor = occupiedFloors[occupiedFloors.length - 1] || null
+  const terraceHeadroomFloor = activeFloors.find((f) => floorMetaMap?.[f.key]?.isTerrace) || null
+  const topOccGeom = topOccupiedFloor
+    ? summarizeFloorGeometry(floorAnalysesMap?.[topOccupiedFloor.key]?.combined, manualRoomsMap?.[topOccupiedFloor.key] || [], floorMetaMap?.[topOccupiedFloor.key], layerRoles)
+    : null
+  const headroomGeom = terraceHeadroomFloor
+    ? summarizeFloorGeometry(floorAnalysesMap?.[terraceHeadroomFloor.key]?.combined, manualRoomsMap?.[terraceHeadroomFloor.key] || [], floorMetaMap?.[terraceHeadroomFloor.key], layerRoles)
+    : null
+  const openTerraceAreaM2 = Math.max(
+    0,
+    (topOccGeom?.builtUpAreaM2 || 0) - (headroomGeom?.builtUpAreaM2 || 0),
+  )
+  const terraceTotalAreaM2 = openTerraceAreaM2 > 0 ? openTerraceAreaM2 : (headroomGeom?.builtUpAreaM2 || topOccGeom?.builtUpAreaM2 || 0)
+  const parapetPerimM = topOccGeom?.extWallLenM || headroomGeom?.extWallLenM || 0
+
+  if (terraceTotalAreaM2 > 0) {
     const tSec = 'Terrace Works'
-    if (resolvedTanks.includeTerraceWaterproofing) {
-      totalWaterproofM2 += terraceAreaM2
+    if (resolvedTanks.includeTerraceParapet !== false && parapetPerimM > 0) {
+      const parapetM3 = parapetPerimM * 0.23 * lv.parapetHeightM
+      totalBrickM3 += parapetM3
       pushItem({
-        id: 'terrace:T1',
-        slNo: 'T1',
-        section: tSec,
-        floorLabel: 'Terrace',
-        heading: 'Terrace Protection',
+        id: 'terrace:T0', slNo: 'T0', section: tSec, floorLabel: 'Terrace', heading: 'Parapet & Coping',
+        description: `Terrace parapet wall (${Math.round(lv.parapetHeightM * 1000)} mm ht, 230 mm ${wallMat}) + coping beam (${brickBrand})`,
+        metricUnit: 'cum', defaultQtyMetric: round3(parapetM3), defaultRatePerMetric: 6350,
+        formulaTrace: `${parapetPerimM.toFixed(2)}×0.23×${lv.parapetHeightM.toFixed(2)}`,
+      })
+    }
+    if (resolvedTanks.includeTerraceWaterproofing) {
+      totalWaterproofM2 += terraceTotalAreaM2
+      pushItem({
+        id: 'terrace:T1', slNo: 'T1', section: tSec, floorLabel: 'Terrace', heading: 'Terrace Protection',
         description: `Terrace chemical waterproofing treatment (${wpBrand})`,
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(terraceAreaM2),
-        defaultRatePerMetric: 760,
+        metricUnit: 'sqm', defaultQtyMetric: round2(terraceTotalAreaM2), defaultRatePerMetric: 760,
+        formulaTrace: `Open terrace area ${terraceTotalAreaM2.toFixed(2)} m²`,
       })
     }
     if (resolvedTanks.includeCoolRoofTile) {
-      totalFloorTileM2 += terraceAreaM2
+      totalFloorTileM2 += terraceTotalAreaM2
       pushItem({
-        id: 'terrace:T2',
-        slNo: 'T2',
-        section: tSec,
-        floorLabel: 'Terrace',
-        heading: 'Terrace Protection',
+        id: 'terrace:T2', slNo: 'T2', section: tSec, floorLabel: 'Terrace', heading: 'Terrace Protection',
         description: `Cool roof terrace tile flooring (300 × 300 mm) (${tileBrand})`,
-        metricUnit: 'sqm',
-        defaultQtyMetric: round2(terraceAreaM2),
-        defaultRatePerMetric: round2(pos(resolvedCosts.coolRoofTileSft, 55) * M2_TO_FT2 + 420),
+        metricUnit: 'sqm', defaultQtyMetric: round2(terraceTotalAreaM2), defaultRatePerMetric: round2(pos(resolvedCosts.coolRoofTileSft, 55) * M2_TO_FT2 + 420),
+        formulaTrace: `Open terrace area ${terraceTotalAreaM2.toFixed(2)} m²`,
       })
     }
   }
 
-  // Water Tanks
-  if (resolvedTanks.includeUgSump && pos(resolvedTanks.ugSumpL) > 0) {
-    const sumpCum = pos(resolvedTanks.ugSumpL) / 1000
+  // Water Tanks (EXACT dimension <-> litre capacity consistency, NO PCC on roof OHT, active steel factor!)
+  const resolveTank = (mode, autoL, dimsObj, defaultDepth) => {
+    if (mode === 'manual' && dimsObj) {
+      const l = pos(dimsObj.lM, 1.5)
+      const w = pos(dimsObj.wM, 1.2)
+      const h = pos(dimsObj.hM, defaultDepth)
+      return { l, w, h, litres: Math.round(l * w * h * 1000) }
+    }
+    const d = dimsForLitres(autoL, defaultDepth)
+    return { l: d.lM, w: d.wM, h: d.hM, litres: Math.round(autoL) }
+  }
+
+  if (resolvedTanks.includeUgSump) {
+    const t = resolveTank(resolvedTanks.mode, resolvedTanks.ugSumpL, resolvedTanks.sumpDims, 1.8)
+    const sumpCum = t.litres / 1000
+    const wallRcc = 2 * (t.l + t.w) * t.h * 0.15 + t.l * t.w * 0.30
+    totalConcreteM3 += wallRcc
+    totalSteelKg += wallRcc * structuralDesign.steelKgPerM3
     pushItem({
-      id: 'tanks:S1',
-      slNo: 'S1',
-      section: 'UG Sump',
-      floorLabel: 'Substructure',
-      heading: 'Water Tanks',
-      description: `UG Sump RCC tank — ${Math.round(resolvedTanks.ugSumpL).toLocaleString('en-IN')} L capacity (excavation, PCC, RCC & waterproofing)`,
-      metricUnit: 'cum',
-      defaultQtyMetric: round3(sumpCum),
-      defaultRatePerMetric: 14500,
+      id: 'tanks:S1', slNo: 'S1', section: 'UG Sump', floorLabel: 'Substructure', heading: 'Water Tanks',
+      description: `UG Sump RCC tank — ${t.litres.toLocaleString('en-IN')} L (${t.l}×${t.w}×${t.h} m inner; steel @ ${structuralDesign.steelKgPerM3} kg/m³; inner+floor waterproof plaster)`,
+      metricUnit: 'cum', defaultQtyMetric: round3(sumpCum), defaultRatePerMetric: 14500,
+      formulaTrace: `${t.l}×${t.w}×${t.h} = ${sumpCum.toFixed(2)} m³ (${t.litres} L)`, lM: t.l, bM: t.w, hM: t.h,
     })
   }
-  if (resolvedTanks.includeSepticTank && pos(resolvedTanks.septicL) > 0) {
-    const sepCum = pos(resolvedTanks.septicL) / 1000
+  if (resolvedTanks.includeSepticTank) {
+    const t = resolveTank(resolvedTanks.mode, resolvedTanks.septicL, resolvedTanks.septicDims, 1.5)
+    const sepCum = t.litres / 1000
+    const sepRcc = 2 * (t.l + t.w) * t.h * 0.15 + t.l * t.w * 0.25
+    totalConcreteM3 += sepRcc
+    totalSteelKg += sepRcc * structuralDesign.steelKgPerM3
     pushItem({
-      id: 'tanks:ST1',
-      slNo: 'ST1',
-      section: 'Septic Tank',
-      floorLabel: 'Substructure',
-      heading: 'Water Tanks',
-      description: `Septic Tank (IS 2470 Part 1) — ${Math.round(resolvedTanks.septicL).toLocaleString('en-IN')} L capacity`,
-      metricUnit: 'cum',
-      defaultQtyMetric: round3(sepCum),
-      defaultRatePerMetric: 12800,
+      id: 'tanks:ST1', slNo: 'ST1', section: 'Septic Tank', floorLabel: 'Substructure', heading: 'Water Tanks',
+      description: `Septic Tank (IS 2470 Part 1) — ${t.litres.toLocaleString('en-IN')} L (${t.l}×${t.w}×${t.h} m inner; steel @ ${structuralDesign.steelKgPerM3} kg/m³)`,
+      metricUnit: 'cum', defaultQtyMetric: round3(sepCum), defaultRatePerMetric: 12800,
+      formulaTrace: `${t.l}×${t.w}×${t.h} = ${sepCum.toFixed(2)} m³ (${t.litres} L)`, lM: t.l, bM: t.w, hM: t.h,
     })
   }
-  if (resolvedTanks.includeOverheadTank && pos(resolvedTanks.overheadL) > 0) {
+  if (resolvedTanks.includeOverheadTank) {
+    const t = resolveTank(resolvedTanks.mode, resolvedTanks.overheadL, resolvedTanks.ohtDims, 1.2)
     const isRccOht = resolvedTanks.ohtType === 'RCC Overhead Tank'
     const ohtRate = /plastic/i.test(resolvedTanks.ohtType) ? 13 : /steel/i.test(resolvedTanks.ohtType) ? 24 : 28
+    if (isRccOht) {
+      const ohtRcc = 2 * (t.l + t.w) * t.h * 0.12 + t.l * t.w * 0.24
+      totalConcreteM3 += ohtRcc
+      totalSteelKg += ohtRcc * structuralDesign.steelKgPerM3
+    }
+    // NOTE: NO PCC levelling bed placed on roof for Overhead Tank!
     pushItem({
-      id: 'tanks:O1',
-      slNo: 'O1',
-      section: 'Overhead Tank',
-      floorLabel: 'Terrace',
-      heading: 'Water Tanks',
-      description: `${resolvedTanks.ohtType} — ${Math.round(resolvedTanks.overheadL).toLocaleString('en-IN')} L capacity${isRccOht ? ` (${cementBrand})` : ` (${ohtBrand})`}`,
-      metricUnit: 'L',
-      defaultQtyMetric: Math.round(resolvedTanks.overheadL),
-      defaultRatePerMetric: ohtRate,
+      id: 'tanks:O1', slNo: 'O1', section: 'Overhead Tank', floorLabel: 'Terrace', heading: 'Water Tanks',
+      description: `${resolvedTanks.ohtType} — ${t.litres.toLocaleString('en-IN')} L (${isRccOht ? `${cementBrand}, steel @ ${structuralDesign.steelKgPerM3} kg/m³` : ohtBrand})`,
+      metricUnit: 'L', defaultQtyMetric: t.litres, defaultRatePerMetric: ohtRate,
+      formulaTrace: `${t.l}×${t.w}×${t.h} × 1000`, lM: t.l, bM: t.w, hM: t.h,
     })
   }
 
   // Miscellaneous (MEP)
   if (totalBuiltUpM2 > 0) {
     pushItem({
-      id: 'misc:M1',
-      slNo: 'M1',
-      section: 'Miscellaneous',
-      floorLabel: 'All Floors',
-      heading: 'MEP Services',
+      id: 'misc:M1', slNo: 'M1', section: 'Miscellaneous', floorLabel: 'All Floors', heading: 'MEP Services',
       description: `Complete electrification works, conduits, DBs & wiring (${elecBrand})`,
-      metricUnit: 'sqm',
-      defaultQtyMetric: round2(totalBuiltUpM2),
-      defaultRatePerMetric: 1780,
+      metricUnit: 'sqm', defaultQtyMetric: round2(totalBuiltUpM2), defaultRatePerMetric: 1780,
+      formulaTrace: `Occupied built-up ${totalBuiltUpM2.toFixed(2)} m²`,
     })
     pushItem({
-      id: 'misc:M2',
-      slNo: 'M2',
-      section: 'Miscellaneous',
-      floorLabel: 'All Floors',
-      heading: 'MEP Services',
+      id: 'misc:M2', slNo: 'M2', section: 'Miscellaneous', floorLabel: 'All Floors', heading: 'MEP Services',
       description: `Complete plumbing & sanitary piping works (${plumbBrand})`,
-      metricUnit: 'sqm',
-      defaultQtyMetric: round2(totalBuiltUpM2),
-      defaultRatePerMetric: 1520,
+      metricUnit: 'sqm', defaultQtyMetric: round2(totalBuiltUpM2), defaultRatePerMetric: 1520,
+      formulaTrace: `Occupied built-up ${totalBuiltUpM2.toFixed(2)} m²`,
     })
   }
 
@@ -1467,47 +1866,47 @@ export function computeStudioBoqReport({
   const gstAmount = round2(subTotal * GST_RATE)
   const grandTotal = round2(subTotal + gstAmount)
 
-  // Floor-wise Abstract (exact sum of section line items — guaranteed consistent!)
   const abstract = [...sectionTotals.entries()].map(([section, amount]) => ({
     section,
     amount: round2(amount),
     sharePct: subTotal > 0 ? round2((amount / subTotal) * 100) : 0,
   }))
 
-  // Complete Consolidated BOM (14+ procurement materials, not just 4!)
+  // Complete 20-row Consolidated BOM (all units convert accurately — incl. rm <-> rft!)
   const cementBags = Math.ceil(totalConcreteM3 * 7.8 + totalPccM3 * 3.4 + totalBrickM3 * 1.45 + totalPlasterM2 * 0.14)
   const sandCum = round2(totalConcreteM3 * 0.45 + totalPccM3 * 0.48 + totalBrickM3 * 0.25 + totalPlasterM2 * 0.018)
   const agg20Cum = round2(totalConcreteM3 * 0.88)
   const agg40Cum = round2(totalPccM3 * 0.92)
-  // Material-aware masonry unit factor (bricks vs AAC blocks vs solid/hollow concrete blocks)
-  const unitsPerCum = /aac/i.test(wallMat)
-    ? 42
-    : /concrete block/i.test(wallMat)
-      ? 62
-      : 500
+  const unitsPerCum = /aac/i.test(wallMat) ? 42 : /concrete block/i.test(wallMat) ? 62 : 500
   const brickCount = Math.ceil(totalBrickM3 * unitsPerCum)
+  const bindingWireKg = round2((totalSteelKg / 1000) * 10)
   const puttyKg = Math.ceil(totalPuttyM2 * 1.65)
   const intPaintL = Math.ceil(totalInteriorPaintM2 * 0.22)
   const extPaintL = Math.ceil(totalExteriorPaintM2 * 0.24)
   const wpChemL = Math.ceil(totalWaterproofM2 * 0.45)
+  const elecWireRm = round2(totalBuiltUpM2 * 3.2) // Converts properly rm -> rft!
 
   const bom = [
     { category: 'Cement', material: 'OPC / PPC Cement (50 kg bags)', brand: cementBrand, qtyMetric: cementBags, metricUnit: 'Bags' },
-    { category: 'Steel', material: 'Fe500D HYSD TMT Reinforcement Steel (Estimated)', brand: steelBrand, qtyMetric: round2(totalSteelKg), metricUnit: 'kg' },
+    { category: 'Steel', material: `${structuralDesign.steelGrade} HYSD TMT Steel (Estimated)`, brand: steelBrand, qtyMetric: round2(totalSteelKg), metricUnit: 'kg' },
+    ...(bindingWireKg > 0 ? [{ category: 'Steel', material: 'Annealed Binding Wire (10 kg/MT)', brand: 'IS 280', qtyMetric: bindingWireKg, metricUnit: 'kg' }] : []),
     { category: 'Masonry', material: `${wallMat} (${mortarMix})`, brand: brickBrand, qtyMetric: brickCount, metricUnit: 'nos' },
-    { category: 'Aggregates', material: 'River Sand / M-Sand', brand: 'Approved Quarry / Plant', qtyMetric: sandCum, metricUnit: 'cum' },
+    { category: 'Aggregates', material: 'River Sand / M-Sand', brand: 'Approved Quarry', qtyMetric: sandCum, metricUnit: 'cum' },
     { category: 'Aggregates', material: 'Coarse Aggregate (20 mm — RCC)', brand: 'Approved Crusher', qtyMetric: agg20Cum, metricUnit: 'cum' },
     ...(agg40Cum > 0 ? [{ category: 'Aggregates', material: 'Coarse Aggregate (40 mm — PCC)', brand: 'Approved Crusher', qtyMetric: agg40Cum, metricUnit: 'cum' }] : []),
+    ...(totalFormworkM2 > 0 ? [{ category: 'Shuttering', material: 'Formwork / Centering Area', brand: 'Plywood / Steel', qtyMetric: round2(totalFormworkM2), metricUnit: 'sqm' }] : []),
+    ...(totalAntiTermiteM2 > 0 ? [{ category: 'Substructure', material: 'Anti-Termite Chemical (IS 6313)', brand: 'Approved Agency', qtyMetric: round2(totalAntiTermiteM2), metricUnit: 'sqm' }] : []),
     ...(puttyKg > 0 ? [{ category: 'Finishes', material: 'Wall & Ceiling Putty', brand: paintBrand, qtyMetric: puttyKg, metricUnit: 'kg' }] : []),
     ...(intPaintL > 0 ? [{ category: 'Finishes', material: 'Interior Paint (Emulsion / Enamel)', brand: paintBrand, qtyMetric: intPaintL, metricUnit: 'L' }] : []),
     ...(extPaintL > 0 ? [{ category: 'Finishes', material: `Exterior Paint (${exteriorPaint})`, brand: paintBrand, qtyMetric: extPaintL, metricUnit: 'L' }] : []),
     ...(totalFloorTileM2 > 0 ? [{ category: 'Flooring', material: 'Flooring & Cool Roof Tiles', brand: tileBrand, qtyMetric: round2(totalFloorTileM2), metricUnit: 'sqm' }] : []),
     ...(totalWallTileM2 > 0 ? [{ category: 'Tiling', material: 'Kitchen & Toilet Wall Tiles', brand: tileBrand, qtyMetric: round2(totalWallTileM2), metricUnit: 'sqm' }] : []),
     ...(totalGraniteM2 > 0 ? [{ category: 'Stone', material: 'Granite (Floor / Skirting / Jambs / Platform)', brand: graniteBrand, qtyMetric: round2(totalGraniteM2), metricUnit: 'sqm' }] : []),
-    ...(wpChemL > 0 ? [{ category: 'Waterproofing', material: 'Terrace Waterproofing Chemical', brand: wpBrand, qtyMetric: wpChemL, metricUnit: 'L' }] : []),
-    ...(totalDoorsNos > 0 ? [{ category: 'Joinery', material: `Doors (${doorFrame} frame, ${doorShutter} flush)`, brand: `${doorBrand} / ${hwBrand}`, qtyMetric: totalDoorsNos, metricUnit: 'nos' }] : []),
+    ...(wpChemL > 0 ? [{ category: 'Waterproofing', material: 'Waterproofing Chemical', brand: wpBrand, qtyMetric: wpChemL, metricUnit: 'L' }] : []),
+    ...(totalDoorsNos > 0 ? [{ category: 'Joinery', material: `Doors (${doorFrame}, ${doorShutter} flush)`, brand: `${doorBrand} / ${hwBrand}`, qtyMetric: totalDoorsNos, metricUnit: 'nos' }] : []),
     ...(totalWindowsNos > 0 ? [{ category: 'Joinery', material: `Windows (${winType}, ${glassLabel})`, brand: `${winBrand} / ${glassBrand}`, qtyMetric: round2(totalWindowsM2), metricUnit: 'sqm' }] : []),
-    ...(totalBuiltUpM2 > 0 ? [{ category: 'MEP', material: 'Electrical Conduits, Wires & DB Allowance', brand: elecBrand, qtyMetric: round2(totalBuiltUpM2), metricUnit: 'sqm' }] : []),
+    ...(totalRailingRm > 0 ? [{ category: 'Metalwork', material: `Staircase Railing (${stairRailing})`, brand: 'SS 304 / Approved', qtyMetric: round2(totalRailingRm), metricUnit: 'rm' }] : []),
+    ...(elecWireRm > 0 ? [{ category: 'MEP', material: 'Electrical Conduits & Wiring Run', brand: elecBrand, qtyMetric: elecWireRm, metricUnit: 'rm' }] : []),
     ...(totalBuiltUpM2 > 0 ? [{ category: 'MEP', material: 'Plumbing & Sanitary Piping Allowance', brand: plumbBrand, qtyMetric: round2(totalBuiltUpM2), metricUnit: 'sqm' }] : []),
   ]
 
@@ -1523,16 +1922,15 @@ export function computeStudioBoqReport({
     gstAmount,
     grandTotal,
     gstRate: GST_RATE,
+    levels: lv,
+    structuralDesign,
+    structuralSchedules,
     specs: resolvedSpecs,
     brands: resolvedBrands,
     tanks: resolvedTanks,
     openings,
     tankSizing: sizing,
   }
-}
-
-function oArea(op) {
-  return pos(op.widthM) * pos(op.heightM)
 }
 
 function resolveTileHeightM(label, wallHeightM) {
@@ -1543,34 +1941,29 @@ function resolveTileHeightM(label, wallHeightM) {
   return Math.min(wallHeightM, 2.13)
 }
 
-/**
- * Formats structured wizard specs/brands/tanks into readable text for
- * `boqs.material_specification` and `boqs.brand_guidance`.
- */
 export function formatGuidanceFromWizard(report) {
   const s = report?.specs || {}
   const b = report?.brands || {}
   const t = report?.tanks || {}
+  const sd = report?.structuralDesign || {}
   const specLines = [
+    `Structure: ${sd.autoEnabled === false ? 'Disabled' : `${sd.concreteGrade} / ${sd.steelGrade} · ${sd.foundationType} · ${sd.seismicZone || ''} · Steel ${sd.steelKgPerM3 || ''} kg/m³`}`,
     `Wall Masonry: ${resolveChoice(s.wallMaterial, s.wallMaterialOther)} in ${resolveChoice(s.mortarMix, s.mortarMixOther)}`,
     `Doors: ${resolveChoice(s.doorFrameMaterial, s.doorFrameMaterialOther)} frame (${resolveChoice(s.doorFrameSizeMm, s.doorFrameSizeOther)}), ${resolveChoice(s.doorShutterMm, s.doorShutterOther)} flush shutter, ${resolveChoice(s.doorFinish, s.doorFinishOther)}`,
     `Windows: ${resolveChoice(s.windowType, s.windowTypeOther)} with ${formatGlassSpec(resolveChoice(s.glassThicknessMm, s.glassThicknessOther), resolveChoice(s.glassType, s.glassTypeOther))}`,
     `Flooring Groups: ${(s.flooringGroups || []).map((g) => `${g.name}: ${resolveChoice(g.material, g.materialOther)}`).join('; ')} | Skirting: ${s.skirtingHeightMm || 100} mm`,
     `Kitchen Platform: ${resolveChoice(s.platformMaterial, s.platformMaterialOther)} (${resolveChoice(s.platformFinish, s.platformFinishOther)})`,
     `Painting: Interior Putty=${s.interiorPutty ? 'Yes (2 coats)' : 'No'} | Exterior: ${resolveChoice(s.exteriorFinish, s.exteriorFinishOther)} / ${resolveChoice(s.exteriorPaint, s.exteriorPaintOther)}`,
-    `Staircase Railing: ${resolveChoice(s.staircaseRailing, s.staircaseRailingOther)}`,
+    `Staircase Railing: ${resolveChoice(s.staircaseRailing, s.staircaseRailingOther)} (${s.railingStyle || 'Vertical Balusters'}, ht ${s.railingHeightMm || 950} mm)`,
     `Water Tanks: UG Sump=${t.includeUgSump ? `${t.ugSumpL} L` : 'No'}, Septic=${t.includeSepticTank ? `${t.septicL} L` : 'No'}, OHT=${t.includeOverheadTank ? `${t.overheadL} L (${t.ohtType})` : 'No'}`,
   ]
-  const brandLines = getActiveBrandCategories(t).map((cat) => `${cat.label}: ${resolveChoice(b[cat.key] || cat.default, b[`${cat.key}Other`])}`)
+  const brandLines = getActiveBrandCategories(t).map((cat) => `${cat.label}: ${resolveChoice(b[cat.key] ?? cat.default, b[`${cat.key}Other`])}`)
   return {
     materialSpecification: specLines.join('\n'),
     brandGuidance: brandLines.join('\n'),
   }
 }
 
-/**
- * Converts a studio BOQ report into PlanOHub's `/api/projects/:id/items` schema.
- */
 export function toPlanohubBoqItems(report, unitSystem = 'imperial_ftin') {
   return (report?.items || []).map((row) => {
     const conv = displayFromMetric(row.qtyMetric, row.ratePerMetric, row.metricUnit).convert(unitSystem)
