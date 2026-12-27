@@ -576,6 +576,19 @@ async def analyze(
             ) from exc
 
         u2mm = dxf.unit_to_mm
+        _unit_override_map = {
+            "mm": (4, 1.0),
+            "cm": (5, 10.0),
+            "m": (6, 1000.0),
+            "in": (1, 25.4),
+            "ft": (2, 304.8),
+        }
+        _ovr_key = (unit_override or "").strip().lower()
+        if _ovr_key in _unit_override_map:
+            _ovr_code, _ovr_factor = _unit_override_map[_ovr_key]
+            dxf.insunits = _ovr_code
+            dxf.unit_to_mm = _ovr_factor
+            u2mm = _ovr_factor
 
         wall_lines, wall_polylines, wall_conv = select_wall_geometry(dxf)
         if not wall_lines and not wall_polylines:
@@ -960,7 +973,7 @@ def _unconsumed_wall_warnings(
 
 
 def _unit_label(code):
-    return {1:"inches",4:"mm",6:"metres"}.get(code, f"code {code}")
+    return {1: "inches", 2: "feet", 4: "mm", 5: "cm", 6: "metres"}.get(code, f"code {code}")
 
 def _fmt_height(mm):
     ft = mm / 304.8; ft_int = int(ft)

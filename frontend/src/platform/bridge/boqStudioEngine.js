@@ -649,6 +649,101 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
   }
 }
 
+export function extractDxfSiteMetrics(analysis, layerRoles = {}) {
+  const inner = analysis?.geometry || analysis || null
+  const closedPolys = Array.isArray(inner?.plan?.closed_polylines) ? inner.plan.closed_polylines : []
+  const segments = Array.isArray(inner?.plan?.segments) ? inner.plan.segments : []
+  const openings = Array.isArray(inner?.openings) ? inner.openings : []
+
+  let poolAreaM2 = 0
+  let landscapeAreaM2 = 0
+  let drivewayAreaM2 = 0
+  let planterLenM = 0
+  let hasCounterLayer = false
+  const sitePolygons = []
+
+  for (const poly of closedPolys) {
+    const lyr = poly.layer || '0'
+    const role = layerRoles[lyr] || classifyLayerName(lyr)
+    const areaM2 = pos(poly.area_m2)
+    const perimM = pos(poly.perimeter_m, ((Math.max(0, (poly.maxx || 0) - (poly.minx || 0)) + Math.max(0, (poly.maxy || 0) - (poly.miny || 0))) * 2) / 1000)
+    if (role === 'pool' && areaM2 > 0) {
+      poolAreaM2 += areaM2
+      sitePolygons.push({ ...poly, role })
+    } else if (role === 'landscape' && areaM2 > 0) {
+      landscapeAreaM2 += areaM2
+      sitePolygons.push({ ...poly, role })
+    } else if (role === 'driveway' && areaM2 > 0) {
+      drivewayAreaM2 += areaM2
+      sitePolygons.push({ ...poly, role })
+    } else if (role === 'planter' && perimM > 0) {
+      planterLenM += perimM
+      sitePolygons.push({ ...poly, role })
+    } else if (role === 'kitchen_counter') {
+      hasCounterLayer = true
+    }
+  }
+
+  let gateLenM = 0
+  let compoundSegLenM = 0
+  const gateSegments = []
+  for (const seg of segments) {
+    if (!seg?.layer) continue
+    const role = layerRoles[seg.layer] || classifyLayerName(seg.layer)
+    const lenM = Math.hypot((seg.x2 || 0) - (seg.x1 || 0), (seg.y2 || 0) - (seg.y1 || 0)) / 1000
+    if (lenM <= 0.05) continue
+    if (role === 'gate') {
+      gateLenM += lenM
+      gateSegments.push(seg)
+    } else if (role === 'compound_wall') {
+      compoundSegLenM += lenM
+    } else if (role === 'kitchen_counter') {
+      hasCounterLayer = true
+    }
+  }
+
+  let gateCount = gateSegments.length > 0 ? 1 : 0
+  if (gateLenM === 0) {
+    for (const op of openings) {
+      const role = op.layer ? (layerRoles[op.layer] || classifyLayerName(op.layer)) : op.type
+      if (op.type === 'gate' || role === 'gate') {
+        gateLenM += pos(op.width_mm ?? op.measured_width_mm, 3000) / 1000
+        gateCount += 1
+      }
+    }
+  }
+
+  return {
+    poolAreaM2: round2(poolAreaM2),
+    landscapeAreaM2: round2(landscapeAreaM2),
+    drivewayAreaM2: round2(drivewayAreaM2),
+    planterLenM: round2(planterLenM),
+    gateLenM: round2(gateLenM),
+    gateCount,
+    gateSegments,
+    compoundSegLenM: round2(compoundSegLenM),
+    hasCounterLayer,
+    sitePolygons,
+  }
+}
+
+export function detectFloorFeatures(analysis, rooms = [], meta = {}, layerRoles = {}) {
+  const geom = summarizeFloorGeometry(analysis, rooms, meta, layerRoles)
+  const layers = extractDiscoveredLayers(analysis, layerRoles)
+  const rolesPresent = new Set(layers.map((l) => l.role))
+  const roomTypes = new Set((rooms || []).map((r) => r.type))
+  return {
+    compound: geom.compoundWallLenM > 0 || rolesPresent.has('compound_wall'),
+    gate: geom.gateLenM > 0 || rolesPresent.has('gate'),
+    pool: geom.poolAreaM2 > 0 || rolesPresent.has('pool') || roomTypes.has('Swimming Pool'),
+    landscape: geom.landscapeAreaM2 > 0 || rolesPresent.has('landscape') || roomTypes.has('Landscape / Garden'),
+    driveway: geom.drivewayAreaM2 > 0 || rolesPresent.has('driveway') || roomTypes.has('Driveway / Parking'),
+    counter: geom.hasKitchen || geom.hasCounterLayer || rolesPresent.has('kitchen_counter'),
+    planter: geom.planterLenM > 0 || rolesPresent.has('planter') || roomTypes.has('Planter Box'),
+    staircase: Boolean(meta?.hasStaircase) || rolesPresent.has('staircase') || roomTypes.has('Staircase'),
+  }
+}
+
 export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRoles = {}) {
   const inner = analysis?.geometry || analysis || null
   const bldgRooms = rooms.filter((r) => !SITE_ELEMENT_TYPES.has(r.type))
@@ -726,10 +821,12 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRol
     colCount = Math.max(4, Math.ceil(builtUpAreaM2 / 14) + 2)
   }
 
-  const poolAreaM2 = siteRooms.filter((r) => r.type === 'Swimming Pool').reduce((s, r) => s + r.lengthM * r.widthM, 0)
-  const landscapeAreaM2 = siteRooms.filter((r) => r.type === 'Landscape / Garden').reduce((s, r) => s + r.lengthM * r.widthM, 0)
-  const drivewayAreaM2 = siteRooms.filter((r) => r.type === 'Driveway / Parking').reduce((s, r) => s + r.lengthM * r.widthM, 0)
-  const planterLenM = siteRooms.filter((r) => r.type === 'Planter Box').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0)
+  const dxfSite = extractDxfSiteMetrics(analysis, layerRoles)
+  const poolAreaM2 = siteRooms.filter((r) => r.type === 'Swimming Pool').reduce((s, r) => s + r.lengthM * r.widthM, 0) + dxfSite.poolAreaM2
+  const landscapeAreaM2 = siteRooms.filter((r) => r.type === 'Landscape / Garden').reduce((s, r) => s + r.lengthM * r.widthM, 0) + dxfSite.landscapeAreaM2
+  const drivewayAreaM2 = siteRooms.filter((r) => r.type === 'Driveway / Parking').reduce((s, r) => s + r.lengthM * r.widthM, 0) + dxfSite.drivewayAreaM2
+  const planterLenM = siteRooms.filter((r) => r.type === 'Planter Box').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0) + dxfSite.planterLenM
+  const effectiveCompoundWallLenM = compoundWallLenM > 0 ? compoundWallLenM : dxfSite.compoundSegLenM
 
   return {
     builtUpAreaM2,
@@ -741,10 +838,11 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRol
     intWallLenM,
     extWallVolM3,
     intWallVolM3,
-    compoundWallLenM,
+    compoundWallLenM: effectiveCompoundWallLenM,
     colCount,
     hasKitchen: bldgRooms.some((r) => r.type === 'Kitchen'),
     hasToilet: bldgRooms.some((r) => r.type === 'Toilet / Bathroom'),
+    hasCounterLayer: dxfSite.hasCounterLayer,
     kitchenPerimeterM: bldgRooms.filter((r) => r.type === 'Kitchen').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0),
     kitchenWidthM: bldgRooms.filter((r) => r.type === 'Kitchen').reduce((s, r) => s + Math.max(r.lengthM, r.widthM), 0),
     toiletPerimeterM: bldgRooms.filter((r) => r.type === 'Toilet / Bathroom').reduce((s, r) => s + 2 * (r.lengthM + r.widthM), 0),
@@ -752,6 +850,8 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRol
     landscapeAreaM2,
     drivewayAreaM2,
     planterLenM,
+    gateLenM: dxfSite.gateLenM,
+    gateCount: dxfSite.gateCount,
     dxfOpenings: Array.isArray(inner?.openings) ? inner.openings : [],
   }
 }
@@ -895,12 +995,17 @@ export function seedOpeningSchedule(floorList, floorMetaMap, floorAnalysesMap, m
  * Water Tank sizing per IS 1172 / NBC 2016 (135 LPCD) & IS 2470 Part 1
  * with space-analysis breakdown (Bedrooms, Toilets, Kitchens, Living/Dining).
  */
-export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, manualRoomsMap) {
+export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, manualRoomsMap, layerRoles = {}) {
   let occupiedAreaM2 = 0
   let bedrooms = 0
   let toilets = 0
   let kitchens = 0
   let livingDining = 0
+  let poolAreaM2 = 0
+  let landscapeAreaM2 = 0
+  let drivewayAreaM2 = 0
+  let planterLenM = 0
+  let gateLenM = 0
 
   for (const floor of floorList || []) {
     const meta = floorMetaMap?.[floor.key] || createDefaultFloorMeta(floor)
@@ -908,7 +1013,13 @@ export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, man
     const analysis = floorAnalysesMap?.[floor.key]?.combined || null
     const rooms = manualRoomsMap?.[floor.key] || []
     if (!analysis && rooms.length === 0) continue
-    occupiedAreaM2 += summarizeFloorGeometry(analysis, rooms, meta).builtUpAreaM2
+    const fg = summarizeFloorGeometry(analysis, rooms, meta, layerRoles)
+    occupiedAreaM2 += fg.builtUpAreaM2
+    poolAreaM2 += fg.poolAreaM2
+    landscapeAreaM2 += fg.landscapeAreaM2
+    drivewayAreaM2 += fg.drivewayAreaM2
+    planterLenM += fg.planterLenM
+    gateLenM += fg.gateLenM
     for (const r of rooms) {
       if (r.type === 'Bedroom') bedrooms += 1
       else if (r.type === 'Toilet / Bathroom') toilets += 1
@@ -936,6 +1047,11 @@ export function computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, man
     toilets,
     kitchens,
     livingDining,
+    poolAreaM2: round2(poolAreaM2),
+    landscapeAreaM2: round2(landscapeAreaM2),
+    drivewayAreaM2: round2(drivewayAreaM2),
+    planterLenM: round2(planterLenM),
+    gateLenM: round2(gateLenM),
   }
 }
 
@@ -1059,7 +1175,7 @@ export function computeStudioBoqReport({
   const resolvedSpecs = specs || createDefaultSpecs(allRooms)
   const resolvedBrands = brands || createDefaultBrands()
   const resolvedCosts = { ...createDefaultFinishCosts(), ...(finishCosts || {}) }
-  const sizing = computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, manualRoomsMap)
+  const sizing = computeTankSizing(floorList, floorMetaMap, floorAnalysesMap, manualRoomsMap, layerRoles)
   const resolvedTanks = tanks || createDefaultTankConfig(sizing)
 
   const activeFloors = floorList.filter((floor) => {
@@ -1738,6 +1854,16 @@ export function computeStudioBoqReport({
         description: `Planter box masonry & waterproofing (${Math.round(lv.planterBoxHeightM * 1000)} mm ht)`,
         metricUnit: 'rm', defaultQtyMetric: round2(geom.planterLenM), defaultRatePerMetric: 2450,
         formulaTrace: `Perimeter ${geom.planterLenM.toFixed(2)} m`,
+      })
+    }
+    if (geom.gateLenM > 0) {
+      const gateAreaM2 = geom.gateLenM * lv.compoundWallHeightM
+      pushItem({
+        id: `${floor.key}:site_gate`, slNo: 'G1', section: 'Site Works', floorLabel: 'Site', heading: 'Main Gate',
+        description: `MS Main Entry Gate (${geom.gateLenM.toFixed(2)} m wide × ${lv.compoundWallHeightM.toFixed(2)} m ht, fabricated steel w/ primer & enamel)`,
+        metricUnit: 'sqm', defaultQtyMetric: round2(gateAreaM2), defaultRatePerMetric: 5200,
+        formulaTrace: `${geom.gateLenM.toFixed(2)} × ${lv.compoundWallHeightM.toFixed(2)} m`,
+        lM: geom.gateLenM, hM: lv.compoundWallHeightM,
       })
     }
   }

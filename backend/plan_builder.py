@@ -99,6 +99,43 @@ def build_plan(dxf, wall_groups, columns, openings) -> dict:
             "in_view": bool(in_view),
         })
 
+    # ── closed polylines: additive site/room area metadata (m², mm bbox) ────
+    closed_polylines = []
+    for p in getattr(dxf, "polylines", []) or []:
+        if not getattr(p, "is_closed", False):
+            continue
+        verts = getattr(p, "vertices", None) or []
+        if len(verts) < 3:
+            continue
+        if _skip(getattr(p, "layer", "")):
+            continue
+        area_native = abs(sum(
+            verts[i][0] * verts[(i + 1) % len(verts)][1]
+            - verts[(i + 1) % len(verts)][0] * verts[i][1]
+            for i in range(len(verts))
+        )) * 0.5
+        area_m2 = area_native * ((u / 1000.0) ** 2)
+        if area_m2 < 0.2:
+            continue
+        pxs = [v[0] * u for v in verts]
+        pys = [v[1] * u for v in verts]
+        perim_m = sum(
+            ((verts[(i + 1) % len(verts)][0] - verts[i][0]) ** 2
+             + (verts[(i + 1) % len(verts)][1] - verts[i][1]) ** 2) ** 0.5
+            for i in range(len(verts))
+        ) * (u / 1000.0)
+        closed_polylines.append({
+            "layer": getattr(p, "layer", "") or "0",
+            "area_m2": round(area_m2, 3),
+            "perimeter_m": round(perim_m, 3),
+            "minx": round(min(pxs), 1),
+            "miny": round(min(pys), 1),
+            "maxx": round(max(pxs), 1),
+            "maxy": round(max(pys), 1),
+        })
+        if len(closed_polylines) >= 200:
+            break
+
     return {
         "units": "mm",
         "bounds": bounds,
@@ -106,4 +143,5 @@ def build_plan(dxf, wall_groups, columns, openings) -> dict:
         "walls": walls,
         "columns": cols,
         "openings": ops,
+        "closed_polylines": closed_polylines,
     }

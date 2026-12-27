@@ -262,12 +262,45 @@ export default function Building3DView({
         }
       }
 
-      // Site rooms (Pool, Landscape, Driveway, Planter)
+      // Site rooms (Pool, Landscape, Driveway, Planter) + DXF closed polylines & Gate panel
       if (vis.site) {
         rooms.filter((rm) => SITE_ELEMENT_TYPES.has(rm.type)).forEach((rm) => {
           const color = rm.type === 'Swimming Pool' ? '#0ea5e9' : rm.type === 'Landscape / Garden' ? '#22c55e' : rm.type === 'Planter Box' ? '#15803d' : '#64748b'
           const h = rm.type === 'Planter Box' ? lv.planterBoxHeightM * 1000 : rm.type === 'Swimming Pool' ? 250 : 120
           faces.push(...makeBoxFaces(rm.x, rm.y, 0, rm.x + rm.w, rm.y + rm.h, h, color, stroke, 0.85, `${rm.name} (${rm.type})`, 'site'))
+        })
+
+        // DXF closed site polylines (when added via CAD DXF layers)
+        const closedPolys = Array.isArray(floor.closedPolylines) ? floor.closedPolylines : []
+        closedPolys.slice(0, 60).forEach((poly, pi) => {
+          const role = layerRoles[poly.layer] || classifyLayerName(poly.layer)
+          if (!['pool', 'landscape', 'driveway', 'planter'].includes(role)) return
+          const color = role === 'pool' ? '#0ea5e9' : role === 'landscape' ? '#22c55e' : role === 'planter' ? '#15803d' : '#64748b'
+          const h = role === 'planter' ? lv.planterBoxHeightM * 1000 : role === 'pool' ? 220 : 110
+          const lbl = role === 'pool' ? 'Swimming Pool' : role === 'landscape' ? 'Landscape' : role === 'planter' ? 'Planter Box' : 'Driveway'
+          if ((poly.maxx || 0) > (poly.minx || 0) && (poly.maxy || 0) > (poly.miny || 0)) {
+            faces.push(...makeBoxFaces(poly.minx, poly.miny, 0, poly.maxx, poly.maxy, h, color, stroke, 0.85, `${lbl} (${poly.layer || pi + 1})`, 'site'))
+          }
+        })
+
+        // Solid MS Main Entry Gate panels from DXF segments mapped to 'gate'
+        const segs = Array.isArray(floor.segments) ? floor.segments : []
+        segs.slice(0, 200).forEach((seg, si) => {
+          if (!seg?.layer) return
+          const role = layerRoles[seg.layer] || classifyLayerName(seg.layer)
+          if (role !== 'gate') return
+          const xMin = Math.min(seg.x1, seg.x2)
+          const xMax = Math.max(seg.x1, seg.x2)
+          const yMin = Math.min(seg.y1, seg.y2)
+          const yMax = Math.max(seg.y1, seg.y2)
+          const isHoriz = (xMax - xMin) >= (yMax - yMin)
+          const gt = 95
+          const gh = lv.compoundWallHeightM * 1000
+          const gx0 = isHoriz ? xMin : xMin - gt / 2
+          const gx1 = isHoriz ? xMax : xMax + gt / 2
+          const gy0 = isHoriz ? yMin - gt / 2 : yMin
+          const gy1 = isHoriz ? yMax + gt / 2 : yMax
+          faces.push(...makeBoxFaces(gx0, gy0, 0, gx1, gy1, gh, '#ea580c', '#7c2d12', 0.94, `MS Main Entry Gate (${seg.layer || si + 1})`, 'site'))
         })
       }
 

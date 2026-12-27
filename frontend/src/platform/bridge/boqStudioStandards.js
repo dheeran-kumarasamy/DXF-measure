@@ -80,6 +80,8 @@ export function classifyLayerName(layerName) {
   if (/COL|PILLAR|RCC.?C/.test(n)) return 'column'
   if (/WALL/.test(n) && /(INT|PART|INNER|4\.?5|100|115)/.test(n)) return 'wall_int'
   if (/^(PART|INNER|INT.?WALL)/.test(n)) return 'wall_int'
+  if (/(^|[-_ ])(INTERNAL|INNER|PARTITION)($|[-_ ])/.test(n)) return 'wall_int'
+  if (/(^|[-_ ])INT($|[-_ ])/.test(n) && !/PRINT|POINT|HINT|PAINT|TINT/.test(n)) return 'wall_int'
   if (/WALL/.test(n)) return 'wall_ext'
   // Unknown / custom layers must NOT be assumed load-bearing exterior walls
   return 'ignore'

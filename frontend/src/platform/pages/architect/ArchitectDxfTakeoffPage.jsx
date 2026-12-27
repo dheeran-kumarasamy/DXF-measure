@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Layers,
   LayoutGrid,
+  Pencil,
   Plus,
   Replace,
   Ruler,
@@ -53,6 +54,7 @@ import {
   createDefaultStructureConfig,
   createDefaultTankConfig,
   deriveLevelMetrics,
+  detectFloorFeatures,
   extractDiscoveredLayers,
   getActiveBrandCategories,
   seedOpeningSchedule,
@@ -134,6 +136,9 @@ export default function ArchitectDxfTakeoffPage({
   const [structure, setStructure] = useState(() => createDefaultStructureConfig())
   const [showISCodes, setShowISCodes] = useState(false)
   const [customFloors, setCustomFloors] = useState([])
+  const [floorLabelOverrides, setFloorLabelOverrides] = useState({})
+  const [renamingFloorKey, setRenamingFloorKey] = useState('')
+  const [renameDraft, setRenameDraft] = useState('')
   const [floorMetaMap, setFloorMetaMap] = useState({})
   const [manualRoomsMap, setManualRoomsMap] = useState({})
   const [viewMode, setViewMode] = useState('workspace') // 'workspace' | 'final_boq'
@@ -211,6 +216,7 @@ export default function ArchitectDxfTakeoffPage({
     const studio = selectedProjectId ? loadStudioState(selectedProjectId) : null
     if (studio) {
       setCustomFloors(Array.isArray(studio.customFloors) ? studio.customFloors : [])
+      setFloorLabelOverrides(studio.floorLabelOverrides || {})
       setFloorMetaMap(studio.floorMetaMap || {})
       setManualRoomsMap(studio.manualRoomsMap || {})
       setOpenings(Array.isArray(studio.openings) ? studio.openings : [])
@@ -224,6 +230,7 @@ export default function ArchitectDxfTakeoffPage({
       setStructure(studio.structure || createDefaultStructureConfig())
     } else {
       setCustomFloors([])
+      setFloorLabelOverrides({})
       setFloorMetaMap({})
       setManualRoomsMap({})
       setOpenings([])
@@ -246,6 +253,7 @@ export default function ArchitectDxfTakeoffPage({
     if (!selectedProjectId || !allowBoqGeneration) return
     saveStudioState(selectedProjectId, {
       customFloors,
+      floorLabelOverrides,
       floorMetaMap,
       manualRoomsMap,
       openings,
@@ -258,7 +266,7 @@ export default function ArchitectDxfTakeoffPage({
       layerRoles,
       structure,
     })
-  }, [selectedProjectId, allowBoqGeneration, customFloors, floorMetaMap, manualRoomsMap, openings, tanks, specs, brands, finishCosts, rowOverrides, levels, layerRoles, structure])
+  }, [selectedProjectId, allowBoqGeneration, customFloors, floorLabelOverrides, floorMetaMap, manualRoomsMap, openings, tanks, specs, brands, finishCosts, rowOverrides, levels, layerRoles, structure])
 
   const activeProject = useMemo(() => {
     const listMatch = projects.find((p) => p.id === selectedProjectId) || null
@@ -270,9 +278,12 @@ export default function ArchitectDxfTakeoffPage({
 
   const floorList = useMemo(() => {
     const base = getProjectFloorList(activeProject)
-    if (!allowBoqGeneration || customFloors.length === 0) return base
-    return [...base, ...customFloors]
-  }, [activeProject, allowBoqGeneration, customFloors])
+    const merged = !allowBoqGeneration || customFloors.length === 0 ? base : [...base, ...customFloors]
+    return merged.map((f) => ({
+      ...f,
+      label: floorLabelOverrides[f.key] || f.label,
+    }))
+  }, [activeProject, allowBoqGeneration, customFloors, floorLabelOverrides])
 
   useEffect(() => {
     if (!floorList.length) return
@@ -333,6 +344,8 @@ export default function ArchitectDxfTakeoffPage({
           columns: plan.columns || [],
           rooms: plan.rooms || [],
           walls: plan.walls || [],
+          segments: plan.segments || [],
+          closedPolylines: plan.closed_polylines || [],
           hasStaircase: Boolean(meta.hasStaircase),
           heightMm: Math.round(Number(meta.wallHeightM || levels.clearHeightM || 3.05) * 1000),
           isTerrace: Boolean(meta.isTerrace),
@@ -357,9 +370,16 @@ export default function ArchitectDxfTakeoffPage({
   )
 
   const tankSizing = useMemo(
-    () => computeTankSizing(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap),
-    [floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap],
+    () => computeTankSizing(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, layerRoles),
+    [floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, layerRoles],
   )
+
+  const activeFloorFeatures = useMemo(() => {
+    if (!activeFloor) return null
+    const analysis = activeResult || activeManualPlan
+    if (!analysis && activeRooms.length === 0 && !activeFloorMeta.hasStaircase) return null
+    return detectFloorFeatures(analysis, activeRooms, activeFloorMeta, layerRoles)
+  }, [activeFloor, activeResult, activeManualPlan, activeRooms, activeFloorMeta, layerRoles])
 
   const uploadedFloorsCount = floorList.filter(
     (f) => Boolean(floorTakeoffs[f.key]?.combined) || Boolean(manualRoomsMap[f.key]?.length),
@@ -540,7 +560,16 @@ export default function ArchitectDxfTakeoffPage({
     setWizardState({ open: true, step: initialStep, singleStep })
   }
 
-  async function runAnalyzeForFloor({ file, wallHeight, profile, floorKey, mode }) {
+  function commitFloorRename(floorKey) {
+    const cleaned = renameDraft.trim()
+    if (cleaned) {
+      setFloorLabelOverrides((prev) => ({ ...prev, [floorKey]: cleaned }))
+    }
+    setRenamingFloorKey('')
+    setRenameDraft('')
+  }
+
+  async function runAnalyzeForFloor({ file, wallHeight, profile, unitOverride = '', floorKey, mode }) {
     setError('')
     setGeneratedBoq(null)
     setPendingUpload(null)
@@ -550,6 +579,7 @@ export default function ArchitectDxfTakeoffPage({
     form.append('file', file)
     form.append('wall_height_mm', wallHeight)
     form.append('profile_name', profile)
+    if (unitOverride) form.append('unit_override', unitOverride)
 
     const phaseTimer = setTimeout(() => setPhase('classifying'), 1200)
 
@@ -579,7 +609,7 @@ export default function ArchitectDxfTakeoffPage({
     }
   }
 
-  function handleAnalyzeRequest({ file, wallHeight, profile }) {
+  function handleAnalyzeRequest({ file, wallHeight, profile, unitOverride = '' }) {
     if (!activeFloor) return
     const existing = floorTakeoffs[activeFloor.key]
     if (existing?.files?.length) {
@@ -587,13 +617,14 @@ export default function ArchitectDxfTakeoffPage({
         file,
         wallHeight,
         profile,
+        unitOverride,
         floorKey: activeFloor.key,
         floorLabel: activeFloor.label,
         existingFiles: existing.files,
       })
       return
     }
-    void runAnalyzeForFloor({ file, wallHeight, profile, floorKey: activeFloor.key, mode: 'replace' })
+    void runAnalyzeForFloor({ file, wallHeight, profile, unitOverride, floorKey: activeFloor.key, mode: 'replace' })
   }
 
   function handleClearFloor(floorKey) {
@@ -829,26 +860,58 @@ export default function ArchitectDxfTakeoffPage({
                           : 'border-border bg-white'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveFloorKey(floor.key)
-                        setPendingUpload(null)
-                        setError('')
-                      }}
-                      className="w-full text-left"
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1e293b]">
-                          <span className={`h-2 w-2 rounded-full ${hasGeom ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                          {floor.label}{meta.isTerrace ? ' (Terrace)' : ''}
-                        </span>
-                        <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-bold text-[#475569]">
-                          {fileCount > 0 ? `${fileCount} DXF` : rooms.length > 0 ? `${rooms.length} rm` : 'Empty'}
-                        </span>
-                      </div>
-                    </button>
+                    {renamingFloorKey === floor.key ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        aria-label={`Rename ${floor.label}`}
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={() => commitFloorRename(floor.key)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitFloorRename(floor.key)
+                          if (e.key === 'Escape') {
+                            setRenamingFloorKey('')
+                            setRenameDraft('')
+                          }
+                        }}
+                        className="w-full rounded border border-[#f97316] bg-white px-2 py-0.5 text-xs font-bold text-[#1e293b] focus:outline-none"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveFloorKey(floor.key)
+                          setPendingUpload(null)
+                          setError('')
+                        }}
+                        className="w-full text-left"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1e293b]">
+                            <span className={`h-2 w-2 rounded-full ${hasGeom ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                            {floor.label}{meta.isTerrace ? ' (Terrace)' : ''}
+                          </span>
+                          <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-bold text-[#475569]">
+                            {fileCount > 0 ? `${fileCount} DXF` : rooms.length > 0 ? `${rooms.length} rm` : 'Empty'}
+                          </span>
+                        </div>
+                      </button>
+                    )}
                     <div className="mt-1.5 flex flex-wrap gap-2">
+                      {allowBoqGeneration && renamingFloorKey !== floor.key && (
+                        <button
+                          type="button"
+                          aria-label={`Rename ${floor.label}`}
+                          onClick={() => {
+                            setRenamingFloorKey(floor.key)
+                            setRenameDraft(floor.label)
+                          }}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-[#64748b] hover:text-[#1e293b]"
+                        >
+                          <Pencil size={10} /> Rename
+                        </button>
+                      )}
                       {fileCount > 0 && (
                         <button
                           type="button"
@@ -956,6 +1019,40 @@ export default function ArchitectDxfTakeoffPage({
                     className="num w-full rounded border border-border bg-white px-2 py-1 text-xs"
                   />
                 </div>
+              </div>
+            )}
+
+            {/* Feature Detection Badges */}
+            {activeFloorFeatures && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-[#f8fafc] px-3 py-2">
+                <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                  Detected Features ({activeFloor?.label}):
+                </span>
+                {[
+                  ['compound', 'Compound'],
+                  ['gate', 'Gate'],
+                  ['pool', 'Pool'],
+                  ['landscape', 'Landscape'],
+                  ['driveway', 'Driveway'],
+                  ['counter', 'Counter'],
+                  ['planter', 'Planter'],
+                  ['staircase', 'Staircase'],
+                ].map(([fk, lbl]) => {
+                  const on = Boolean(activeFloorFeatures[fk])
+                  return (
+                    <span
+                      key={fk}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                        on
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                          : 'border-border bg-white text-[#94a3b8]'
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${on ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                      {lbl}
+                    </span>
+                  )
+                })}
               </div>
             )}
 

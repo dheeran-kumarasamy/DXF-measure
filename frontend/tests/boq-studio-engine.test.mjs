@@ -18,6 +18,8 @@ import {
   createDefaultTankConfig,
   classifyLayerName,
   deriveLevelMetrics,
+  detectFloorFeatures,
+  extractDxfSiteMetrics,
   formatGlassSpec,
   getActiveBrandCategories,
   getCompositeRatePreview,
@@ -341,4 +343,89 @@ test('Structure differentiates Isolated / Raft / Pile, respects autoEnabled=fals
     finishCosts: createDefaultFinishCosts(),
   })
   assert.equal(disabledReport.items.some((i) => i.slNo === '3a' || i.slNo === '3d' || i.slNo === '4' || i.slNo === '4fw'), false)
+})
+
+test('classifyLayerName handles A-INTERNAL and DXF closed polylines, gate BOQ, space analysis & feature badges work end-to-end', () => {
+  assert.equal(classifyLayerName('A-INTERNAL'), 'wall_int')
+  assert.equal(classifyLayerName('INTERNAL'), 'wall_int')
+  assert.equal(classifyLayerName('A-WALL-INT'), 'wall_int')
+  assert.equal(classifyLayerName('PARTITION'), 'wall_int')
+  assert.equal(classifyLayerName('PRINT-FRAME'), 'ignore')
+  assert.equal(classifyLayerName('POINT-GRID'), 'ignore')
+  assert.equal(classifyLayerName('MISC-CUSTOM'), 'ignore')
+
+  const dxfAnalysis = {
+    file: 'site-plan.dxf',
+    wall_height_mm: 3050,
+    walls: [
+      { material: 'Brick', thickness_mm: 230, runs: [{ layer: 'A-WALL', net_length_mm: 28000, thickness_mm: 230 }] },
+    ],
+    columns: [{ count: 6, instances: [] }],
+    openings: [],
+    plan: {
+      bounds: { minx: 0, miny: 0, maxx: 15000, maxy: 8500 },
+      segments: [
+        { x1: 0, y1: 0, x2: 12000, y2: 0, layer: 'C-COMPOUND' },
+        { x1: 12000, y1: 0, x2: 15000, y2: 0, layer: 'C-GATE' },
+      ],
+      closed_polylines: [
+        { layer: 'L-POOL', area_m2: 8.75, perimeter_m: 12, minx: 9000, miny: 1000, maxx: 12500, maxy: 3500 },
+        { layer: 'L-LANDSCAPE', area_m2: 8.05, perimeter_m: 11.4, minx: 9000, miny: 4500, maxx: 12500, maxy: 6800 },
+        { layer: 'CUSTOM-DRIVE', area_m2: 14.0, perimeter_m: 15, minx: 12800, miny: 1000, maxx: 14800, maxy: 8000 },
+        { layer: 'L-PLANTER', area_m2: 1.5, perimeter_m: 6.0, minx: 1000, miny: 7800, maxx: 3500, maxy: 8400 },
+      ],
+    },
+  }
+  const layerRoles = { 'CUSTOM-DRIVE': 'driveway' }
+
+  const site = extractDxfSiteMetrics(dxfAnalysis, layerRoles)
+  assert.equal(site.poolAreaM2, 8.75)
+  assert.equal(site.landscapeAreaM2, 8.05)
+  assert.equal(site.drivewayAreaM2, 14)
+  assert.equal(site.planterLenM, 6)
+  assert.equal(site.gateLenM, 3)
+  assert.equal(site.compoundSegLenM, 12)
+  assert.equal(site.gateSegments.length, 1)
+
+  const feats = detectFloorFeatures(dxfAnalysis, [], { hasStaircase: false }, layerRoles)
+  assert.equal(feats.compound, true)
+  assert.equal(feats.gate, true)
+  assert.equal(feats.pool, true)
+  assert.equal(feats.landscape, true)
+  assert.equal(feats.driveway, true)
+  assert.equal(feats.planter, true)
+  assert.equal(feats.counter, false)
+  assert.equal(feats.staircase, false)
+
+  const analyses = { floor_0: { combined: dxfAnalysis } }
+  const sizing = computeTankSizing([FLOORS[0]], FLOOR_META, analyses, {}, layerRoles)
+  assert.equal(sizing.poolAreaM2, 8.75)
+  assert.equal(sizing.landscapeAreaM2, 8.05)
+  assert.equal(sizing.drivewayAreaM2, 14)
+  assert.equal(sizing.planterLenM, 6)
+  assert.equal(sizing.gateLenM, 3)
+
+  const report = computeStudioBoqReport({
+    projectName: 'Site DXF Test',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: {},
+    layerRoles,
+    levels: createDefaultLevels(),
+    openings: [],
+    tanks: createDefaultTankConfig(sizing),
+    specs: createDefaultSpecs([]),
+    brands: createDefaultBrands(),
+    finishCosts: createDefaultFinishCosts(),
+  })
+  const gateItem = report.items.find((i) => i.slNo === 'G1')
+  assert.ok(gateItem)
+  assert.ok(gateItem.description.includes('MS Main Entry Gate'))
+  assert.equal(gateItem.qtyMetric, Number((3 * 1.83).toFixed(2)))
+  assert.ok(report.items.some((i) => i.slNo === 'CW1'))
+  assert.ok(report.items.some((i) => i.slNo === 'SP1'))
+  assert.ok(report.items.some((i) => i.slNo === 'DW1'))
+  assert.ok(report.items.some((i) => i.slNo === 'LS1'))
+  assert.ok(report.items.some((i) => i.slNo === 'PB1'))
 })

@@ -350,6 +350,18 @@ export default function BoqStudioWizard({
           <div>
             Space Analysis Basis: <strong>{tankSizing.bedrooms || 0} Bedroom(s)</strong> · <strong>{tankSizing.toilets || 0} Toilet(s)</strong> · <strong>{tankSizing.kitchens || 0} Kitchen(s)</strong> · <strong>{tankSizing.livingDining || 0} Living/Dining</strong>
           </div>
+          {(tankSizing.poolAreaM2 > 0 || tankSizing.landscapeAreaM2 > 0 || tankSizing.drivewayAreaM2 > 0 || tankSizing.planterLenM > 0 || tankSizing.gateLenM > 0) && (
+            <div>
+              Site Elements Detected:{' '}
+              {[
+                tankSizing.poolAreaM2 > 0 && `Pool ${unitSystem === 'metric' ? `${tankSizing.poolAreaM2.toFixed(1)} sqm` : `${Math.round(tankSizing.poolAreaM2 * M2_TO_FT2)} sft`}`,
+                tankSizing.landscapeAreaM2 > 0 && `Landscape ${unitSystem === 'metric' ? `${tankSizing.landscapeAreaM2.toFixed(1)} sqm` : `${Math.round(tankSizing.landscapeAreaM2 * M2_TO_FT2)} sft`}`,
+                tankSizing.drivewayAreaM2 > 0 && `Driveway ${unitSystem === 'metric' ? `${tankSizing.drivewayAreaM2.toFixed(1)} sqm` : `${Math.round(tankSizing.drivewayAreaM2 * M2_TO_FT2)} sft`}`,
+                tankSizing.planterLenM > 0 && `Planter ${unitSystem === 'metric' ? `${tankSizing.planterLenM.toFixed(1)} m` : `${(tankSizing.planterLenM * M_TO_FT).toFixed(1)} ft`}`,
+                tankSizing.gateLenM > 0 && `Gate ${unitSystem === 'metric' ? `${tankSizing.gateLenM.toFixed(1)} m` : `${(tankSizing.gateLenM * M_TO_FT).toFixed(1)} ft`}`,
+              ].filter(Boolean).join(' · ')}
+            </div>
+          )}
           <div>
             Built-Up Area (excl. Terrace): <strong>{areaDisplay}</strong> · Estimated Occupancy:{' '}
             <strong>{tankSizing.occupancy} persons</strong> (IS 1172 / NBC 2016: 135 LPCD · IS 2470 Part 1)

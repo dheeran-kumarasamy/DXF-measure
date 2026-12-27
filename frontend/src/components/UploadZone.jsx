@@ -20,6 +20,7 @@ export default function UploadZone({
   const [file, setFile] = useState(null)
   const [wallHeight, setWallHeight] = useState(3353)
   const [profile, setProfile] = useState('default')
+  const [unitOverride, setUnitOverride] = useState('')
   const [profiles, setProfiles] = useState(['default'])
   const [dragging, setDragging] = useState(false)
   const [showPaste, setShowPaste] = useState(false)
@@ -55,7 +56,7 @@ export default function UploadZone({
   }
 
   function submit() {
-    if (file && !busy) onAnalyze({ file, wallHeight, profile })
+    if (file && !busy) onAnalyze({ file, wallHeight, profile, unitOverride })
   }
 
   function submitPastedDxf() {
@@ -72,7 +73,7 @@ export default function UploadZone({
     const syntheticFile = new File([trimmed], 'pasted-plan.dxf', { type: 'text/plain' })
     setFile(syntheticFile)
     if (!busy) {
-      onAnalyze({ file: syntheticFile, wallHeight, profile })
+      onAnalyze({ file: syntheticFile, wallHeight, profile, unitOverride })
     }
   }
 
@@ -184,7 +185,7 @@ export default function UploadZone({
       )}
 
       {/* Controls */}
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+      <div className="mt-5 grid gap-5 sm:grid-cols-3">
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink/60">
             Wall height
@@ -214,6 +215,25 @@ export default function UploadZone({
               </button>
             ))}
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="dxf-unit-override" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink/60">
+            Drawing Units Override
+          </label>
+          <select
+            id="dxf-unit-override"
+            value={unitOverride}
+            onChange={(e) => setUnitOverride(e.target.value)}
+            className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:border-blueprint"
+          >
+            <option value="">Auto-Detect from Drawing Header</option>
+            <option value="mm">Millimeters (mm)</option>
+            <option value="cm">Centimeters (cm)</option>
+            <option value="m">Meters (m)</option>
+            <option value="in">Inches (in)</option>
+            <option value="ft">Feet (ft)</option>
+          </select>
         </div>
 
         <div>
