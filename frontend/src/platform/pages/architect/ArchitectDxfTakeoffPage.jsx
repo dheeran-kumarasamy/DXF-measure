@@ -149,6 +149,39 @@ export default function ArchitectDxfTakeoffPage({
   const [brands, setBrands] = useState(() => createDefaultBrands())
   const [finishCosts, setFinishCosts] = useState(() => createDefaultFinishCosts())
   const [rowOverrides, setRowOverrides] = useState({})
+  const [builderDxfAccess, setBuilderDxfAccess] = useState(allowBoqGeneration ? true : null)
+
+  useEffect(() => {
+    if (allowBoqGeneration) {
+      setBuilderDxfAccess(true)
+      return undefined
+    }
+    let cancelled = false
+    async function checkBuilderDxfEntitlement() {
+      try {
+        const token = localStorage.getItem('token') || ''
+        if (!token) {
+          if (!cancelled) setBuilderDxfAccess(false)
+          return
+        }
+        const res = await fetch(apiUrl('/auth/platform-me'), {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!res.ok) {
+          if (!cancelled) setBuilderDxfAccess(null)
+          return
+        }
+        const data = await res.json()
+        if (!cancelled) setBuilderDxfAccess(Boolean(data?.dxfTakeoffEnabled))
+      } catch {
+        if (!cancelled) setBuilderDxfAccess(null)
+      }
+    }
+    void checkBuilderDxfEntitlement()
+    return () => {
+      cancelled = true
+    }
+  }, [allowBoqGeneration])
 
   useEffect(() => {
     if (initialProjectId) setSelectedProjectId(initialProjectId)
@@ -1176,7 +1209,28 @@ export default function ArchitectDxfTakeoffPage({
 
           {/* Active Input Mode (shown on Plan tab or for Builder) */}
           {(!allowBoqGeneration || studioTab === 'plan') && (
-            inputMode === 'manual' && allowBoqGeneration ? (
+            !allowBoqGeneration && builderDxfAccess === false ? (
+              <section className="panel space-y-3 border-2 border-amber-200 bg-amber-50/70 p-6">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#f97316]" />
+                  <div className="space-y-1.5">
+                    <h2 className="text-base font-extrabold text-[#1e293b]">
+                      DXF Takeoff Is a Paid Add-On for Builders
+                    </h2>
+                    <p className="text-xs leading-relaxed text-[#475569]">
+                      Your builder account does not currently have DXF Takeoff &amp; BBS access enabled.
+                      Contact PlanOHub Admin to enable DXF Takeoff access for your account for a small fee.
+                      Once enabled, refresh this page to start measuring DXF drawings immediately.
+                    </p>
+                    <div className="pt-1 flex flex-wrap gap-2">
+                      <Link to="/builder" className="posh-btn-charcoal text-xs" style={{ textDecoration: 'none' }}>
+                        Back to Builder Dashboard
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            ) : inputMode === 'manual' && allowBoqGeneration ? (
               <ManualRoomBuilderPanel
                 floorLabel={activeFloor?.label || 'Floor'}
                 rooms={activeRooms}

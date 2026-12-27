@@ -223,7 +223,9 @@ def verify_platform_jwt_token(
 
     role = str(payload.get("role") or "").strip().lower()
     if require_architect and role != "architect":
-        raise PermissionError("Only architect users can access DXF takeoff tools.")
+        raise PermissionError(
+            "DXF takeoff is included for architects and available to builders as a paid add-on. Contact PlanOHub Admin to enable access."
+        )
 
     return {
         "sub": str(payload.get("userId") or payload.get("sub") or ""),

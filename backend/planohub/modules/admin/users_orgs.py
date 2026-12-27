@@ -43,6 +43,12 @@ async def list_users(
         params.append(f"%{search_clean}%")
     where_sql = f"WHERE {' AND '.join(where)}" if where else ""
 
+    has_dxf_col = await has_column("users", "dxf_takeoff_enabled")
+    dxf_select = (
+        "COALESCE(u.dxf_takeoff_enabled, false) AS dxf_takeoff_enabled"
+        if has_dxf_col
+        else "false AS dxf_takeoff_enabled"
+    )
     total_row = await query_one(
         f"SELECT COUNT(*)::int AS count FROM users u {where_sql}", params
     )
@@ -50,6 +56,7 @@ async def list_users(
         f"""
         SELECT u.id, u.email, u.role, u.org_role, u.organization_id, u.created_at,
                u.last_login_at, COALESCE(u.is_active, true) AS is_active,
+               {dxf_select},
                o.name AS organization_name
         FROM users u
         LEFT JOIN organizations o ON o.id = u.organization_id
@@ -73,10 +80,17 @@ async def list_users(
 async def get_user_detail(
     user_id: str, _admin: dict[str, Any] = Depends(module_access_guard)
 ):
+    has_dxf_col = await has_column("users", "dxf_takeoff_enabled")
+    dxf_select = (
+        "COALESCE(u.dxf_takeoff_enabled, false) AS dxf_takeoff_enabled"
+        if has_dxf_col
+        else "false AS dxf_takeoff_enabled"
+    )
     user_row = await query_one(
-        """
+        f"""
         SELECT u.id, u.email, u.role, u.org_role, u.organization_id, u.created_at,
                u.last_login_at, COALESCE(u.is_active, true) AS is_active,
+               {dxf_select},
                o.name AS organization_name
         FROM users u
         LEFT JOIN organizations o ON o.id = u.organization_id
@@ -153,16 +167,32 @@ async def update_user(
         updates.append("is_active = %s")
         params.append(bool(raw["isActive"]))
 
+    has_dxf_col = await has_column("users", "dxf_takeoff_enabled")
+    if "dxfTakeoffEnabled" in raw and raw["dxfTakeoffEnabled"] is not None:
+        if not has_dxf_col:
+            raise PlatformError(
+                503,
+                "Database migration 038_add_builder_dxf_access.sql has not been applied yet.",
+            )
+        updates.append("dxf_takeoff_enabled = %s")
+        params.append(bool(raw["dxfTakeoffEnabled"]))
+
     if not updates:
         raise PlatformError(400, "No fields provided")
 
+    dxf_ret = (
+        "COALESCE(dxf_takeoff_enabled, false) AS dxf_takeoff_enabled"
+        if has_dxf_col
+        else "false AS dxf_takeoff_enabled"
+    )
     params.append(user_id)
     updated = await query_one(
         f"""
         UPDATE users
         SET {', '.join(updates)}
         WHERE id = %s
-        RETURNING id, email, role, org_role, organization_id, COALESCE(is_active, true) AS is_active
+        RETURNING id, email, role, org_role, organization_id,
+                  COALESCE(is_active, true) AS is_active, {dxf_ret}
         """,
         params,
     )

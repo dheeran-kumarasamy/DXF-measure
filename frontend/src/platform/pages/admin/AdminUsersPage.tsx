@@ -14,6 +14,7 @@ type UserRow = {
   created_at: string;
   last_login_at: string | null;
   is_active: boolean;
+  dxf_takeoff_enabled?: boolean;
 };
 
 type UserDetailResponse = {
@@ -41,7 +42,13 @@ export default function AdminUsersPage() {
   const [selectedUserId, setSelectedUserId] = React.useState<string>("");
   const [detail, setDetail] = React.useState<UserDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
-  const [editState, setEditState] = React.useState({ role: "", orgRole: "", organizationId: "", isActive: true });
+  const [editState, setEditState] = React.useState({
+    role: "",
+    orgRole: "",
+    organizationId: "",
+    isActive: true,
+    dxfTakeoffEnabled: false,
+  });
 
   async function loadUsers(nextPage = page) {
     try {
@@ -78,6 +85,7 @@ export default function AdminUsersPage() {
         orgRole: response.user.org_role || "",
         organizationId: response.user.organization_id || "",
         isActive: response.user.is_active,
+        dxfTakeoffEnabled: Boolean(response.user.dxf_takeoff_enabled),
       });
     } catch (err: any) {
       setError(err.message || "Failed to load user detail");
@@ -111,6 +119,7 @@ export default function AdminUsersPage() {
           orgRole: editState.orgRole || null,
           organizationId: editState.organizationId || null,
           isActive: editState.isActive,
+          dxfTakeoffEnabled: editState.dxfTakeoffEnabled,
         }),
       });
       setSuccess("User updated");
@@ -216,6 +225,7 @@ export default function AdminUsersPage() {
                   <th style={pageStyles.th}>Email</th>
                   <th style={pageStyles.th}>Role</th>
                   <th style={pageStyles.th}>Org</th>
+                  <th style={pageStyles.th}>DXF Takeoff</th>
                   <th style={pageStyles.th}>Status</th>
                   <th style={pageStyles.th}>Last Login</th>
                 </tr>
@@ -230,6 +240,18 @@ export default function AdminUsersPage() {
                     <td style={pageStyles.td}>{user.email}</td>
                     <td style={pageStyles.td}>{user.role}</td>
                     <td style={pageStyles.td}>{user.organization_name || "—"}</td>
+                    <td style={pageStyles.td}>
+                      {user.role === "architect" || user.role === "admin" ? (
+                        <StatusPill label="included" tone="success" />
+                      ) : user.role === "builder" ? (
+                        <StatusPill
+                          label={user.dxf_takeoff_enabled ? "enabled" : "locked"}
+                          tone={user.dxf_takeoff_enabled ? "success" : "warning"}
+                        />
+                      ) : (
+                        <span style={pageStyles.subtext}>—</span>
+                      )}
+                    </td>
                     <td style={pageStyles.td}>
                       <StatusPill label={user.is_active ? "active" : "disabled"} tone={user.is_active ? "success" : "danger"} />
                     </td>
@@ -286,6 +308,27 @@ export default function AdminUsersPage() {
                   <input type="checkbox" checked={editState.isActive} onChange={(event) => setEditState((current) => ({ ...current, isActive: event.target.checked }))} />
                   Account active
                 </label>
+
+                {editState.role === "builder" && (
+                  <div style={{ padding: 10, borderRadius: 8, border: "1px solid #fed7aa", background: "#fff7ed" }}>
+                    <label style={{ ...pageStyles.checkboxRow, fontWeight: 700, color: "#9a3412" }}>
+                      <input
+                        type="checkbox"
+                        checked={editState.dxfTakeoffEnabled}
+                        onChange={(event) =>
+                          setEditState((current) => ({
+                            ...current,
+                            dxfTakeoffEnabled: event.target.checked,
+                          }))
+                        }
+                      />
+                      DXF Takeoff &amp; BBS Access (Paid Add-On)
+                    </label>
+                    <div style={{ ...pageStyles.subtext, marginTop: 4, color: "#7c2d12" }}>
+                      Allows this builder to run DXF Takeoff &amp; BBS Schedule tools. Click Save to apply immediately.
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

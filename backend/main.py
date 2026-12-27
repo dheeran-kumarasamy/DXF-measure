@@ -358,7 +358,28 @@ async def _handle_api_exception(_request: Request, exc: ApiException):
     )
 
 
-def require_authenticated_user(request: Request) -> dict[str, Any] | None:
+async def _builder_has_dxf_access(user_id: str) -> bool:
+    """Live DB check so admin enable/revoke takes effect immediately on existing JWTs."""
+    if not user_id or not _PLATFORM_MOUNTED or not _DB_READY:
+        return False
+    try:
+        import psycopg
+        from planohub.core.db import query_one
+
+        row = await query_one(
+            "SELECT COALESCE(dxf_takeoff_enabled, false) AS dxf_takeoff_enabled FROM users WHERE id = %s LIMIT 1",
+            (user_id,),
+        )
+        return bool((row or {}).get("dxf_takeoff_enabled"))
+    except psycopg.Error as err:
+        if err.sqlstate == "42703":
+            return False
+        raise
+    except Exception:
+        return False
+
+
+async def require_authenticated_user(request: Request) -> dict[str, Any] | None:
     if not is_auth_enabled():
         return None
     if is_auth_required_flag() and not get_google_client_id() and not get_jwt_secret():
@@ -372,8 +393,24 @@ def require_authenticated_user(request: Request) -> dict[str, Any] | None:
         raise ApiException(401, "unauthorized", "Authentication required. Please sign in.")
     try:
         if token.count(".") == 2 and get_jwt_secret():
-            return verify_platform_jwt_token(token, require_architect=True)
+            user = verify_platform_jwt_token(token, require_architect=False)
+            role = str(user.get("role") or "").strip().lower()
+            if role in ("architect", "admin"):
+                return {**user, "dxfTakeoffEnabled": True}
+            if role == "builder":
+                if await _builder_has_dxf_access(str(user.get("sub") or "")):
+                    return {**user, "dxfTakeoffEnabled": True}
+                raise ApiException(
+                    403,
+                    "dxf_access_required",
+                    "DXF takeoff is a paid add-on for builders. Please contact PlanOHub Admin to enable DXF Takeoff access for your account.",
+                )
+            raise PermissionError(
+                "Only architect users and enabled builder accounts can access DXF takeoff tools."
+            )
         return verify_session_token(token)
+    except ApiException:
+        raise
     except PermissionError as exc:
         raise ApiException(403, "email_not_allowed", str(exc)) from exc
     except ValueError as exc:

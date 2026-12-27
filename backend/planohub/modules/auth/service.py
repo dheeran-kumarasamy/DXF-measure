@@ -532,7 +532,8 @@ async def login_user(email: str, password: str) -> dict[str, Any]:
         try:
             user = await query_one(
                 """
-                SELECT u.id, u.password_hash, u.role, u.organization_id, u.org_role, u.admin_role
+                SELECT u.id, u.password_hash, u.role, u.organization_id, u.org_role, u.admin_role,
+                       COALESCE(u.dxf_takeoff_enabled, false) AS dxf_takeoff_enabled
                 FROM users u
                 WHERE LOWER(TRIM(u.email)) = %s
                 """,
@@ -592,6 +593,11 @@ async def login_user(email: str, password: str) -> dict[str, Any]:
         "role": user["role"],
         "organizationId": str(user["organization_id"]) if user.get("organization_id") else None,
         "orgRole": user.get("org_role"),
+        "dxfTakeoffEnabled": (
+            True
+            if str(user["role"]).lower() in ("architect", "admin")
+            else bool(user.get("dxf_takeoff_enabled"))
+        ),
     }
     if admin_role is not None:
         resp["adminRole"] = admin_role
@@ -1310,19 +1316,36 @@ async def cancel_invite(invite_id: str, organization_id: str) -> dict[str, Any]:
 
 
 async def get_my_profile(user_id: str) -> dict[str, Any]:
-    row = await query_one(
-        """
-        SELECT u.id, u.email, u.role, u.organization_id, u.org_role, u.phone_number,
-               o.name AS organization_name,
-               (SELECT bp.company_name FROM builder_profiles bp WHERE bp.user_id = u.id LIMIT 1) AS company_name
-        FROM users u
-        LEFT JOIN organizations o ON o.id = u.organization_id
-        WHERE u.id = %s LIMIT 1
-        """,
-        (user_id,),
-    )
+    try:
+        row = await query_one(
+            """
+            SELECT u.id, u.email, u.role, u.organization_id, u.org_role, u.phone_number,
+                   COALESCE(u.dxf_takeoff_enabled, false) AS dxf_takeoff_enabled,
+                   o.name AS organization_name,
+                   (SELECT bp.company_name FROM builder_profiles bp WHERE bp.user_id = u.id LIMIT 1) AS company_name
+            FROM users u
+            LEFT JOIN organizations o ON o.id = u.organization_id
+            WHERE u.id = %s LIMIT 1
+            """,
+            (user_id,),
+        )
+    except psycopg.Error as err:
+        if err.sqlstate != "42703":
+            raise
+        row = await query_one(
+            """
+            SELECT u.id, u.email, u.role, u.organization_id, u.org_role, u.phone_number,
+                   o.name AS organization_name,
+                   (SELECT bp.company_name FROM builder_profiles bp WHERE bp.user_id = u.id LIMIT 1) AS company_name
+            FROM users u
+            LEFT JOIN organizations o ON o.id = u.organization_id
+            WHERE u.id = %s LIMIT 1
+            """,
+            (user_id,),
+        )
     if not row:
         raise PlatformError(404, "User not found")
+    role_val = str(row["role"] or "").lower()
     return {
         "id": str(row["id"]),
         "email": row["email"],
@@ -1332,6 +1355,11 @@ async def get_my_profile(user_id: str) -> dict[str, Any]:
         "companyName": (row.get("company_name") or "").strip() or None,
         "orgRole": row.get("org_role"),
         "phoneNumber": row.get("phone_number") or None,
+        "dxfTakeoffEnabled": (
+            True
+            if role_val in ("architect", "admin")
+            else bool(row.get("dxf_takeoff_enabled"))
+        ),
     }
 
 
