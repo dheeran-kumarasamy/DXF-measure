@@ -26,6 +26,8 @@ import {
 import BrandLogo from "../../../components/BrandLogo.jsx";
 import { useAuth } from "../../auth/AuthContext";
 import { useWorkspacePreferences } from "../../context/WorkspacePreferencesContext.jsx";
+import { apiUrl } from "../../services/api";
+import { safeReadJson } from "../../services/platformApi.js";
 import { HeaderSearchForm } from "./HeaderSearchForm";
 import { BuildOHubOrderLink } from "./BuildOHubOrderLink";
 
@@ -202,12 +204,13 @@ export function PortalShell({
   navGroups,
   children,
 }: PortalShellProps) {
-  const { user, logout } = useAuth();
+  const { user, dxfAuth, logout } = useAuth();
   const { unitSystem, setUnitSystem, theme, toggleTheme } = useWorkspacePreferences();
   const location = useLocation();
   const navigate = useNavigate();
   const drawerId = useId();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileDisplayName, setProfileDisplayName] = useState("");
 
   const meta = PORTAL_META[portal];
   const groups = navGroups || DEFAULT_NAV_GROUPS[portal];
@@ -233,6 +236,74 @@ export function PortalShell({
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const email = String(user?.email || "").trim().toLowerCase();
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const googleName = String(dxfAuth?.user?.name || "").trim();
+    const directName = String(user?.companyName || user?.name || user?.organizationName || googleName || "").trim();
+    if (directName && directName.toLowerCase() !== email) {
+      setProfileDisplayName(directName);
+    } else {
+      setProfileDisplayName("");
+    }
+    if (!email || !token) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(apiUrl("/auth/platform-me"), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await safeReadJson(res)) as {
+          companyName?: string | null;
+          organizationName?: string | null;
+          name?: string | null;
+        } | null;
+        if (!data || cancelled) return;
+        const emailPrefix = email.split("@")[0].replace(/[^a-z0-9]+/g, " ").trim().toLowerCase();
+        const orgRaw = String(data.organizationName || "").trim();
+        const isSyntheticBuilderOrg =
+          Boolean(orgRaw) &&
+          Boolean(emailPrefix) &&
+          orgRaw.toLowerCase() === `${emailPrefix} builder`;
+        const resolved = [
+          data.companyName,
+          data.name,
+          isSyntheticBuilderOrg ? "" : orgRaw,
+          googleName,
+        ]
+          .map((v) => String(v || "").trim())
+          .find((v) => v && v.toLowerCase() !== email);
+        if (!cancelled) {
+          setProfileDisplayName(resolved || "");
+        }
+      } catch {
+        // Keep existing resolved name or fall back to email quietly
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.email, user?.companyName, user?.name, user?.organizationName, dxfAuth?.user?.name]);
+
+  const userDisplayLabel = useMemo(() => {
+    const email = String(user?.email || "").trim();
+    const name = profileDisplayName.trim();
+    if (name && name.toLowerCase() !== email.toLowerCase()) return name;
+    return email;
+  }, [profileDisplayName, user?.email]);
+
+  const userAvatarInitials = useMemo(() => {
+    const src = (userDisplayLabel || "U").trim();
+    const parts = src.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return src.slice(0, 2).toUpperCase();
+  }, [userDisplayLabel]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -284,19 +355,16 @@ export function PortalShell({
     return (
       <div className="flex h-full flex-col justify-between">
         <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#1e293b]/10 px-4 py-3.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <BrandLogo to={portal === "admin" ? "/admin" : "/"} sizeClass="text-xl" />
-              <span className="rounded-full bg-[#1e293b] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.1em] text-white">
-                {meta.badge}
-              </span>
+          <div className="flex items-center justify-between gap-2 border-b border-[#1e293b]/10 px-4 py-3.5">
+            <div className="flex min-w-0 flex-1 items-center overflow-hidden">
+              <BrandLogo to={portal === "admin" ? "/admin" : "/"} sizeClass="text-[26px]" />
             </div>
             {inDrawer ? (
               <button
                 type="button"
                 aria-label="Close navigation drawer"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#1e293b]/10 bg-white text-[#1e293b]"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#1e293b]/10 bg-white text-[#1e293b]"
               >
                 <X size={18} />
               </button>
@@ -320,11 +388,11 @@ export function PortalShell({
               className="mx-3 flex w-[calc(100%-1.5rem)] items-center gap-2.5 rounded-xl border border-[#1e293b]/10 bg-[#f8fafc] px-3 py-2 text-left transition-colors hover:border-[#A8AE8A]"
             >
               <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#A8AE8A]/20 text-xs font-bold uppercase text-[#1e293b]">
-                {(user.email || "U").slice(0, 2)}
+                {userAvatarInitials}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="break-all text-xs font-semibold leading-snug text-[#1e293b]">
-                  {user.email}
+                <div className="break-words text-xs font-semibold leading-snug text-[#1e293b]">
+                  {userDisplayLabel}
                 </div>
                 <div className="mt-0.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#64748b]">
                   {user.orgRole ? `${user.role} · ${user.orgRole}` : user.role}
@@ -460,18 +528,18 @@ export function PortalShell({
                   >
                     <PanelLeftOpen size={17} />
                   </button>
-                  <BrandLogo to="/" sizeClass="text-lg" />
+                  <BrandLogo to="/" sizeClass="text-[22px]" />
                   {user ? (
                     <button
                       type="button"
                       onClick={() => navigate(profilePath)}
-                      title={user.email}
+                      title={userDisplayLabel}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#1e293b]/10 bg-[#f8fafc] px-2 py-1 text-xs font-semibold text-[#1e293b] hover:border-[#A8AE8A]"
                     >
                       <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#A8AE8A]/25 text-[10px] font-bold uppercase text-[#1e293b]">
-                        {(user.email || "U").slice(0, 2)}
+                        {userAvatarInitials}
                       </span>
-                      <span className="max-w-[140px] truncate">{user.email}</span>
+                      <span className="max-w-[160px] truncate">{userDisplayLabel}</span>
                     </button>
                   ) : null}
                 </div>

@@ -1313,7 +1313,8 @@ async def get_my_profile(user_id: str) -> dict[str, Any]:
     row = await query_one(
         """
         SELECT u.id, u.email, u.role, u.organization_id, u.org_role, u.phone_number,
-               o.name AS organization_name
+               o.name AS organization_name,
+               (SELECT bp.company_name FROM builder_profiles bp WHERE bp.user_id = u.id LIMIT 1) AS company_name
         FROM users u
         LEFT JOIN organizations o ON o.id = u.organization_id
         WHERE u.id = %s LIMIT 1
@@ -1328,6 +1329,7 @@ async def get_my_profile(user_id: str) -> dict[str, Any]:
         "role": row["role"],
         "organizationId": str(row["organization_id"]) if row.get("organization_id") else None,
         "organizationName": row.get("organization_name") or None,
+        "companyName": (row.get("company_name") or "").strip() or None,
         "orgRole": row.get("org_role"),
         "phoneNumber": row.get("phone_number") or None,
     }

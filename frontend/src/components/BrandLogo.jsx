@@ -25,7 +25,7 @@ export default function BrandLogo({
         className={`brand-wordmark inline-flex items-baseline leading-none select-none text-[#1e293b] ${computedSize}`}
       >
         <span>Plan</span>
-        <span className="text-[#A8AE8A]">O</span>
+        <span className="text-[#f97316]">O</span>
         <span>Hub</span>
         <span className="ml-0.5 text-[0.5em] font-semibold text-[#A8AE8A]">.in</span>
       </span>

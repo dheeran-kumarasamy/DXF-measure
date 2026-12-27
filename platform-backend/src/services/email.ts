@@ -22,7 +22,7 @@ function escapeHtml(value: string): string {
 function renderEmailShell(input: { appName: string; badge: string; title: string; bodyHtml: string }): string {
   const wordmark =
     input.appName.toLowerCase() === "planohub.in" || input.appName.toLowerCase() === "planohub"
-      ? `<span style="font-size:22px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">Plan<span style="color:#A8AE8A;">O</span>Hub<span style="font-size:12px;font-weight:600;color:#A8AE8A;margin-left:1px;">.in</span></span>`
+      ? `<span style="font-size:22px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">Plan<span style="color:#f97316;">O</span>Hub<span style="font-size:12px;font-weight:600;color:#A8AE8A;margin-left:1px;">.in</span></span>`
       : `<span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">${escapeHtml(input.appName)}</span>`;
 
   return `<!DOCTYPE html>

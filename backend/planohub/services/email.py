@@ -35,7 +35,7 @@ def _render_wordmark_html(app_name: str) -> str:
     if app_name.lower() in ("planohub.in", "planohub"):
         return (
             '<span style="font-size:22px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">'
-            'Plan<span style="color:#A8AE8A;">O</span>Hub'
+            'Plan<span style="color:#f97316;">O</span>Hub'
             '<span style="font-size:12px;font-weight:600;color:#A8AE8A;margin-left:1px;">.in</span>'
             "</span>"
         )

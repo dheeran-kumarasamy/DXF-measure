@@ -292,7 +292,13 @@ def generate_boq_studio_pdf(payload: dict[str, Any]) -> tuple[bytes, str]:
     def new_page(subtitle: str) -> tuple[Any, float]:
         page = doc.new_page(width=page_w, height=page_h)
         page.draw_rect(pymupdf.Rect(0, 0, page_w, 42), fill=(0.118, 0.161, 0.231), color=None)
-        page.insert_text((margin, 21), f"PlanOHub.in — {project_name}", fontsize=12, fontname="hebo", color=(1, 1, 1))
+        x_hdr = margin
+        p_txt, o_txt, rest_txt = "Plan", "O", f"Hub.in — {project_name}"
+        page.insert_text((x_hdr, 21), p_txt, fontsize=12, fontname="hebo", color=(1, 1, 1))
+        x_hdr += pymupdf.get_text_length(p_txt, fontname="hebo", fontsize=12)
+        page.insert_text((x_hdr, 21), o_txt, fontsize=12, fontname="hebo", color=(0.976, 0.451, 0.086))
+        x_hdr += pymupdf.get_text_length(o_txt, fontname="hebo", fontsize=12)
+        page.insert_text((x_hdr, 21), rest_txt, fontsize=12, fontname="hebo", color=(1, 1, 1))
         page.insert_text((margin, 34), subtitle, fontsize=8, fontname="helv", color=(0.98, 0.65, 0.35))
         return page, 58.0
 

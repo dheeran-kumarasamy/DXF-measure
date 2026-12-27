@@ -9,6 +9,9 @@ export interface PlatformUser {
   role: Role
   orgRole?: OrgRole | null
   adminRole?: AdminRole | null
+  name?: string | null
+  organizationName?: string | null
+  companyName?: string | null
 }
 
 export interface AuthContextType {
