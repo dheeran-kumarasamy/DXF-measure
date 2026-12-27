@@ -13,6 +13,8 @@ import {
   Menu,
   Moon,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldCheck,
   Sun,
   TrendingUp,
@@ -209,12 +211,24 @@ export function PortalShell({
 
   const meta = PORTAL_META[portal];
   const groups = navGroups || DEFAULT_NAV_GROUPS[portal];
+  const canCollapseSidebar = portal === "architect" || portal === "builder";
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("planohub:sidebar-collapsed") === "1";
+  });
+
+  useEffect(() => {
+    if (!canCollapseSidebar) return;
+    try {
+      localStorage.setItem("planohub:sidebar-collapsed", sidebarCollapsed ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }, [canCollapseSidebar, sidebarCollapsed]);
+
+  const isSidebarCollapsed = canCollapseSidebar && sidebarCollapsed;
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-  const isAllGroupsCollapsed =
-    (portal === "architect" || portal === "builder") &&
-    groups.some((g) => g.collapsible) &&
-    groups.every((g) => !g.collapsible || Boolean(collapsedGroups[g.id]));
-  const isFullWidthMain = isAllGroupsCollapsed;
+  const isFullWidthMain = isSidebarCollapsed;
 
   useEffect(() => {
     setMobileOpen(false);
@@ -285,6 +299,16 @@ export function PortalShell({
                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#1e293b]/10 bg-white text-[#1e293b]"
               >
                 <X size={18} />
+              </button>
+            ) : canCollapseSidebar ? (
+              <button
+                type="button"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                onClick={() => setSidebarCollapsed(true)}
+                className="hidden lg:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#1e293b]/10 bg-white text-[#475569] transition-colors hover:border-[#A8AE8A] hover:text-[#1e293b] cursor-pointer"
+              >
+                <PanelLeftClose size={16} />
               </button>
             ) : null}
           </div>
@@ -415,55 +439,43 @@ export function PortalShell({
           isFullWidthMain ? "max-w-[1600px]" : "max-w-7xl lg:grid-cols-[260px_1fr]"
         }`}
       >
-        {isAllGroupsCollapsed ? (
-          <aside className="hidden lg:flex panel items-center justify-between gap-4 px-4 py-2.5">
-            <div className="flex items-center gap-3 min-w-0">
-              <BrandLogo to="/" sizeClass="text-lg" />
-              <span className="rounded-full bg-[#1e293b] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.1em] text-white">
-                {meta.badge}
-              </span>
-              {user ? (
-                <button
-                  type="button"
-                  onClick={() => navigate(profilePath)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#1e293b]/10 bg-[#f8fafc] px-2.5 py-1 text-xs font-semibold text-[#1e293b] hover:border-[#A8AE8A]"
-                >
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#A8AE8A]/25 text-[10px] font-bold uppercase text-[#1e293b]">
-                    {(user.email || "U").slice(0, 2)}
-                  </span>
-                  <span className="truncate max-w-[180px]">{user.email}</span>
-                </button>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {groups.map((group) => (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() =>
-                    setCollapsedGroups((prev) => ({
-                      ...prev,
-                      [group.id]: false,
-                    }))
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1e293b]/15 bg-[#f8fafc] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569] hover:border-[#A8AE8A] hover:text-[#1e293b] cursor-pointer"
-                >
-                  <span>{group.label}</span>
-                  <ChevronRight size={13} />
-                </button>
-              ))}
-            </div>
-          </aside>
-        ) : (
+        {!isSidebarCollapsed ? (
           <aside className="hidden lg:flex panel sticky top-4 max-h-[calc(100vh-2rem)] flex-col overflow-y-auto">
             {renderSidebarContent(false)}
           </aside>
-        )}
+        ) : null}
 
         <div className="min-w-0 space-y-4">
           <div className="sticky top-0 z-40 -mt-4 pt-4 bg-[#f8fafc]/95 backdrop-blur-sm pb-0.5">
             <header className="panel px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
+              {isSidebarCollapsed ? (
+                <div className="hidden lg:flex shrink-0 items-center gap-2 border-r border-[#1e293b]/10 pr-3">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarCollapsed(false)}
+                    aria-label="Expand sidebar"
+                    title="Expand sidebar"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#1e293b]/15 bg-white text-[#1e293b] transition-colors hover:border-[#A8AE8A] hover:bg-[#f8fafc] cursor-pointer"
+                  >
+                    <PanelLeftOpen size={17} />
+                  </button>
+                  <BrandLogo to="/" sizeClass="text-lg" />
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(profilePath)}
+                      title={user.email}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#1e293b]/10 bg-[#f8fafc] px-2 py-1 text-xs font-semibold text-[#1e293b] hover:border-[#A8AE8A]"
+                    >
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#A8AE8A]/25 text-[10px] font-bold uppercase text-[#1e293b]">
+                        {(user.email || "U").slice(0, 2)}
+                      </span>
+                      <span className="max-w-[140px] truncate">{user.email}</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="flex items-center gap-2.5 lg:hidden">
                 <button
                   type="button"
