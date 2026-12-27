@@ -1,5 +1,92 @@
 import nodemailer from "nodemailer";
 
+const DEFAULT_APP_NAME = "Planohub.in";
+const PLANOHUB_URL = "https://www.planohub.in";
+const BUILDOHUB_URL = "https://Buildohub.in";
+
+function resolveAppName(): string {
+  const raw = String(process.env.APP_NAME || "").trim();
+  if (!raw || raw.toLowerCase() === "construction app") return DEFAULT_APP_NAME;
+  return raw;
+}
+
+function escapeHtml(value: string): string {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderEmailShell(input: { appName: string; badge: string; title: string; bodyHtml: string }): string {
+  const wordmark =
+    input.appName.toLowerCase() === "planohub.in" || input.appName.toLowerCase() === "planohub"
+      ? `<span style="font-size:22px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">Plan<span style="color:#A8AE8A;">O</span>Hub<span style="font-size:12px;font-weight:600;color:#A8AE8A;margin-left:1px;">.in</span></span>`
+      : `<span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">${escapeHtml(input.appName)}</span>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(input.title)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f1f5f9;padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#1e293b;padding:20px 28px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td align="left" style="vertical-align:middle;"><a href="${PLANOHUB_URL}" style="text-decoration:none;">${wordmark}</a></td>
+                  <td align="right" style="vertical-align:middle;"><span style="display:inline-block;background-color:rgba(249,115,22,0.18);border:1px solid rgba(249,115,22,0.45);color:#fdba74;font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;padding:5px 10px;border-radius:999px;">${escapeHtml(input.badge)}</span></td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr><td style="height:3px;background-color:#f97316;font-size:0;line-height:0;">&nbsp;</td></tr>
+          <tr>
+            <td style="padding:30px 28px 20px;">
+              <h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;font-weight:800;color:#1e293b;">${escapeHtml(input.title)}</h1>
+              ${input.bodyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 28px 26px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #f97316;border-radius:8px;">
+                <tr>
+                  <td style="padding:14px 16px;">
+                    <div style="font-size:12px;font-weight:800;color:#9a3412;margin-bottom:4px;">All Your Building Material Needs</div>
+                    <div style="font-size:13px;line-height:1.5;color:#475569;">
+                      Looking to source cement, TMT steel, bricks, tiles, paints, plumbing, or electrical supplies? Visit
+                      <a href="${BUILDOHUB_URL}" style="color:#ea580c;font-weight:700;text-decoration:underline;">${BUILDOHUB_URL}</a>
+                      for reliable pricing and procurement for your projects.
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;">
+              <div style="font-size:12px;font-weight:700;color:#1e293b;margin-bottom:6px;">${escapeHtml(input.appName)} &middot; <span style="font-weight:500;color:#64748b;">DXF Geometry &middot; Validated BOQs &middot; Tamil Nadu Market Rates</span></div>
+              <div style="font-size:11px;color:#64748b;">
+                <a href="${PLANOHUB_URL}" style="color:#475569;text-decoration:none;font-weight:600;">Planohub.in</a> &nbsp;&bull;&nbsp;
+                <a href="${BUILDOHUB_URL}" style="color:#ea580c;text-decoration:none;font-weight:600;">Buildohub.in</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 type InviteEmailInput = {
   to: string;
   inviteLink: string;
@@ -56,7 +143,10 @@ async function sendViaBrevoApi(options: {
   const body = {
     sender: {
       email: options.fromEmail,
-      name: options.fromName || process.env.APP_NAME || "Construction App",
+      name:
+        options.fromName && options.fromName.trim().toLowerCase() !== "construction app"
+          ? options.fromName
+          : resolveAppName(),
     },
     to: [{ email: options.to }],
     subject: options.subject,
@@ -220,41 +310,57 @@ function getTransporter(): nodemailer.Transporter | null {
 
 export async function sendInviteEmail(input: InviteEmailInput): Promise<boolean> {
   const tx = getTransporter();
-  const appName = process.env.APP_NAME || "Construction App";
+  const appName = resolveAppName();
   const fromRaw =
     process.env.SMTP_FROM ||
     process.env.BREVO_SMTP_FROM ||
     process.env.SMTP_USER ||
     process.env.BREVO_SMTP_LOGIN ||
-    "no-reply@example.com";
+    "noreply@planohub.in";
   const parsedFrom = parseFromAddress(fromRaw);
-  const from = parsedFrom.email ? fromRaw : "no-reply@example.com";
+  const fromEmail = parsedFrom.email || "noreply@planohub.in";
+  const fromName =
+    parsedFrom.name && parsedFrom.name.trim().toLowerCase() !== "construction app"
+      ? parsedFrom.name
+      : appName;
+  const from = `${fromName} <${fromEmail}>`;
   const roleLabel = input.inviteeRole === "builder" ? "Builder" : "Architect Team";
   const invitedBy = input.invitedByEmail ? ` from ${input.invitedByEmail}` : "";
+  const safeLink = escapeHtml(input.inviteLink);
 
-  const subject = `${appName}: ${roleLabel} invite`;
+  const subject = `${appName}: ${roleLabel} invitation`;
   const text = [
-    `You have been invited as ${roleLabel}${invitedBy}.`,
+    "Hello,",
     "",
-    "Use the link below to sign up and accept your invite:",
+    `You have been invited to join ${appName} as ${roleLabel}${invitedBy}.`,
+    "",
+    "Use the link below to accept your invitation and get started:",
     input.inviteLink,
     "",
-    "This invite expires in 7 days.",
+    "This invitation expires in 7 days.",
+    "",
+    `For all your building material needs, visit: ${BUILDOHUB_URL}`,
+    "",
+    `— ${appName}`,
   ].join("\n");
 
-  const html = `
-    <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #0f172a;">
-      <h2 style="margin: 0 0 12px;">${appName} Invite</h2>
-      <p>You have been invited as <strong>${roleLabel}</strong>${invitedBy}.</p>
-      <p>Click the button below to sign up and accept your invite:</p>
-      <p style="margin: 20px 0;">
-        <a href="${input.inviteLink}" style="background:#0f766e;color:#fff;padding:10px 14px;border-radius:6px;text-decoration:none;display:inline-block;">Accept Invite</a>
-      </p>
-      <p>If the button doesn't work, use this link:</p>
-      <p><a href="${input.inviteLink}">${input.inviteLink}</a></p>
-      <p style="color:#64748b;">This invite expires in 7 days.</p>
-    </div>
-  `;
+  const html = renderEmailShell({
+    appName,
+    badge: `${roleLabel} Invite`,
+    title: `You're Invited to ${appName}`,
+    bodyHtml: `
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">Hello, you have been invited to collaborate on <strong>${escapeHtml(appName)}</strong> as <strong>${escapeHtml(roleLabel)}</strong>${input.invitedByEmail ? ` by <strong>${escapeHtml(input.invitedByEmail)}</strong>` : ""}.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0;">
+        <tr>
+          <td align="center" style="border-radius:8px;background-color:#f97316;">
+            <a href="${safeLink}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px;">Accept Invitation</a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:14px 0 4px;font-size:12px;color:#64748b;">If the button doesn&rsquo;t work, copy and paste this link:</p>
+      <p style="margin:0 0 12px;font-size:12px;word-break:break-all;"><a href="${safeLink}" style="color:#2563eb;text-decoration:underline;">${safeLink}</a></p>
+      <p style="margin:0;font-size:12px;color:#64748b;">This invitation expires in 7 days.</p>`,
+  });
 
   if (hasBrevoApiConfigured()) {
     const sentViaApi = await sendViaBrevoApi({
@@ -325,33 +431,43 @@ type OtpEmailInput = {
 
 export async function sendOtpEmail(input: OtpEmailInput): Promise<void> {
   const tx = getTransporter();
-  const appName = process.env.APP_NAME || "Construction App";
+  const appName = resolveAppName();
   const fromRaw =
     process.env.SMTP_FROM ||
     process.env.BREVO_SMTP_FROM ||
     process.env.SMTP_USER ||
     process.env.BREVO_SMTP_LOGIN ||
-    "no-reply@example.com";
+    "noreply@planohub.in";
   const parsedFrom = parseFromAddress(fromRaw);
-  const from = parsedFrom.email ? fromRaw : "no-reply@example.com";
+  const fromEmail = parsedFrom.email || "noreply@planohub.in";
+  const fromName =
+    parsedFrom.name && parsedFrom.name.trim().toLowerCase() !== "construction app"
+      ? parsedFrom.name
+      : appName;
+  const from = `${fromName} <${fromEmail}>`;
 
   const subject = `${appName}: Your verification code`;
   const text = [
     `Your ${appName} verification code is: ${input.otp}`,
     "",
     "This code expires in 10 minutes. Do not share it with anyone.",
+    "",
+    `For all your building material needs, visit: ${BUILDOHUB_URL}`,
+    "",
+    `— ${appName}`,
   ].join("\n");
 
-  const html = `
-    <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #0f172a;">
-      <h2 style="margin: 0 0 12px;">${appName} — Email Verification</h2>
-      <p>Use the code below to complete your registration:</p>
-      <p style="font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #0f766e; margin: 20px 0;">
-        ${input.otp}
-      </p>
-      <p style="color:#64748b;">This code expires in <strong>10 minutes</strong>. Do not share it with anyone.</p>
-    </div>
-  `;
+  const html = renderEmailShell({
+    appName,
+    badge: "Verification Code",
+    title: "Verify Your Email Address",
+    bodyHtml: `
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">Use the verification code below to verify your email on <strong>${escapeHtml(appName)}</strong>:</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f8fafc;border:2px dashed #A8AE8A;border-radius:10px;margin:0 0 18px;">
+        <tr><td align="center" style="padding:18px 16px;"><div style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:34px;font-weight:800;letter-spacing:8px;color:#1e293b;">${escapeHtml(input.otp)}</div></td></tr>
+      </table>
+      <p style="margin:0;font-size:13px;color:#64748b;">This code expires in <strong>10 minutes</strong>. Do not share it with anyone.</p>`,
+  });
 
   if (hasBrevoApiConfigured()) {
     const sentViaApi = await sendViaBrevoApi({
