@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { BookOpen, Layers, Ruler, Search, ShieldCheck } from 'lucide-react'
+import { Layers, Ruler, Search, ShieldCheck } from 'lucide-react'
 import ElevationSectionView from '../../../components/ElevationSectionView.jsx'
 import {
   BUILDING_USAGES,
@@ -174,7 +174,6 @@ export function StructureTabPanel({
   onChangeStructure,
   structuralDesign,
   structuralSchedules,
-  onOpenISCodes,
 }) {
   const s = structure
   const disabled = !s.autoEnabled
@@ -199,9 +198,6 @@ export function StructureTabPanel({
               ? 'Mode: Auto Structural Disabled — Footings, Columns, Beams & RCC Excluded'
               : `Mode: ${d.strategyLabel}`}
           </span>
-          <button type="button" onClick={onOpenISCodes} className="posh-btn-ghost text-xs">
-            <BookOpen size={12} /> View Complete IS Code Catalog
-          </button>
         </div>
       </div>
 

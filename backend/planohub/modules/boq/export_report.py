@@ -253,21 +253,6 @@ def generate_boq_studio_excel(payload: dict[str, Any]) -> tuple[bytes, str]:
             ws_sc.append(["Slab", sl.get("mark", ""), f"{sl.get('thicknessMm', 0)} mm", f"{sl.get('areaM2', 0)} m2", float(sl.get("rccM3") or 0)])
         _autofit(ws_sc, [16, 18, 26, 22, 18])
 
-    # Sheet 10: IS Codes & Calculation Basis
-    is_codes = payload.get("isCodes") or []
-    calc_basis = payload.get("calculationBasis") or []
-    if is_codes or calc_basis:
-        ws_is = wb.create_sheet("IS Codes & Basis")
-        ws_is.append(["Category / Topic", "Code / Parameter", "Title / Calculation Basis"])
-        for c in ws_is[1]:
-            c.fill = SLATE_FILL
-            c.font = HEADER_FONT
-        for row in is_codes:
-            ws_is.append([row.get("cat", ""), row.get("code", ""), row.get("title", "")])
-        for b in calc_basis:
-            ws_is.append(["Calculation Basis", b.get("topic", ""), b.get("rule", "")])
-        _autofit(ws_is, [34, 24, 72])
-
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue(), f"{safe_filename(project_name)}.xlsx"
@@ -407,27 +392,6 @@ def generate_boq_studio_pdf(payload: dict[str, Any]) -> tuple[bytes, str]:
             page.insert_text((margin + 380, y + 8), trace[:55], fontsize=6.5, fontname="helv", color=(0.01, 0.42, 0.72))
             page.insert_text((margin + 680, y + 8), f"{float(row.get('qty') or 0):,.2f} {row.get('unit', '')}", fontsize=6.5, fontname="hebo", color=(0.12, 0.16, 0.23))
             y += 12
-
-    # IS Codes & Calculation Basis page
-    is_codes = payload.get("isCodes") or []
-    calc_basis = payload.get("calculationBasis") or []
-    if is_codes or calc_basis:
-        page, y = new_page("IS Codes & Calculation Basis Reference")
-        for row in is_codes:
-            if y > page_h - 36:
-                page, y = new_page("IS Codes Reference (continued)")
-            page.insert_text((margin + 4, y + 8), str(row.get("code") or ""), fontsize=6.8, fontname="hebo", color=(0.76, 0.25, 0.05))
-            page.insert_text((margin + 135, y + 8), str(row.get("title") or "")[:95], fontsize=6.8, fontname="helv", color=(0.12, 0.16, 0.23))
-            y += 11
-        y += 6
-        for b in calc_basis:
-            rule_lines = textwrap.wrap(f"{b.get('topic', '')}: {b.get('rule', '')}", width=122) or [""]
-            if y + len(rule_lines) * 10 > page_h - 36:
-                page, y = new_page("Calculation Basis & Assumptions (continued)")
-            for rl in rule_lines:
-                page.insert_text((margin + 4, y + 8), rl, fontsize=6.6, fontname="helv", color=(0.28, 0.33, 0.41))
-                y += 9.5
-            y += 2
 
     total_pages = len(doc)
     for idx, p in enumerate(doc, start=1):

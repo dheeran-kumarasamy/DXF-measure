@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
-  BookOpen,
   Building2,
   CheckCircle2,
   FileUp,
@@ -26,7 +25,6 @@ import PushToBoqPanel from '../../bridge/PushToBoqPanel.jsx'
 import ManualRoomBuilderPanel from '../../components/boq-studio/ManualRoomBuilderPanel.jsx'
 import BoqStudioWizard from '../../components/boq-studio/BoqStudioWizard.jsx'
 import FinalBoqDashboard from '../../components/boq-studio/FinalBoqDashboard.jsx'
-import ISCodesModal from '../../components/boq-studio/ISCodesModal.jsx'
 import {
   LayersTabPanel,
   LevelsTabPanel,
@@ -134,7 +132,6 @@ export default function ArchitectDxfTakeoffPage({
   const [layerRoles, setLayerRoles] = useState({})
   const [highlightedLayer, setHighlightedLayer] = useState('')
   const [structure, setStructure] = useState(() => createDefaultStructureConfig())
-  const [showISCodes, setShowISCodes] = useState(false)
   const [customFloors, setCustomFloors] = useState([])
   const [floorLabelOverrides, setFloorLabelOverrides] = useState({})
   const [renamingFloorKey, setRenamingFloorKey] = useState('')
@@ -703,9 +700,6 @@ export default function ArchitectDxfTakeoffPage({
 
           {allowBoqGeneration ? (
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setShowISCodes(true)} className="posh-btn-ghost text-xs">
-                <BookOpen size={13} /> IS Codes &amp; Basis
-              </button>
               {anyFloorReady && viewMode === 'workspace' && (
                 <button
                   type="button"
@@ -837,7 +831,6 @@ export default function ArchitectDxfTakeoffPage({
           setRowOverrides={setRowOverrides}
           onBackToWorkspace={() => setViewMode('workspace')}
           onOpenStep={(stepNum) => handleLaunchWizard(stepNum, true)}
-          onOpenISCodes={() => setShowISCodes(true)}
           layerRoles={layerRoles}
           onBoqPublished={(res) => {
             setGeneratedBoq(res)
@@ -1158,7 +1151,6 @@ export default function ArchitectDxfTakeoffPage({
                 onChangeStructure={setStructure}
                 structuralDesign={liveStructuralDesign}
                 structuralSchedules={boqStudioReport?.structuralSchedules}
-                onOpenISCodes={() => setShowISCodes(true)}
               />
             )}
           </section>
@@ -1306,11 +1298,6 @@ export default function ArchitectDxfTakeoffPage({
             />
           ) : null}
         </>
-      )}
-
-      {/* IS Codes & Basis Modal */}
-      {allowBoqGeneration && (
-        <ISCodesModal open={showISCodes} onClose={() => setShowISCodes(false)} />
       )}
 
       {/* 5-Step Guided BOQ Configuration Wizard */}

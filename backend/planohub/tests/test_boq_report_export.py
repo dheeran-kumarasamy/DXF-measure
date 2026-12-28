@@ -87,8 +87,9 @@ def test_generate_boq_studio_excel():
     assert set([
         "Summary", "Final BOQ", "Bill of Materials", "Floor-wise Abstract",
         "Specs & Brands", "Opening Schedule", "Detailed Estimate",
-        "Levels & Structure", "Structural Schedule", "IS Codes & Basis",
+        "Levels & Structure", "Structural Schedule",
     ]).issubset(set(wb.sheetnames))
+    assert "IS Codes & Basis" not in wb.sheetnames
 
 
 def test_generate_boq_studio_pdf():
@@ -101,4 +102,5 @@ def test_generate_boq_studio_pdf():
     assert "Test Residence" in full_text
     assert "Grand Total" in full_text
     assert "UltraTech" in full_text
+    assert "IS Codes & Calculation Basis" not in full_text
     doc.close()

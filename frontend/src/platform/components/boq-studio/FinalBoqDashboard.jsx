@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
-  BookOpen,
   Box,
   Calculator,
   CheckCircle2,
@@ -24,8 +23,6 @@ import TableWrapper from '../TableWrapper'
 import PlanView from '../../../components/PlanView.jsx'
 import Building3DView from '../../../components/Building3DView.jsx'
 import {
-  CALCULATION_BASIS_ITEMS,
-  IS_CODE_CATALOG,
   convertQtyFromDisplayToMetric,
   convertQtyToDisplay,
   convertRateFromDisplayToMetric,
@@ -61,7 +58,6 @@ export default function FinalBoqDashboard({
   setRowOverrides,
   onBackToWorkspace,
   onOpenStep,
-  onOpenISCodes,
   layerRoles = {},
   onBoqPublished,
 }) {
@@ -127,8 +123,6 @@ export default function FinalBoqDashboard({
       levels: report.levels || null,
       structuralDesign: report.structuralDesign || null,
       structuralSchedules: report.structuralSchedules || null,
-      isCodes: IS_CODE_CATALOG,
-      calculationBasis: CALCULATION_BASIS_ITEMS,
       materialSpecification: guidance.materialSpecification,
       brandGuidance: guidance.brandGuidance,
     }
@@ -338,11 +332,6 @@ export default function FinalBoqDashboard({
             <button type="button" onClick={() => onOpenStep(5)} className="posh-btn-ghost text-xs">
               <IndianRupee size={12} /> Basic Costs
             </button>
-            {onOpenISCodes && (
-              <button type="button" onClick={onOpenISCodes} className="posh-btn-ghost text-xs">
-                <BookOpen size={12} /> IS Codes &amp; Basis
-              </button>
-            )}
           </div>
         </div>
 
