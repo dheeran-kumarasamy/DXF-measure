@@ -214,7 +214,7 @@ export function PortalShell({
 
   const meta = PORTAL_META[portal];
   const groups = navGroups || DEFAULT_NAV_GROUPS[portal];
-  const canCollapseSidebar = portal === "architect" || portal === "builder";
+  const canCollapseSidebar = portal === "architect" || portal === "builder" || portal === "admin";
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("planohub:sidebar-collapsed") === "1";
@@ -528,7 +528,7 @@ export function PortalShell({
                   >
                     <PanelLeftOpen size={17} />
                   </button>
-                  <BrandLogo to="/" sizeClass="text-[22px]" />
+                  <BrandLogo to={portal === "admin" ? "/admin" : "/"} sizeClass="text-[22px]" />
                   {user ? (
                     <button
                       type="button"
