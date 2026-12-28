@@ -4,6 +4,7 @@ import {
   buildPlanFromManualRooms,
   collectAllRooms,
   computeActiveFinishKeys,
+  computeBeamFramingFromColumns,
   computeStudioBoqReport,
   computeStructuralDesign,
   computeTankSizing,
@@ -23,7 +24,9 @@ import {
   formatGlassSpec,
   getActiveBrandCategories,
   getCompositeRatePreview,
+  getFloorsMissingColumns,
   seedOpeningSchedule,
+  summarizeFloorGeometry,
   toPlanohubBoqItems,
 } from '../src/platform/bridge/boqStudioEngine.js'
 
@@ -63,12 +66,22 @@ test('new floors default to hasStaircase=false (no carry-over bleed)', () => {
   assert.equal(createDefaultFloorMeta({ label: 'Terrace' }, 2).isTerrace, true)
 })
 
-test('manual room packing creates valid PlanView & 3D bounds', () => {
-  const plan = buildPlanFromManualRooms(ROOMS.floor_0, FLOOR_META.floor_0, 'Ground Floor')
-  assert.ok(plan.plan.bounds.maxx > 0)
-  assert.ok(plan.plan.bounds.maxy > 0)
-  assert.equal(plan.rooms.length, 3)
-  assert.ok(plan.columns[0].instances.length >= 4)
+test('manual room packing creates valid PlanView & 3D bounds with ZERO autonomous columns', () => {
+  const planNoCols = buildPlanFromManualRooms(ROOMS.floor_0, FLOOR_META.floor_0, 'Ground Floor')
+  assert.ok(planNoCols.plan.bounds.maxx > 0)
+  assert.ok(planNoCols.plan.bounds.maxy > 0)
+  assert.equal(planNoCols.rooms.length, 3)
+  assert.equal(planNoCols.columns.length, 0)
+  assert.equal(planNoCols.plan.columns.length, 0)
+
+  const explicitCols = [
+    { id: 'c1', label: 'C1', xM: 0, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c2', label: 'C2', xM: 4.5, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c3', label: 'C3', xM: 0, yM: 3.6, widthMm: 230, depthMm: 230 },
+    { id: 'c4', label: 'C4', xM: 4.5, yM: 3.6, widthMm: 230, depthMm: 230 },
+  ]
+  const planWithCols = buildPlanFromManualRooms(ROOMS.floor_0, FLOOR_META.floor_0, 'Ground Floor', explicitCols)
+  assert.equal(planWithCols.columns[0].instances.length, 4)
 })
 
 test('tank sizing excludes Terrace floor from occupancy', () => {
@@ -83,9 +96,23 @@ test('tank sizing excludes Terrace floor from occupancy', () => {
 })
 
 test('report includes putty, paint, kitchen wall tile, kitchen platform, full BOM & zero terrace bleed', () => {
+  const explicitCols = {
+    floor_0: [
+      { id: 'c1', label: 'C1', xM: 0, yM: 0, widthMm: 230, depthMm: 230 },
+      { id: 'c2', label: 'C2', xM: 4.5, yM: 0, widthMm: 230, depthMm: 230 },
+      { id: 'c3', label: 'C3', xM: 9.0, yM: 0, widthMm: 230, depthMm: 230 },
+      { id: 'c4', label: 'C4', xM: 0, yM: 4.0, widthMm: 230, depthMm: 230 },
+      { id: 'c5', label: 'C5', xM: 4.5, yM: 4.0, widthMm: 230, depthMm: 230 },
+      { id: 'c6', label: 'C6', xM: 9.0, yM: 4.0, widthMm: 230, depthMm: 230 },
+    ],
+    floor_1: [
+      { id: 'c1', label: 'C1', xM: 0, yM: 0, widthMm: 230, depthMm: 230 },
+      { id: 'c2', label: 'C2', xM: 4.5, yM: 0, widthMm: 230, depthMm: 230 },
+    ],
+  }
   const analyses = {
-    floor_0: { combined: buildPlanFromManualRooms(ROOMS.floor_0, FLOOR_META.floor_0, 'Ground Floor') },
-    floor_1: { combined: buildPlanFromManualRooms(ROOMS.floor_1, FLOOR_META.floor_1, 'First Floor') },
+    floor_0: { combined: buildPlanFromManualRooms(ROOMS.floor_0, FLOOR_META.floor_0, 'Ground Floor', explicitCols.floor_0) },
+    floor_1: { combined: buildPlanFromManualRooms(ROOMS.floor_1, FLOOR_META.floor_1, 'First Floor', explicitCols.floor_1) },
     floor_2: { combined: buildPlanFromManualRooms(ROOMS.floor_2, FLOOR_META.floor_2, 'Second Floor') },
   }
   const allRooms = collectAllRooms(FLOORS, FLOOR_META, ROOMS)
@@ -97,6 +124,7 @@ test('report includes putty, paint, kitchen wall tile, kitchen platform, full BO
     floorMetaMap: FLOOR_META,
     floorAnalysesMap: analyses,
     manualRoomsMap: ROOMS,
+    manualColumnsMap: explicitCols,
     openings,
     tanks: createDefaultTankConfig(sizing),
     specs: createDefaultSpecs(allRooms),
@@ -288,7 +316,13 @@ test('Structure differentiates Isolated / Raft / Pile, respects autoEnabled=fals
       { id: 'p1', name: 'Lap Pool', type: 'Swimming Pool', lengthM: 4, widthM: 2.5 },
     ],
   }
-  const analyses = { floor_0: { combined: buildPlanFromManualRooms(roomsWithSite.floor_0, FLOOR_META.floor_0, 'Ground Floor') } }
+  const manCols0 = [
+    { id: 'c1', label: 'C1', xM: 0, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c2', label: 'C2', xM: 4.5, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c3', label: 'C3', xM: 0, yM: 4.0, widthMm: 230, depthMm: 230 },
+    { id: 'c4', label: 'C4', xM: 4.5, yM: 4.0, widthMm: 230, depthMm: 230 },
+  ]
+  const analyses = { floor_0: { combined: buildPlanFromManualRooms(roomsWithSite.floor_0, FLOOR_META.floor_0, 'Ground Floor', manCols0) } }
   const allRooms = collectAllRooms([FLOORS[0]], FLOOR_META, roomsWithSite)
   const ops = seedOpeningSchedule([FLOORS[0]], FLOOR_META, analyses, roomsWithSite)
   assert.ok(ops.some((o) => o.label === 'Toilet Door'))
@@ -301,6 +335,7 @@ test('Structure differentiates Isolated / Raft / Pile, respects autoEnabled=fals
     floorMetaMap: FLOOR_META,
     floorAnalysesMap: analyses,
     manualRoomsMap: roomsWithSite,
+    manualColumnsMap: { floor_0: manCols0 },
     levels: lv,
     structure: { ...createDefaultStructureConfig(), foundationType: 'Pile Foundation', seismicZone: 'Zone V', concreteGrade: 'M30' },
     openings: ops,
@@ -428,4 +463,185 @@ test('classifyLayerName handles A-INTERNAL and DXF closed polylines, gate BOQ, s
   assert.ok(report.items.some((i) => i.slNo === 'DW1'))
   assert.ok(report.items.some((i) => i.slNo === 'LS1'))
   assert.ok(report.items.some((i) => i.slNo === 'PB1'))
+})
+
+test('zero-column DXF reports colCount=0 and IS 456 beam framing derives span-based plinth, roof & lintel depths', () => {
+  const zeroColDxf = {
+    file: 'no-cols.dxf',
+    wall_height_mm: 3050,
+    walls: [{ material: 'Brick', thickness_mm: 230, runs: [{ layer: 'A-WALL', net_length_mm: 20000, thickness_mm: 230 }] }],
+    columns: [],
+    openings: [],
+    plan: { bounds: { minx: 0, miny: 0, maxx: 6000, maxy: 5000 }, segments: [], walls: [], columns: [], openings: [] },
+  }
+  const g0 = summarizeFloorGeometry(zeroColDxf, [], FLOOR_META.floor_0, {}, [])
+  assert.equal(g0.colCount, 0)
+  const missing = getFloorsMissingColumns([FLOORS[0]], FLOOR_META, { floor_0: { combined: zeroColDxf } }, {}, {}, {})
+  assert.equal(missing.length, 1)
+  assert.equal(missing[0].key, 'floor_0')
+
+  // Adding explicit manual columns unblocks missing-column gate
+  const explicitCols = [
+    { id: 'c1', label: 'C1', xM: 0, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c2', label: 'C2', xM: 4.5, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c3', label: 'C3', xM: 9.0, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c4', label: 'C4', xM: 0, yM: 3.6, widthMm: 230, depthMm: 230 },
+    { id: 'c5', label: 'C5', xM: 4.5, yM: 3.6, widthMm: 230, depthMm: 230 },
+    { id: 'c6', label: 'C6', xM: 9.0, yM: 3.6, widthMm: 230, depthMm: 230 },
+  ]
+  const missingAfter = getFloorsMissingColumns([FLOORS[0]], FLOOR_META, { floor_0: { combined: zeroColDxf } }, {}, { floor_0: explicitCols }, {})
+  assert.equal(missingAfter.length, 0)
+
+  // Verify IS 456:2000 span-based beam depths (rounded up to 25 mm):
+  // Horizontal row of 3 cols (4.5 m spans) => continuous => 4500/15 + 50 = 350 mm
+  // Vertical col pair (3.6 m span) => simply supported => 3600/12 + 50 = 350 mm
+  const framing = computeBeamFramingFromColumns({
+    columns: explicitCols.map((c) => ({ x: c.xM * 1000, y: c.yM * 1000, w: c.widthMm, h: c.depthMm, id: c.label })),
+    openings: [
+      { id: 'o1', label: 'Window', widthM: 1.5, count: 2 },
+      { id: 'o2', label: 'Wide Opening', widthM: 2.7, count: 1 },
+    ],
+    extWallMm: 230,
+  })
+  assert.equal(framing.roofBeams.length, 7) // 4 horizontal + 3 vertical
+  assert.equal(framing.plinthBeams.length, 7)
+  const horizBeam = framing.roofBeams.find((b) => b.gridAxis === 'X')
+  assert.equal(horizBeam.isContinuous, true)
+  assert.equal(horizBeam.depthMm, 350) // 4500/15 + 50 = 350
+  const vertBeam = framing.roofBeams.find((b) => b.gridAxis === 'Y')
+  assert.equal(vertBeam.isContinuous, false)
+  assert.equal(vertBeam.depthMm, 350) // 3600/12 + 50 = 350
+  const plinthHoriz = framing.plinthBeams.find((b) => b.gridAxis === 'X')
+  assert.equal(plinthHoriz.depthMm, 300) // max(300, 4500/15=300) = 300
+  const winLint = framing.lintelBeams.find((l) => l.label === 'Window')
+  assert.equal(winLint.depthMm, 150) // max(150, 1500/12=125)
+  const wideLint = framing.lintelBeams.find((l) => l.label === 'Wide Opening')
+  assert.equal(wideLint.depthMm, 225) // ceil(2700/12 / 25)*25 = 225 mm!
+  // Labels must NEVER expose auto-calculated depth when no override is set
+  assert.equal(horizBeam.hasDepthOverride, false)
+  assert.equal(horizBeam.label, horizBeam.id)
+})
+
+test('beam overrides, multi-flag drawn members (with masonry + plastering), and auto-depth UI suppression work end-to-end', () => {
+  const cols = [
+    { id: 'c1', label: 'C1', xM: 0, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c2', label: 'C2', xM: 4.5, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c3', label: 'C3', xM: 0, yM: 3.6, widthMm: 230, depthMm: 230 },
+    { id: 'c4', label: 'C4', xM: 4.5, yM: 3.6, widthMm: 230, depthMm: 230 },
+  ]
+  const dxfWithWall = {
+    file: 'wall-override.dxf',
+    wall_height_mm: 3050,
+    walls: [
+      {
+        material: 'External Brick',
+        thickness_mm: 230,
+        runs: [
+          { id: 'R1', x1: 0, y1: 0, x2: 4500, y2: 0, layer: 'A-WALL', thickness_mm: 230, net_length_mm: 4500 },
+          { id: 'R2', x1: 0, y1: 3600, x2: 4500, y2: 3600, layer: 'A-WALL', thickness_mm: 230, net_length_mm: 4500 },
+          { id: 'R3', x1: 0, y1: 0, x2: 0, y2: 3600, layer: 'A-WALL', thickness_mm: 230, net_length_mm: 3600 },
+          { id: 'R4', x1: 4500, y1: 0, x2: 4500, y2: 3600, layer: 'A-WALL', thickness_mm: 230, net_length_mm: 3600 },
+        ],
+      },
+    ],
+    columns: [{ count: 4, instances: cols.map((c) => ({ id: c.label, x: c.xM * 1000, y: c.yM * 1000, w: c.widthMm, h: c.depthMm })) }],
+    openings: [],
+    plan: {
+      bounds: { minx: 0, miny: 0, maxx: 4500, maxy: 3600 },
+      segments: [],
+      walls: [],
+      columns: [],
+      openings: [],
+    },
+  }
+  const analyses = { floor_0: { combined: dxfWithWall } }
+  const ops = [{ id: 'op1', floorKey: 'floor_0', type: 'window', label: 'W1', widthM: 1.5, heightM: 1.2, count: 1, x: 2250, y: 0 }]
+
+  // Baseline report WITHOUT overrides — must NOT leak auto depths or IS 456!
+  const baseReport = computeStudioBoqReport({
+    projectName: 'No Override Check',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: {},
+    manualColumnsMap: { floor_0: cols },
+    openings: ops,
+    tanks: createDefaultTankConfig(computeTankSizing([FLOORS[0]], FLOOR_META, analyses, {})),
+    specs: createDefaultSpecs([]),
+    brands: createDefaultBrands(),
+    finishCosts: createDefaultFinishCosts(),
+  })
+  for (const slNo of ['3c', '3f', '3h']) {
+    const row = baseReport.items.find((i) => i.slNo === slNo)
+    assert.ok(row, `expected ${slNo}`)
+    assert.equal(/IS 456/i.test(row.description), false)
+    assert.equal(/IS 456/i.test(row.formulaTrace), false)
+    assert.equal(/\d+\s*mm/i.test(row.description), false, `${slNo} must not expose auto depth mm: ${row.description}`)
+    assert.equal(row.hM, null)
+  }
+  for (const schedRow of baseReport.structuralSchedules.beams) {
+    assert.equal(/\d+×\d+|\d+\s*mm/i.test(schedRow.size), false, `schedule must not leak auto depth: ${schedRow.size}`)
+  }
+
+  // With wall override on R1 (450 roof, 400 plinth, 200 lintel) AND a 4m multi-flag drawn line!
+  const drawnMember = {
+    id: 'MM-1',
+    x1: 0,
+    y1: 1800,
+    x2: 4000,
+    y2: 1800,
+    roofBeam: true,
+    plinthBeam: true,
+    lintelBeam: true,
+    wall: true,
+    roofDepthMm: 500,
+    plinthDepthMm: 400,
+    lintelDepthMm: '',
+    beamWidthMm: 230,
+    wallThicknessMm: 230,
+    wallKind: 'external',
+  }
+  const ovReport = computeStudioBoqReport({
+    projectName: 'Override & Drawn Member Check',
+    floorList: [FLOORS[0]],
+    floorMetaMap: FLOOR_META,
+    floorAnalysesMap: analyses,
+    manualRoomsMap: {},
+    manualColumnsMap: { floor_0: cols },
+    beamOverridesMap: { floor_0: { 'wall:R1': { roofDepthMm: 450, plinthDepthMm: 400, lintelDepthMm: 200 } } },
+    manualMembersMap: { floor_0: [drawnMember] },
+    openings: ops,
+    tanks: createDefaultTankConfig(computeTankSizing([FLOORS[0]], FLOOR_META, analyses, {})),
+    specs: createDefaultSpecs([]),
+    brands: createDefaultBrands(),
+    finishCosts: createDefaultFinishCosts(),
+  })
+
+  // Beam override applied & user override depths shown
+  const ovRb = ovReport.beamFramingByFloor.floor_0.roofBeams.find((b) => b.y1 === 0 && b.y2 === 0 && !b.isManual)
+  assert.equal(ovRb.hasDepthOverride, true)
+  assert.equal(ovRb.depthMm, 450)
+  assert.equal(ovRb.label, `${ovRb.id} · 450 mm`)
+
+  const ovPb = ovReport.beamFramingByFloor.floor_0.plinthBeams.find((b) => b.y1 === 0 && b.y2 === 0 && !b.isManual)
+  assert.equal(ovPb.depthMm, 400)
+
+  const ovLint = ovReport.beamFramingByFloor.floor_0.lintelBeams.find((l) => l.openingId === 'op1')
+  assert.equal(ovLint.hasDepthOverride, true)
+  assert.equal(ovLint.depthMm, 200)
+
+  // Drawn line added manual roof, plinth, and lintel beams
+  assert.ok(ovReport.beamFramingByFloor.floor_0.roofBeams.some((b) => b.isManual && b.depthMm === 500))
+  assert.ok(ovReport.beamFramingByFloor.floor_0.plinthBeams.some((b) => b.isManual && b.depthMm === 400))
+  assert.ok(ovReport.beamFramingByFloor.floor_0.lintelBeams.some((l) => l.isManual && !l.hasDepthOverride))
+
+  // Quantities strictly increased for RCC beams, masonry (5a), AND wall plastering (6a)!
+  assert.ok(ovReport.items.find((i) => i.slNo === '3h').qtyMetric > baseReport.items.find((i) => i.slNo === '3h').qtyMetric)
+  assert.ok(ovReport.items.find((i) => i.slNo === '3c').qtyMetric > baseReport.items.find((i) => i.slNo === '3c').qtyMetric)
+  assert.ok(ovReport.items.find((i) => i.slNo === '3f').qtyMetric > baseReport.items.find((i) => i.slNo === '3f').qtyMetric)
+  assert.ok(ovReport.items.find((i) => i.slNo === '5a').qtyMetric > baseReport.items.find((i) => i.slNo === '5a').qtyMetric)
+  assert.ok(ovReport.items.find((i) => i.slNo === '6a').qtyMetric > baseReport.items.find((i) => i.slNo === '6a').qtyMetric)
+  // User override depths appear explicitly in BOQ 3h description; auto lintel depth does NOT leak!
+  assert.ok(ovReport.items.find((i) => i.slNo === '3h').description.includes('450'))
+  assert.ok(ovReport.items.find((i) => i.slNo === '3h').description.includes('500'))
 })

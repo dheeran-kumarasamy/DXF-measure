@@ -10,9 +10,12 @@ import {
 export default function ManualRoomBuilderPanel({
   floorLabel,
   rooms = [],
+  columns = [],
   unitSystem = 'imperial_ftin',
   onAddRoom,
   onRemoveRoom,
+  onAddColumn,
+  onRemoveColumn,
 }) {
   const uid = useId()
   const [name, setName] = useState('')
@@ -24,6 +27,38 @@ export default function ManualRoomBuilderPanel({
   const [lenM, setLenM] = useState(3.66)
   const [widM, setWidM] = useState(3.05)
   const [error, setError] = useState('')
+
+  // Explicit Column Input State (no autonomous placement!)
+  const [colLabel, setColLabel] = useState('')
+  const [colXM, setColXM] = useState('0')
+  const [colYM, setColYM] = useState('0')
+  const [colWidthMm, setColWidthMm] = useState(230)
+  const [colDepthMm, setColDepthMm] = useState(230)
+  const [colError, setColError] = useState('')
+
+  function handleAddColumn(e) {
+    e.preventDefault()
+    const rawX = Number(colXM)
+    const rawY = Number(colYM)
+    if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) {
+      setColError('Enter valid numeric X and Y column coordinates.')
+      return
+    }
+    const xM = unitSystem === 'metric' ? rawX : rawX / M_TO_FT
+    const yM = unitSystem === 'metric' ? rawY : rawY / M_TO_FT
+    const wMm = Math.max(150, Math.round(Number(colWidthMm) || 230))
+    const dMm = Math.max(150, Math.round(Number(colDepthMm) || 230))
+    setColError('')
+    onAddColumn?.({
+      id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: colLabel.trim() || `C${columns.length + 1}`,
+      xM: Number(xM.toFixed(4)),
+      yM: Number(yM.toFixed(4)),
+      widthMm: wMm,
+      depthMm: dMm,
+    })
+    setColLabel('')
+  }
 
   function handleAdd(e) {
     e.preventDefault()
@@ -240,6 +275,64 @@ export default function ManualRoomBuilderPanel({
         <p className="text-[11px] text-[#94a3b8]">
           No rooms added on {floorLabel} yet. Add your first room above (length ≈ {(Number(lenM || 0) * M_TO_FT).toFixed(1)} ft).
         </p>
+      )}
+
+      {/* Explicit Column Placement (zero autonomous columns!) */}
+      {onAddColumn && (
+        <div className="space-y-2.5 border-t border-border pt-3">
+          <div>
+            <h4 className="text-xs font-bold text-[#1e293b]">
+              Explicit Columns — {floorLabel} ({columns.length})
+            </h4>
+            <p className="text-[11px] text-[#64748b]">
+              Columns are never placed automatically. Add exact column positions ({unitSystem === 'metric' ? 'm' : 'ft'}) to derive plinth beams, roof beams, footings &amp; BOQ.
+            </p>
+          </div>
+          <form onSubmit={handleAddColumn} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_0.9fr_0.9fr_0.8fr_0.8fr_auto] lg:items-end">
+            <div>
+              <label htmlFor={`${uid}-clbl`} className="mb-0.5 block text-[10px] font-semibold text-[#475569]">Label</label>
+              <input id={`${uid}-clbl`} type="text" value={colLabel} onChange={(e) => setColLabel(e.target.value)} placeholder={`C${columns.length + 1}`} className="w-full rounded-lg border border-border bg-white px-2 py-1 text-xs" />
+            </div>
+            <div>
+              <label htmlFor={`${uid}-cx`} className="mb-0.5 block text-[10px] font-semibold text-[#475569]">X ({unitSystem === 'metric' ? 'm' : 'ft'})</label>
+              <input id={`${uid}-cx`} type="number" step="any" value={colXM} onChange={(e) => setColXM(e.target.value)} className="num w-full rounded-lg border border-border bg-white px-2 py-1 text-xs" />
+            </div>
+            <div>
+              <label htmlFor={`${uid}-cy`} className="mb-0.5 block text-[10px] font-semibold text-[#475569]">Y ({unitSystem === 'metric' ? 'm' : 'ft'})</label>
+              <input id={`${uid}-cy`} type="number" step="any" value={colYM} onChange={(e) => setColYM(e.target.value)} className="num w-full rounded-lg border border-border bg-white px-2 py-1 text-xs" />
+            </div>
+            <div>
+              <label htmlFor={`${uid}-cw`} className="mb-0.5 block text-[10px] font-semibold text-[#475569]">Width (mm)</label>
+              <input id={`${uid}-cw`} type="number" min="150" step="25" value={colWidthMm} onChange={(e) => setColWidthMm(e.target.value)} className="num w-full rounded-lg border border-border bg-white px-2 py-1 text-xs" />
+            </div>
+            <div>
+              <label htmlFor={`${uid}-cd`} className="mb-0.5 block text-[10px] font-semibold text-[#475569]">Depth (mm)</label>
+              <input id={`${uid}-cd`} type="number" min="150" step="25" value={colDepthMm} onChange={(e) => setColDepthMm(e.target.value)} className="num w-full rounded-lg border border-border bg-white px-2 py-1 text-xs" />
+            </div>
+            <button type="submit" className="inline-flex min-h-[28px] items-center justify-center gap-1 rounded-lg bg-[#1e293b] px-3 py-1 text-xs font-bold text-white hover:bg-[#334155] whitespace-nowrap">
+              <Plus size={12} /> Add Column
+            </button>
+          </form>
+          {colError ? <p className="text-xs font-medium text-red-600">{colError}</p> : null}
+          {columns.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {columns.map((c) => (
+                <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-[11px] font-medium text-[#1e293b]">
+                  <span>
+                    <strong>{c.label}</strong> ({formatLengthMetricOrFtIn(c.xM, unitSystem)}, {formatLengthMetricOrFtIn(c.yM, unitSystem)}) · {c.widthMm}×{c.depthMm} mm
+                  </span>
+                  <button type="button" aria-label={`Remove ${c.label}`} onClick={() => onRemoveColumn?.(c.id)} className="rounded-full p-0.5 text-[#64748b] hover:bg-red-50 hover:text-red-600">
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[11px] text-amber-700 font-medium">
+              No explicit columns added yet — BOQ generation requires DXF columns or explicit columns added above.
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

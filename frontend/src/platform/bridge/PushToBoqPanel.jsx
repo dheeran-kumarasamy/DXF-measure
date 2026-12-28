@@ -663,7 +663,20 @@ export default function PushToBoqPanel({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                disabled={pushBusy || !selectedProjectId || mapped.items.length === 0}
+                disabled={
+                  pushBusy ||
+                  !selectedProjectId ||
+                  mapped.items.length === 0 ||
+                  ((result?.geometry?.columns || result?.columns || []).reduce(
+                    (s, c) => s + Number(c?.count || c?.instances?.length || 0),
+                    0,
+                  ) <= 0 &&
+                    !Object.values(floorTakeoffs || {}).some((entry) =>
+                      (entry?.combined?.geometry?.columns || entry?.combined?.columns || []).some(
+                        (c) => Number(c?.count || c?.instances?.length || 0) > 0,
+                      ),
+                    ))
+                }
                 onClick={handlePushBoq}
                 className="inline-flex items-center gap-2 rounded-md bg-blueprint px-3.5 py-2 text-xs font-semibold text-white hover:bg-blueprint/90 disabled:cursor-not-allowed disabled:opacity-50"
               >

@@ -208,20 +208,64 @@ export default function Building3DView({
           const y = c.cy ?? c.y ?? fb.miny
           faces.push(...makeBoxFaces(x - colW / 2, y - colD / 2, z0, x + colW / 2, y + colD / 2, z1, '#f97316', '#9a3412', 0.96, `Col ${c.id || ci + 1}`, 'frame'))
         })
-        const bw = lv.roofBeamWidthM * 1000
-        const bd = lv.roofBeamDepthM * 1000
-        const pbD = idx === 0 ? lv.plinthBeamDepthM * 1000 : bd
-        const bZ = idx === 0 ? z0 - pbD : z0 - slabThk - bd
-        faces.push(...makeBoxFaces(fb.minx, fb.miny - bw / 2, bZ, fb.maxx, fb.miny + bw / 2, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
-        faces.push(...makeBoxFaces(fb.minx, fb.maxy - bw / 2, bZ, fb.maxx, fb.maxy + bw / 2, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
-        faces.push(...makeBoxFaces(fb.minx - bw / 2, fb.miny, bZ, fb.minx + bw / 2, fb.maxy, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
-        faces.push(...makeBoxFaces(fb.maxx - bw / 2, fb.miny, bZ, fb.maxx + bw / 2, fb.maxy, idx === 0 ? z0 : z0 - slabThk, '#475569', stroke, 0.9, idx === 0 ? 'Plinth Beam' : 'Floor Beam', 'frame'))
+        const floorBeams = floor.beams || {}
+        const targetBeams = idx === 0
+          ? [...(floorBeams.plinthBeams || []), ...(floorBeams.roofBeams || [])]
+          : [...(floorBeams.roofBeams || [])]
+        const plinthCount = idx === 0 ? (floorBeams.plinthBeams || []).length : 0
+        targetBeams.forEach((bm, bi) => {
+          const isPlinth = bi < plinthCount
+          const bw = Math.max(150, Number(bm.widthMm || 230))
+          const bd = Math.max(200, Number(bm.depthMm || 300))
+          const xMin = Math.min(bm.x1, bm.x2)
+          const xMax = Math.max(bm.x1, bm.x2)
+          const yMin = Math.min(bm.y1, bm.y2)
+          const yMax = Math.max(bm.y1, bm.y2)
+          const isHoriz = (xMax - xMin) >= (yMax - yMin)
+          const bx0 = isHoriz ? xMin : xMin - bw / 2
+          const bx1 = isHoriz ? xMax : xMax + bw / 2
+          const by0 = isHoriz ? yMin - bw / 2 : yMin
+          const by1 = isHoriz ? yMax + bw / 2 : yMax
+          const bz1 = isPlinth ? z0 : z1
+          const bz0 = bz1 - bd
+          const hasDepthOv = Boolean(bm.hasDepthOverride)
+          const hasWidthOv = Boolean(bm.hasWidthOverride)
+          const ovText = hasDepthOv || hasWidthOv
+            ? ` [${[hasWidthOv ? `${bw}mm W` : '', hasDepthOv ? `${bd}mm D` : ''].filter(Boolean).join(' × ')}]`
+            : ''
+          faces.push(...makeBoxFaces(
+            bx0, by0, bz0, bx1, by1, bz1,
+            isPlinth ? '#334155' : '#475569', stroke, 0.92,
+            `${bm.id || 'Beam'}${ovText} (L=${bm.spanM || '?'} m${isPlinth ? ', Plinth' : ''})`,
+            'frame',
+          ))
+        })
       }
 
       // Stepped Walls (manual rooms OR actual DXF wall segments filtered by layerRoles!)
       const rooms = floor.rooms || []
       const floorWalls = Array.isArray(floor.walls) ? floor.walls : []
       if (vis.walls) {
+        const renderWallBox = (w, wi) => {
+          const layerName = w.layer || (w.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT')
+          const role = layerRoles[layerName] || (w.kind === 'internal' ? 'wall_int' : classifyLayerName(layerName))
+          if (role === 'ignore' || role === 'label') return
+          const isCompound = role === 'compound_wall'
+          const isInt = role === 'wall_int' || w.kind === 'internal'
+          const wt = Math.max(100, Number(w.thickness_mm || (isInt ? 115 : 230)))
+          const xMin = Math.min(w.x1, w.x2)
+          const xMax = Math.max(w.x1, w.x2)
+          const yMin = Math.min(w.y1, w.y2)
+          const yMax = Math.max(w.y1, w.y2)
+          const isHoriz = (xMax - xMin) >= (yMax - yMin)
+          const bx0 = isHoriz ? xMin : xMin - wt / 2
+          const bx1 = isHoriz ? xMax : xMax + wt / 2
+          const by0 = isHoriz ? yMin - wt / 2 : yMin
+          const by1 = isHoriz ? yMax + wt / 2 : yMax
+          const wTop = isCompound ? z0 + lv.compoundWallHeightM * 1000 : z1
+          const wCol = w.isManual ? '#93c5fd' : isCompound ? '#a16207' : isInt ? '#cbd5e1' : isTerrace ? '#fed7aa' : '#e2e8f0'
+          faces.push(...makeBoxFaces(bx0, by0, z0, bx1, by1, wTop, wCol, stroke, wallAlpha, `${w.id || `Wall ${wi + 1}`} (${w.isManual ? 'Drawn Wall' : layerName})`, isCompound ? 'site' : 'walls'))
+        }
         if (rooms.length > 0) {
           rooms.forEach((rm) => {
             if (SITE_ELEMENT_TYPES.has(rm.type)) return
@@ -232,27 +276,9 @@ export default function Building3DView({
             faces.push(...makeBoxFaces(rm.x, rm.y, z0, rm.x + wt, rm.y + rm.h, z1, wCol, stroke, wallAlpha, `${rm.name} Wall`, 'walls'))
             faces.push(...makeBoxFaces(rm.x + rm.w - wt, rm.y, z0, rm.x + rm.w, rm.y + rm.h, z1, wCol, stroke, wallAlpha, `${rm.name} Wall`, 'walls'))
           })
+          floorWalls.filter((w) => w.isManual).forEach(renderWallBox)
         } else if (floorWalls.length > 0) {
-          floorWalls.slice(0, 120).forEach((w, wi) => {
-            const layerName = w.layer || (w.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT')
-            const role = layerRoles[layerName] || (w.kind === 'internal' ? 'wall_int' : classifyLayerName(layerName))
-            if (role === 'ignore' || role === 'label') return
-            const isCompound = role === 'compound_wall'
-            const isInt = role === 'wall_int'
-            const wt = Math.max(100, Number(w.thickness_mm || (isInt ? 115 : 230)))
-            const xMin = Math.min(w.x1, w.x2)
-            const xMax = Math.max(w.x1, w.x2)
-            const yMin = Math.min(w.y1, w.y2)
-            const yMax = Math.max(w.y1, w.y2)
-            const isHoriz = (xMax - xMin) >= (yMax - yMin)
-            const bx0 = isHoriz ? xMin : xMin - wt / 2
-            const bx1 = isHoriz ? xMax : xMax + wt / 2
-            const by0 = isHoriz ? yMin - wt / 2 : yMin
-            const by1 = isHoriz ? yMax + wt / 2 : yMax
-            const wTop = isCompound ? z0 + lv.compoundWallHeightM * 1000 : z1
-            const wCol = isCompound ? '#a16207' : isInt ? '#cbd5e1' : isTerrace ? '#fed7aa' : '#e2e8f0'
-            faces.push(...makeBoxFaces(bx0, by0, z0, bx1, by1, wTop, wCol, stroke, wallAlpha, `${w.id || `Wall ${wi + 1}`} (${layerName})`, isCompound ? 'site' : 'walls'))
-          })
+          floorWalls.slice(0, 120).forEach(renderWallBox)
         } else {
           const wt = 230
           faces.push(...makeBoxFaces(fb.minx, fb.miny, z0, fb.maxx, fb.miny + wt, z1, '#e2e8f0', stroke, wallAlpha, `${floor.label} Wall`, 'walls'))

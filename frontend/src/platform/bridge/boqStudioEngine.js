@@ -9,7 +9,9 @@
 import {
   EXTENDED_ROOM_TYPES,
   SITE_ELEMENT_TYPES,
+  canonicalSpanKey,
   classifyLayerName,
+  computeBeamFramingFromColumns,
   computeStructuralDesign,
   createDefaultLevels,
   createDefaultStructureConfig,
@@ -29,7 +31,9 @@ export {
   SEISMIC_ZONES,
   SITE_ELEMENT_TYPES,
   STEEL_GRADES,
+  canonicalSpanKey,
   classifyLayerName,
+  computeBeamFramingFromColumns,
   computeStructuralDesign,
   createDefaultLevels,
   createDefaultStructureConfig,
@@ -400,9 +404,12 @@ export function extractDiscoveredLayers(analysis, layerRoles = {}) {
  * - Tags exterior edges as MANUAL-WALL-EXT and shared internal edges as MANUAL-WALL-INT.
  * - Places columns ONLY on actual building room corners/intersections (ZERO floating columns!).
  */
-export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Floor') {
+export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Floor', manualColumns = []) {
   const safeRooms = Array.isArray(rooms) ? rooms.filter((r) => pos(r.lengthM) > 0 && pos(r.widthM) > 0) : []
-  if (!safeRooms.length) return null
+  const safeCols = Array.isArray(manualColumns)
+    ? manualColumns.filter((c) => Number.isFinite(Number(c?.xM)) && Number.isFinite(Number(c?.yM)))
+    : []
+  if (!safeRooms.length && !safeCols.length) return null
 
   const buildingRooms = safeRooms.filter((r) => !SITE_ELEMENT_TYPES.has(r.type))
   const siteRooms = safeRooms.filter((r) => SITE_ELEMENT_TYPES.has(r.type))
@@ -489,21 +496,11 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
     else edgeCounts.set(k, { x1, y1, x2, y2, count: 1 })
   }
 
-  const cornerMap = new Map()
-  const addCorner = (x, y) => {
-    const k = `${Math.round(x / 50) * 50}:${Math.round(y / 50) * 50}`
-    if (!cornerMap.has(k)) cornerMap.set(k, { x, y })
-  }
-
   for (const r of placedBuilding) {
     recordEdge(r.x, r.y, r.x + r.w, r.y)
     recordEdge(r.x, r.y + r.h, r.x + r.w, r.y + r.h)
     recordEdge(r.x, r.y, r.x, r.y + r.h)
     recordEdge(r.x + r.w, r.y, r.x + r.w, r.y + r.h)
-    addCorner(r.x, r.y)
-    addCorner(r.x + r.w, r.y)
-    addCorner(r.x, r.y + r.h)
-    addCorner(r.x + r.w, r.y + r.h)
   }
 
   const segments = []
@@ -537,26 +534,36 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
     })
   }
 
-  const colW = Math.max(230, extMm)
-  const colH = Math.max(230, extMm)
-  const colInstances = [...cornerMap.values()].map((pt, idx) => ({
-    id: `C${idx + 1}`,
-    x: pt.x,
-    y: pt.y,
-    cx: pt.x,
-    cy: pt.y,
-    w: colW,
-    h: colH,
-    width_mm: colW,
-    height_mm: colH,
-    layer: 'MANUAL-COLUMN',
-    type: 'RC Column',
-  }))
+  // ZERO autonomous columns: ONLY explicit user-provided columns are placed.
+  const colInstances = safeCols.map((c, idx) => {
+    const x = Number(c.xM) * 1000
+    const y = Number(c.yM) * 1000
+    const cw = Math.max(150, pos(c.widthMm, Math.max(230, extMm)))
+    const ch = Math.max(150, pos(c.depthMm, Math.max(230, extMm)))
+    return {
+      id: c.label || `C${idx + 1}`,
+      x,
+      y,
+      cx: x,
+      cy: y,
+      w: cw,
+      h: ch,
+      width_mm: cw,
+      height_mm: ch,
+      layer: 'MANUAL-COLUMN',
+      type: 'RC Column',
+    }
+  })
+
+  const colMaxX = colInstances.length ? Math.max(...colInstances.map((c) => c.x + c.w / 2)) : 0
+  const colMaxY = colInstances.length ? Math.max(...colInstances.map((c) => c.y + c.h / 2)) : 0
+  const finalMaxX = Math.max(maxx, colMaxX, 1000)
+  const finalMaxY = Math.max(maxy, colMaxY, 1000)
 
   const extGrossM3 = (extLenMm * extMm * wallHeightMm) * 1e-9
   const intGrossM3 = (intLenMm * intMm * wallHeightMm) * 1e-9
   const totalNetM3 = extGrossM3 + intGrossM3
-  const colVolM3 = (colInstances.length * colW * colH * wallHeightMm) * 1e-9
+  const colVolM3 = colInstances.reduce((s, c) => s + (c.w * c.h * wallHeightMm) * 1e-9, 0)
 
   const layers = [
     ...(wallRuns.some((w) => w.kind === 'external')
@@ -606,8 +613,8 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
       ? [
           {
             type: 'RC Column',
-            width_mm: colW,
-            height_mm: colH,
+            width_mm: colInstances[0].w,
+            height_mm: colInstances[0].h,
             layer: 'MANUAL-COLUMN',
             count: colInstances.length,
             volume_m3: colVolM3,
@@ -629,8 +636,8 @@ export function buildPlanFromManualRooms(rooms, floorMeta = {}, floorLabel = 'Fl
       bounds: {
         minx: 0,
         miny: 0,
-        maxx,
-        maxy,
+        maxx: finalMaxX,
+        maxy: finalMaxY,
       },
       buildingBounds: placedBuilding.length
         ? {
@@ -744,7 +751,31 @@ export function detectFloorFeatures(analysis, rooms = [], meta = {}, layerRoles 
   }
 }
 
-export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRoles = {}) {
+export function getFloorsMissingColumns(
+  floorList = [],
+  floorMetaMap = {},
+  floorAnalysesMap = {},
+  manualRoomsMap = {},
+  manualColumnsMap = {},
+  layerRoles = {},
+) {
+  const missing = []
+  for (const floor of floorList || []) {
+    const meta = floorMetaMap?.[floor.key] || createDefaultFloorMeta(floor)
+    if (meta.isTerrace) continue
+    const analysis = floorAnalysesMap?.[floor.key]?.combined || null
+    const rooms = manualRoomsMap?.[floor.key] || []
+    const manCols = manualColumnsMap?.[floor.key] || []
+    if (!analysis && rooms.length === 0) continue
+    const g = summarizeFloorGeometry(analysis, rooms, meta, layerRoles, manCols)
+    if (g.colCount <= 0) {
+      missing.push({ key: floor.key, label: floor.label })
+    }
+  }
+  return missing
+}
+
+export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRoles = {}, manualColumns = [], manualMembers = []) {
   const inner = analysis?.geometry || analysis || null
   const bldgRooms = rooms.filter((r) => !SITE_ELEMENT_TYPES.has(r.type))
   const siteRooms = rooms.filter((r) => SITE_ELEMENT_TYPES.has(r.type))
@@ -763,6 +794,7 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRol
   const builtUpAreaM2 = roomAreaM2 > 0 ? roomAreaM2 : boundsAreaM2 > 0 ? boundsAreaM2 : 0
 
   const walls = Array.isArray(inner?.walls) ? inner.walls : []
+  const resolvedWalls = []
   let extWallLenM = 0
   let intWallLenM = 0
   let compoundWallLenM = 0
@@ -776,6 +808,7 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRol
         const layerName = r.layer || (r.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT')
         const role = layerRoles[layerName] || (r.kind === 'internal' ? 'wall_int' : classifyLayerName(layerName))
         if (role === 'ignore' || role === 'label') continue
+        resolvedWalls.push(r)
         const lenM = pos(r.net_length_mm ?? r.gross_length_mm ?? r.length_mm) / 1000
         if (role === 'compound_wall') {
           compoundWallLenM += lenM
@@ -812,14 +845,84 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRol
     extWallVolM3 = extWallLenM * (extWallMm / 1000) * wallHeightM
   }
 
+  // Merge manually drawn walls from 2D PlanView click-and-drag (adds masonry AND plastering!)
+  let manualWallLenM = 0
+  const safeManualMembers = Array.isArray(manualMembers) ? manualMembers : []
+  for (const m of safeManualMembers) {
+    if (!m?.wall) continue
+    const x1 = Number(m.x1)
+    const y1 = Number(m.y1)
+    const x2 = Number(m.x2)
+    const y2 = Number(m.y2)
+    if (![x1, y1, x2, y2].every(Number.isFinite)) continue
+    const lenM = Math.hypot(x2 - x1, y2 - y1) / 1000
+    if (lenM < 0.25) continue
+    const thkMm = pos(m.wallThicknessMm, extWallMm)
+    const isInt = m.wallKind === 'internal' || (m.wallKind !== 'external' && thkMm < 190)
+    if (isInt) {
+      intWallLenM += lenM
+      intWallVolM3 += lenM * (thkMm / 1000) * wallHeightM
+    } else {
+      extWallLenM += lenM
+      extWallVolM3 += lenM * (thkMm / 1000) * wallHeightM
+    }
+    manualWallLenM += lenM
+    resolvedWalls.push({
+      id: m.id,
+      x1,
+      y1,
+      x2,
+      y2,
+      kind: isInt ? 'internal' : 'external',
+      layer: 'MANUAL-WALL-DRAWN',
+      thickness_mm: thkMm,
+      net_length_mm: Math.round(lenM * 1000),
+      isManual: true,
+    })
+  }
+
   const cols = Array.isArray(inner?.columns) ? inner.columns : []
+  const resolvedColumns = []
   let colCount = 0
   for (const c of cols) {
-    colCount += pos(c.count, c.instances?.length || 1)
+    if (Array.isArray(c?.instances) && c.instances.length > 0) {
+      for (const inst of c.instances) {
+        if (analysis?.source_type === 'manual_rooms' && inst.layer === 'MANUAL-COLUMN') continue
+        resolvedColumns.push({
+          id: inst.id || c.id || `C${resolvedColumns.length + 1}`,
+          x: inst.x_mm ?? inst.cx ?? inst.x ?? null,
+          y: inst.y_mm ?? inst.cy ?? inst.y ?? null,
+          w: inst.w ?? inst.width_mm ?? c.width_mm ?? extWallMm,
+          h: inst.h ?? inst.height_mm ?? c.height_mm ?? extWallMm,
+          type: c.type || 'RC Column',
+        })
+      }
+      if (analysis?.source_type !== 'manual_rooms') {
+        colCount += c.instances.length
+      }
+    } else if (analysis?.source_type !== 'manual_rooms') {
+      const n = pos(c?.count, 0)
+      colCount += n
+    }
   }
-  if (colCount === 0 && builtUpAreaM2 > 0) {
-    colCount = Math.max(4, Math.ceil(builtUpAreaM2 / 14) + 2)
+  // Merge explicit user-provided manual columns (applies to both Manual Room Builder & DXF floors!)
+  const safeManualCols = Array.isArray(manualColumns)
+    ? manualColumns.filter((c) => Number.isFinite(Number(c?.xM)) && Number.isFinite(Number(c?.yM)))
+    : []
+  for (let mi = 0; mi < safeManualCols.length; mi++) {
+    const mc = safeManualCols[mi]
+    resolvedColumns.push({
+      id: mc.label || `MC${mi + 1}`,
+      x: Number(mc.xM) * 1000,
+      y: Number(mc.yM) * 1000,
+      w: Math.max(150, pos(mc.widthMm, Math.max(230, extWallMm))),
+      h: Math.max(150, pos(mc.depthMm, Math.max(230, extWallMm))),
+      layer: 'MANUAL-COLUMN',
+      type: 'RC Column',
+    })
+    colCount += 1
   }
+  // Strictly NO autonomous/fallback column fabrication when colCount === 0!
 
   const dxfSite = extractDxfSiteMetrics(analysis, layerRoles)
   const poolAreaM2 = siteRooms.filter((r) => r.type === 'Swimming Pool').reduce((s, r) => s + r.lengthM * r.widthM, 0) + dxfSite.poolAreaM2
@@ -836,10 +939,13 @@ export function summarizeFloorGeometry(analysis, rooms = [], meta = {}, layerRol
     intWallMm,
     extWallLenM,
     intWallLenM,
+    manualWallLenM,
     extWallVolM3,
     intWallVolM3,
     compoundWallLenM: effectiveCompoundWallLenM,
     colCount,
+    resolvedColumns,
+    resolvedWalls,
     hasKitchen: bldgRooms.some((r) => r.type === 'Kitchen'),
     hasToilet: bldgRooms.some((r) => r.type === 'Toilet / Bathroom'),
     hasCounterLayer: dxfSite.hasCounterLayer,
@@ -1160,6 +1266,9 @@ export function computeStudioBoqReport({
   floorMetaMap = {},
   floorAnalysesMap = {},
   manualRoomsMap = {},
+  manualColumnsMap = {},
+  beamOverridesMap = {},
+  manualMembersMap = {},
   levels = null,
   layerRoles = {},
   structure = null,
@@ -1192,8 +1301,10 @@ export function computeStudioBoqReport({
         manualRoomsMap?.[lowestNonTerraceFloor.key] || [],
         floorMetaMap?.[lowestNonTerraceFloor.key],
         layerRoles,
+        manualColumnsMap?.[lowestNonTerraceFloor.key] || [],
+        manualMembersMap?.[lowestNonTerraceFloor.key] || [],
       )
-    : summarizeFloorGeometry(null, [], {}, layerRoles)
+    : summarizeFloorGeometry(null, [], {}, layerRoles, [], [])
 
   const structuralDesign = computeStructuralDesign({
     structure: structure || createDefaultStructureConfig(),
@@ -1317,6 +1428,7 @@ export function computeStudioBoqReport({
   let totalCompoundWallM = 0
 
   const structuralSchedules = { footings: [], columns: [], beams: [], slabs: [] }
+  const beamFramingByFloor = {}
   const rccRate = structuralDesign.concreteRatePerM3
   const autoStruct = structuralDesign.autoEnabled
   const colW = structuralDesign.colWidthMm / 1000
@@ -1326,8 +1438,10 @@ export function computeStudioBoqReport({
     const floor = activeFloors[fIdx]
     const meta = floorMetaMap?.[floor.key] || createDefaultFloorMeta(floor, fIdx)
     const rooms = Array.isArray(manualRoomsMap?.[floor.key]) ? manualRoomsMap[floor.key] : []
+    const manCols = Array.isArray(manualColumnsMap?.[floor.key]) ? manualColumnsMap[floor.key] : []
+    const manMembers = Array.isArray(manualMembersMap?.[floor.key]) ? manualMembersMap[floor.key] : []
     const analysis = floorAnalysesMap?.[floor.key]?.combined || null
-    const geom = summarizeFloorGeometry(analysis, rooms, { ...meta, wallHeightM: meta.wallHeightM || lv.clearHeightM }, layerRoles)
+    const geom = summarizeFloorGeometry(analysis, rooms, { ...meta, wallHeightM: meta.wallHeightM || lv.clearHeightM }, layerRoles, manCols, manMembers)
     const section = `${floor.label} Civil Works`
     const isGround = lowestNonTerraceFloor?.key === floor.key
     const wallHtM = geom.wallHeightM
@@ -1337,6 +1451,15 @@ export function computeStudioBoqReport({
     const floorOpenings = openings.filter((o) => o.floorKey === floor.key)
     const doorOpenings = floorOpenings.filter((o) => o.type === 'door' && pos(o.count) > 0)
     const winOpenings = floorOpenings.filter((o) => o.type === 'window' && pos(o.count) > 0)
+    const floorBeamFraming = computeBeamFramingFromColumns({
+      columns: geom.resolvedColumns,
+      openings: floorOpenings,
+      extWallMm: geom.extWallMm,
+      beamOverrides: beamOverridesMap?.[floor.key] || {},
+      manualMembers: manMembers,
+      walls: geom.resolvedWalls,
+    })
+    beamFramingByFloor[floor.key] = floorBeamFraming
     const openingAreaM2 = floorOpenings.reduce((s, o) => s + pos(o.widthM) * pos(o.heightM) * pos(o.count), 0)
     const openingDedVolM3 = floorOpenings.reduce(
       (s, o) => s + (pos(o.widthM) * pos(o.heightM) > 0.1 ? pos(o.widthM) * pos(o.heightM) * (geom.extWallMm / 1000) * pos(o.count) : 0),
@@ -1457,32 +1580,47 @@ export function computeStudioBoqReport({
           formulaTrace: `${geom.colCount}×${colW.toFixed(2)}×${colD.toFixed(2)}×${lv.colBelowPlinthM.toFixed(2)} (ExD+Plinth−ScD−PccD−FD)`,
           nos: geom.colCount, lM: colW, bM: colD, hM: lv.colBelowPlinthM,
         })
-        const plinthBeamM3 = geom.extWallLenM * lv.roofBeamWidthM * lv.plinthBeamDepthM
-        floorSubRccM3 += plinthBeamM3
-        floorFormworkM2 += geom.extWallLenM * (lv.roofBeamWidthM + 2 * lv.plinthBeamDepthM)
-        pushItem({
-          id: `${floor.key}:3c`, slNo: '3c', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
-          description: `Plinth beam (${Math.round(lv.roofBeamWidthM * 1000)}×${Math.round(lv.plinthBeamDepthM * 1000)} mm, ${cementBrand})`,
-          metricUnit: 'cum', defaultQtyMetric: round3(plinthBeamM3), defaultRatePerMetric: rccRate + 150,
-          formulaTrace: `${geom.extWallLenM.toFixed(2)}×${lv.roofBeamWidthM.toFixed(2)}×${lv.plinthBeamDepthM.toFixed(2)}`,
-          lM: round2(geom.extWallLenM), bM: lv.roofBeamWidthM, hM: lv.plinthBeamDepthM,
-        })
+        const pbSum = floorBeamFraming.summary
+        const plinthBeamM3 = pbSum.totalPlinthBeamRccM3
+        if (plinthBeamM3 > 0) {
+          floorSubRccM3 += plinthBeamM3
+          floorFormworkM2 += pbSum.totalPlinthFormworkM2
+          const ovPbDepths = [...new Set(floorBeamFraming.plinthBeams.filter((b) => b.hasDepthOverride).map((b) => b.depthMm))]
+          pushItem({
+            id: `${floor.key}:3c`, slNo: '3c', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
+            description: `Plinth beams (${floorBeamFraming.plinthBeams.length} spans, ${pbSum.totalPlinthBeamLenM.toFixed(2)} m total${ovPbDepths.length ? `, user override: ${ovPbDepths.join('/')} mm` : ''}, ${cementBrand})`,
+            metricUnit: 'cum', defaultQtyMetric: round3(plinthBeamM3), defaultRatePerMetric: rccRate + 150,
+            formulaTrace: `∑(span × width × depth)${ovPbDepths.length ? ' [incl. user override]' : ''}`,
+            lM: round2(pbSum.totalPlinthBeamLenM), hM: ovPbDepths.length ? Math.max(...ovPbDepths) / 1000 : null,
+          })
+          for (const pb of floorBeamFraming.plinthBeams) {
+            const ovParts = [
+              pb.hasWidthOverride ? `${pb.widthMm} mm W` : '',
+              pb.hasDepthOverride ? `${pb.depthMm} mm D` : '',
+            ].filter(Boolean)
+            structuralSchedules.beams.push({
+              mark: `${pb.id}-${floor.label}`,
+              size: ovParts.length ? `Override: ${ovParts.join(' × ')} (Plinth)` : 'Plinth Beam',
+              lengthM: pb.spanM,
+              rccM3: pb.rccM3,
+            })
+          }
+        }
       }
     }
 
-    // 2. Superstructure RCC (respects autoEnabled!)
+    // 2. Superstructure RCC (strictly from provided columns + IS 456 span-derived beams/lintels!)
     const colAboveM3 = autoStruct ? geom.colCount * colW * colD * wallHtM : 0
     const sillBandM3 = autoStruct && lv.sillConcreteM > 0
       ? winOpenings.reduce((s, o) => s + (pos(o.widthM) + 0.30) * (geom.extWallMm / 1000) * lv.sillConcreteM * pos(o.count), 0)
       : 0
-    const lintelM3 = autoStruct
-      ? floorOpenings.reduce((s, o) => s + (pos(o.widthM) + 0.30) * (geom.extWallMm / 1000) * lv.lintelBeamDepthM * pos(o.count), 0)
-      : 0
+    const bmSum = floorBeamFraming.summary
+    const lintelM3 = autoStruct ? bmSum.totalLintelBeamRccM3 : 0
     const chajjaM3 = autoStruct
       ? winOpenings.reduce((s, o) => s + (pos(o.widthM) + 0.30) * 0.60 * 0.085 * pos(o.count), 0)
       : 0
-    const roofBeamLenM = geom.extWallLenM + geom.intWallLenM * 0.5
-    const roofBeamM3 = autoStruct ? roofBeamLenM * lv.roofBeamWidthM * lv.roofBeamDepthM : 0
+    const roofBeamLenM = bmSum.totalRoofBeamLenM
+    const roofBeamM3 = autoStruct ? bmSum.totalRoofBeamRccM3 : 0
     const slabM3 = geom.builtUpAreaM2 * lv.slabThicknessM
     const stairM3 = autoStruct && meta.hasStaircase ? 2.15 : 0
 
@@ -1506,11 +1644,13 @@ export function computeStudioBoqReport({
       })
     }
     if (lintelM3 > 0) {
+      floorFormworkM2 += bmSum.totalLintelFormworkM2
+      const ovLintDepths = [...new Set(floorBeamFraming.lintelBeams.filter((b) => b.hasDepthOverride).map((b) => b.depthMm))]
       pushItem({
         id: `${floor.key}:3f`, slNo: '3f', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
-        description: `Lintel beam / seismic band (${Math.round(lv.lintelBeamDepthM * 1000)} mm deep)`,
+        description: `Lintel beams (${floorBeamFraming.lintelBeams.length} entries${ovLintDepths.length ? `, user override: ${ovLintDepths.join('/')} mm` : ''})`,
         metricUnit: 'cum', defaultQtyMetric: round3(lintelM3), defaultRatePerMetric: rccRate + 150,
-        formulaTrace: `Opening widths (+0.30m bearing) × wall thk × ${lv.lintelBeamDepthM.toFixed(2)} m`,
+        formulaTrace: `∑(length × width × depth)${ovLintDepths.length ? ' [incl. user override]' : ''}`,
       })
     }
     if (chajjaM3 > 0) {
@@ -1522,15 +1662,27 @@ export function computeStudioBoqReport({
       })
     }
     if (roofBeamM3 > 0) {
-      floorFormworkM2 += roofBeamLenM * (lv.roofBeamWidthM + 2 * lv.roofBeamDepthM)
+      floorFormworkM2 += bmSum.totalRoofFormworkM2
+      const ovRbDepths = [...new Set(floorBeamFraming.roofBeams.filter((b) => b.hasDepthOverride).map((b) => b.depthMm))]
       pushItem({
         id: `${floor.key}:3h`, slNo: '3h', section, floorLabel: floor.label, heading: `RCC ${structuralDesign.concreteGrade}`,
-        description: `Roof beams (${Math.round(lv.roofBeamWidthM * 1000)}×${Math.round(lv.roofBeamDepthM * 1000)} mm, ${cementBrand})`,
+        description: `Roof beams (${floorBeamFraming.roofBeams.length} spans, ${roofBeamLenM.toFixed(2)} m total${ovRbDepths.length ? `, user override: ${ovRbDepths.join('/')} mm` : ''}, ${cementBrand})`,
         metricUnit: 'cum', defaultQtyMetric: round3(roofBeamM3), defaultRatePerMetric: rccRate + 250,
-        formulaTrace: `${roofBeamLenM.toFixed(2)}×${lv.roofBeamWidthM.toFixed(2)}×${lv.roofBeamDepthM.toFixed(2)}`,
-        lM: round2(roofBeamLenM), bM: lv.roofBeamWidthM, hM: lv.roofBeamDepthM,
+        formulaTrace: `∑(span × width × depth)${ovRbDepths.length ? ' [incl. user override]' : ''}`,
+        lM: round2(roofBeamLenM), bM: bmSum.roofBeamWidthM, hM: ovRbDepths.length ? Math.max(...ovRbDepths) / 1000 : null,
       })
-      structuralSchedules.beams.push({ mark: `B1-${floor.label}`, size: `${Math.round(lv.roofBeamWidthM * 1000)}×${Math.round(lv.roofBeamDepthM * 1000)} mm`, lengthM: round2(roofBeamLenM), rccM3: round2(roofBeamM3) })
+      for (const rb of floorBeamFraming.roofBeams) {
+        const ovParts = [
+          rb.hasWidthOverride ? `${rb.widthMm} mm W` : '',
+          rb.hasDepthOverride ? `${rb.depthMm} mm D` : '',
+        ].filter(Boolean)
+        structuralSchedules.beams.push({
+          mark: `${rb.id}-${floor.label}`,
+          size: ovParts.length ? `Override: ${ovParts.join(' × ')} (Roof)` : 'Roof Beam',
+          lengthM: rb.spanM,
+          rccM3: rb.rccM3,
+        })
+      }
     }
     if (slabM3 > 0) {
       floorFormworkM2 += geom.builtUpAreaM2
@@ -1573,8 +1725,8 @@ export function computeStudioBoqReport({
       })
     }
 
-    // 3. Masonry (deduct roof beam depth cleanly where autoStruct active!)
-    const effWallHtM = Math.max(1.8, wallHtM - (autoStruct ? lv.roofBeamDepthM * 0.5 : 0))
+    // 3. Masonry (deduct span-derived roof beam depth cleanly!)
+    const effWallHtM = Math.max(1.8, wallHtM - (autoStruct && bmSum.avgRoofDepthM > 0 ? bmSum.avgRoofDepthM * 0.5 : 0))
     const extBrickM3 = Math.max(0, geom.extWallLenM * (geom.extWallMm / 1000) * effWallHtM - openingDedVolM3)
     const intBrickM3 = geom.intWallLenM * (geom.intWallMm / 1000) * effWallHtM
     totalBrickM3 += extBrickM3 + intBrickM3
@@ -2051,6 +2203,7 @@ export function computeStudioBoqReport({
     levels: lv,
     structuralDesign,
     structuralSchedules,
+    beamFramingByFloor,
     specs: resolvedSpecs,
     brands: resolvedBrands,
     tanks: resolvedTanks,

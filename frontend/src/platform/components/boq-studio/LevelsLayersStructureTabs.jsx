@@ -30,8 +30,11 @@ export function LevelsTabPanel({ levels, onChangeLevels, unitSystem = 'imperial_
               <Ruler size={12} className="text-[#f97316]" /> {grp}
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {LEVEL_FIELDS.filter((f) => f.group === grp).map((field) => {
-                const rawM = field.derived ? lv.plinthHeightM : Number(lv[field.key] ?? field.defaultM)
+              {LEVEL_FIELDS.filter((f) => f.group === grp && !f.autoComputed).map((field) => {
+                const isReadOnly = Boolean(field.derived)
+                const rawM = field.derived
+                  ? lv.plinthHeightM
+                  : Number(lv[field.key] ?? field.defaultM)
                 const dispVal = Number((rawM * factor).toFixed(2))
                 return (
                   <div key={field.key}>
@@ -46,9 +49,10 @@ export function LevelsTabPanel({ levels, onChangeLevels, unitSystem = 'imperial_
                       type="number"
                       step="any"
                       min="0"
-                      disabled={Boolean(field.derived)}
+                      disabled={isReadOnly}
                       value={dispVal}
                       onChange={(e) => {
+                        if (isReadOnly) return
                         const v = Math.max(0, Number(e.target.value))
                         if (!Number.isFinite(v)) return
                         onChangeLevels((prev) => ({
@@ -69,6 +73,9 @@ export function LevelsTabPanel({ levels, onChangeLevels, unitSystem = 'imperial_
         ))}
         <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
           <strong>Cascade Check:</strong> Column below plinth = ExD ({lv.excavationDepthM.toFixed(2)}m) + Plinth ({lv.plinthHeightM.toFixed(2)}m) − Sand ({lv.sandCushionM.toFixed(2)}m) − PCC ({lv.footingPccM.toFixed(2)}m) − Ftg ({lv.footingDepthM.toFixed(2)}m) = <strong>{lv.colBelowPlinthM.toFixed(2)} m</strong>
+          <span className="block mt-1 text-[11px] text-blue-800/80">
+            Beam depths &amp; widths can be overridden individually by clicking any wall or beam on the 2D Floor Plan.
+          </span>
         </div>
       </div>
 

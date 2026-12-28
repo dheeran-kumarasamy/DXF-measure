@@ -97,11 +97,11 @@ export const LEVEL_FIELDS = [
   { key: 'sandCushionM', group: 'Substructure & Foundation', label: 'Sand Cushion', defaultM: 0.15, minM: 0, maxM: 0.45 },
   { key: 'footingPccM', group: 'Substructure & Foundation', label: 'Footing PCC', defaultM: 0.23, minM: 0.075, maxM: 0.45 },
   { key: 'floorBedPccM', group: 'Substructure & Foundation', label: 'Floor Bed PCC', defaultM: 0.15, minM: 0.075, maxM: 0.35 },
-  { key: 'plinthBeamDepthM', group: 'Substructure & Foundation', label: 'Plinth Beam Depth', defaultM: 0.30, minM: 0.20, maxM: 0.75 },
+  { key: 'plinthBeamDepthM', group: 'Substructure & Foundation', label: 'Plinth Beam Depth', defaultM: 0.30, minM: 0.20, maxM: 0.75, autoComputed: true, autoNote: 'Override on 2D Plan' },
   { key: 'sillConcreteM', group: 'Superstructure & Site Levels', label: 'Sill Concrete', defaultM: 0.05, minM: 0, maxM: 0.20 },
-  { key: 'lintelBeamDepthM', group: 'Superstructure & Site Levels', label: 'Lintel Beam Depth', defaultM: 0.15, minM: 0.10, maxM: 0.40 },
-  { key: 'roofBeamWidthM', group: 'Superstructure & Site Levels', label: 'Roof Beam Width', defaultM: 0.23, minM: 0.15, maxM: 0.60 },
-  { key: 'roofBeamDepthM', group: 'Superstructure & Site Levels', label: 'Roof Beam Depth', defaultM: 0.38, minM: 0.23, maxM: 0.90 },
+  { key: 'lintelBeamDepthM', group: 'Superstructure & Site Levels', label: 'Lintel Beam Depth', defaultM: 0.15, minM: 0.10, maxM: 0.40, autoComputed: true, autoNote: 'Override on 2D Plan' },
+  { key: 'roofBeamWidthM', group: 'Superstructure & Site Levels', label: 'Roof Beam Width', defaultM: 0.23, minM: 0.15, maxM: 0.60, autoComputed: true, autoNote: 'Override on 2D Plan' },
+  { key: 'roofBeamDepthM', group: 'Superstructure & Site Levels', label: 'Roof Beam Depth', defaultM: 0.38, minM: 0.23, maxM: 0.90, autoComputed: true, autoNote: 'Override on 2D Plan' },
   { key: 'slabThicknessM', group: 'Superstructure & Site Levels', label: 'Slab Thickness', defaultM: 0.125, minM: 0.10, maxM: 0.30 },
   { key: 'parapetHeightM', group: 'Superstructure & Site Levels', label: 'Parapet Height', defaultM: 1.07, minM: 0.60, maxM: 1.80 },
   { key: 'compoundWallHeightM', group: 'Superstructure & Site Levels', label: 'Compound Wall Ht', defaultM: 1.83, minM: 0.90, maxM: 3.0 },
@@ -278,6 +278,455 @@ export function computeStructuralDesign({
     colBelowPlinthM: lv.colBelowPlinthM,
     concreteRatePerM3: CONCRETE_RATE_MAP_PER_M3[s.concreteGrade] || 6900,
     soilSbcKnM2: sbc,
+  }
+}
+
+function roundUp25(mm) {
+  return Math.ceil(Number(mm || 0) / 25) * 25
+}
+
+function posOrNull(v) {
+  if (v === '' || v == null) return null
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+export function canonicalSpanKey(x1, y1, x2, y2) {
+  const kA = `${Math.round(Number(x1 || 0) / 50)},${Math.round(Number(y1 || 0) / 50)}`
+  const kB = `${Math.round(Number(x2 || 0) / 50)},${Math.round(Number(y2 || 0) / 50)}`
+  return kA < kB ? `${kA}|${kB}` : `${kB}|${kA}`
+}
+
+function segmentsAlign(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2, perpTolMm = 450) {
+  const aLen = Math.hypot(ax2 - ax1, ay2 - ay1)
+  const bLen = Math.hypot(bx2 - bx1, by2 - by1)
+  if (aLen < 100 || bLen < 100) return false
+  const ux = (ax2 - ax1) / aLen
+  const uy = (ay2 - ay1) / aLen
+  const vx = (bx2 - bx1) / bLen
+  const vy = (by2 - by1) / bLen
+  const cosAngle = Math.abs(ux * vx + uy * vy)
+  if (cosAngle < 0.97) return false // > ~14 deg off
+  const perp1 = Math.abs((bx1 - ax1) * (-uy) + (by1 - ay1) * ux)
+  const perp2 = Math.abs((bx2 - ax1) * (-uy) + (by2 - ay1) * ux)
+  if (Math.max(perp1, perp2) > perpTolMm) return false
+  const proj1 = (bx1 - ax1) * ux + (by1 - ay1) * uy
+  const proj2 = (bx2 - ax1) * ux + (by2 - ay1) * uy
+  const ovStart = Math.max(0, Math.min(proj1, proj2))
+  const ovEnd = Math.min(aLen, Math.max(proj1, proj2))
+  const overlap = ovEnd - ovStart
+  return overlap >= Math.min(aLen, bLen) * 0.4 && overlap >= 300
+}
+
+function pointNearSegment(px, py, sx1, sy1, sx2, sy2, tolMm = 450) {
+  const dx = sx2 - sx1
+  const dy = sy2 - sy1
+  const lenSq = dx * dx + dy * dy
+  if (lenSq < 1) return false
+  const t = Math.max(0, Math.min(1, ((px - sx1) * dx + (py - sy1) * dy) / lenSq))
+  return Math.hypot(px - (sx1 + t * dx), py - (sy1 + t * dy)) <= tolMm
+}
+
+function resolveSpanOverride(id, spanKey, x1, y1, x2, y2, kind, beamOverrides, walls) {
+  if (!beamOverrides || typeof beamOverrides !== 'object') return {}
+  const merged = {}
+  const wallList = Array.isArray(walls) ? walls : []
+  for (const w of wallList) {
+    if (w?.id == null || w.x1 == null || w.y1 == null || w.x2 == null || w.y2 == null) continue
+    const wOv = beamOverrides[`wall:${w.id}`]
+    if (!wOv || typeof wOv !== 'object') continue
+    if (segmentsAlign(x1, y1, x2, y2, w.x1, w.y1, w.x2, w.y2)) {
+      Object.assign(merged, wOv)
+      break
+    }
+  }
+  const direct = beamOverrides[spanKey] || beamOverrides[id]
+  if (direct && typeof direct === 'object') Object.assign(merged, direct)
+
+  const depthMm = kind === 'plinth'
+    ? posOrNull(merged.plinthDepthMm ?? merged.depthMm)
+    : kind === 'lintel'
+      ? posOrNull(merged.lintelDepthMm ?? merged.depthMm)
+      : posOrNull(merged.roofDepthMm ?? merged.depthMm)
+  const widthMm = posOrNull(merged.widthMm)
+  return { depthMm, widthMm }
+}
+
+/**
+ * Derive column-to-column plinth beams, roof beams, and opening lintel beams
+ * directly from actual provided column positions and opening clear spans per IS 456:2000.
+ * Zero autonomous columns and zero flat hardcoded beam depths.
+ * User overrides and manually drawn members are merged cleanly while keeping
+ * internal auto-computed depths separate from user-facing override flags.
+ */
+export function computeBeamFramingFromColumns({
+  columns = [],
+  openings = [],
+  extWallMm = 230,
+  tolMm = 350,
+  beamOverrides = {},
+  manualMembers = [],
+  walls = [],
+} = {}) {
+  const flatCols = []
+  for (const c of Array.isArray(columns) ? columns : []) {
+    if (Array.isArray(c?.instances) && c.instances.length > 0) {
+      for (const inst of c.instances) {
+        const x = inst.x_mm ?? inst.cx ?? inst.x
+        const y = inst.y_mm ?? inst.cy ?? inst.y
+        if (x == null || y == null || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) continue
+        flatCols.push({
+          id: inst.id || c.id || `C${flatCols.length + 1}`,
+          x: Number(x),
+          y: Number(y),
+          w: Number(inst.w ?? inst.width_mm ?? c.w ?? c.width_mm ?? extWallMm ?? 230),
+          h: Number(inst.h ?? inst.height_mm ?? c.h ?? c.height_mm ?? extWallMm ?? 230),
+        })
+      }
+    } else {
+      const x = c?.x_mm ?? c?.cx ?? c?.x
+      const y = c?.y_mm ?? c?.cy ?? c?.y
+      if (x == null || y == null || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) continue
+      flatCols.push({
+        id: c.id || `C${flatCols.length + 1}`,
+        x: Number(x),
+        y: Number(y),
+        w: Number(c.w ?? c.width_mm ?? extWallMm ?? 230),
+        h: Number(c.h ?? c.height_mm ?? extWallMm ?? 230),
+      })
+    }
+  }
+
+  // Deduplicate virtually identical column coordinates (< 100 mm)
+  const dedupCols = []
+  for (const col of flatCols) {
+    if (!dedupCols.some((d) => Math.hypot(d.x - col.x, d.y - col.y) < 100)) {
+      dedupCols.push(col)
+    }
+  }
+
+  const clusterAxis = (items, key) => {
+    const sorted = [...items].sort((a, b) => a[key] - b[key])
+    const groups = []
+    for (const item of sorted) {
+      const last = groups[groups.length - 1]
+      if (last && Math.abs(item[key] - last.avg) <= tolMm) {
+        last.items.push(item)
+        last.avg = last.items.reduce((s, p) => s + p[key], 0) / last.items.length
+      } else {
+        groups.push({ avg: item[key], items: [item] })
+      }
+    }
+    return groups
+  }
+
+  const baseWallMm = Math.max(230, Number(extWallMm || 230))
+  const roofBeams = []
+  const plinthBeams = []
+  const seenSpans = new Set()
+  let rbSeq = 1
+  let pbSeq = 1
+
+  const formatBeamLabel = (id, widthMm, depthMm, hasWidthOverride, hasDepthOverride) => {
+    if (hasDepthOverride && hasWidthOverride) return `${id} ${widthMm}×${depthMm}`
+    if (hasDepthOverride) return `${id} · ${depthMm} mm`
+    if (hasWidthOverride) return `${id} · W${widthMm}`
+    return id
+  }
+
+  const addSpanPair = (c1, c2, isContinuous, axis) => {
+    const key = canonicalSpanKey(c1.x, c1.y, c2.x, c2.y)
+    if (seenSpans.has(key)) return
+    const spanMm = Math.hypot(c2.x - c1.x, c2.y - c1.y)
+    const spanM = spanMm / 1000
+    if (spanM < 0.30 || spanM > 15.0) return
+    seenSpans.add(key)
+
+    const rbId = `RB${rbSeq++}`
+    const rbOv = resolveSpanOverride(rbId, key, c1.x, c1.y, c2.x, c2.y, 'roof', beamOverrides, walls)
+    const colMinW = Math.min(c1.w || baseWallMm, c2.w || baseWallMm)
+    const autoRbWidthMm = Math.max(230, roundUp25(Math.max(baseWallMm, colMinW)))
+    const rbDiv = isContinuous ? 15 : 12
+    const autoRbDepthMm = Math.max(300, roundUp25(spanMm / rbDiv + 50))
+    const rbWidthMm = rbOv.widthMm || autoRbWidthMm
+    const rbDepthMm = rbOv.depthMm || autoRbDepthMm
+    const rbRccM3 = spanM * (rbWidthMm / 1000) * (rbDepthMm / 1000)
+    const rbFormworkM2 = spanM * (rbWidthMm / 1000 + 2 * (rbDepthMm / 1000))
+
+    roofBeams.push({
+      id: rbId,
+      spanKey: key,
+      fromCol: c1.id,
+      toCol: c2.id,
+      x1: c1.x,
+      y1: c1.y,
+      x2: c2.x,
+      y2: c2.y,
+      spanM: Number(spanM.toFixed(2)),
+      isContinuous,
+      gridAxis: axis,
+      widthMm: rbWidthMm,
+      depthMm: rbDepthMm,
+      hasWidthOverride: Boolean(rbOv.widthMm),
+      hasDepthOverride: Boolean(rbOv.depthMm),
+      userWidthMm: rbOv.widthMm || null,
+      userDepthMm: rbOv.depthMm || null,
+      rccM3: Number(rbRccM3.toFixed(3)),
+      formworkM2: Number(rbFormworkM2.toFixed(2)),
+      label: formatBeamLabel(rbId, rbWidthMm, rbDepthMm, Boolean(rbOv.widthMm), Boolean(rbOv.depthMm)),
+    })
+
+    const pbId = `PB${pbSeq++}`
+    const pbOv = resolveSpanOverride(pbId, key, c1.x, c1.y, c2.x, c2.y, 'plinth', beamOverrides, walls)
+    const autoPbWidthMm = Math.max(230, roundUp25(baseWallMm))
+    const autoPbDepthMm = Math.max(300, roundUp25(spanMm / 15))
+    const pbWidthMm = pbOv.widthMm || autoPbWidthMm
+    const pbDepthMm = pbOv.depthMm || autoPbDepthMm
+    const pbRccM3 = spanM * (pbWidthMm / 1000) * (pbDepthMm / 1000)
+    const pbFormworkM2 = spanM * (pbWidthMm / 1000 + 2 * (pbDepthMm / 1000))
+
+    plinthBeams.push({
+      id: pbId,
+      spanKey: key,
+      fromCol: c1.id,
+      toCol: c2.id,
+      x1: c1.x,
+      y1: c1.y,
+      x2: c2.x,
+      y2: c2.y,
+      spanM: Number(spanM.toFixed(2)),
+      gridAxis: axis,
+      widthMm: pbWidthMm,
+      depthMm: pbDepthMm,
+      hasWidthOverride: Boolean(pbOv.widthMm),
+      hasDepthOverride: Boolean(pbOv.depthMm),
+      userWidthMm: pbOv.widthMm || null,
+      userDepthMm: pbOv.depthMm || null,
+      rccM3: Number(pbRccM3.toFixed(3)),
+      formworkM2: Number(pbFormworkM2.toFixed(2)),
+      label: formatBeamLabel(pbId, pbWidthMm, pbDepthMm, Boolean(pbOv.widthMm), Boolean(pbOv.depthMm)),
+    })
+  }
+
+  // Horizontal grid lines (X-spanning beams)
+  for (const row of clusterAxis(dedupCols, 'y')) {
+    const ordered = [...row.items].sort((a, b) => a.x - b.x)
+    const isCont = ordered.length >= 3
+    for (let i = 0; i < ordered.length - 1; i++) {
+      addSpanPair(ordered[i], ordered[i + 1], isCont, 'X')
+    }
+  }
+  // Vertical grid lines (Y-spanning beams)
+  for (const colG of clusterAxis(dedupCols, 'x')) {
+    const ordered = [...colG.items].sort((a, b) => a.y - b.y)
+    const isCont = ordered.length >= 3
+    for (let i = 0; i < ordered.length - 1; i++) {
+      addSpanPair(ordered[i], ordered[i + 1], isCont, 'Y')
+    }
+  }
+
+  // Lintel beams derived per opening clear span (150 mm bearing each side)
+  const lintelBeams = []
+  let lbSeq = 1
+  for (const op of Array.isArray(openings) ? openings : []) {
+    const wM = Number(op.widthM ?? (Number(op.width_mm ?? op.measured_width_mm ?? 0) / 1000))
+    const count = Math.max(0, Number(op.count ?? 1))
+    if (!(wM > 0) || count <= 0) continue
+    const totalLengthM = wM + 0.30
+    const lbId = `LB${lbSeq++}`
+    const mergedOv = {}
+    const opX = op.x ?? op.x_mm ?? null
+    const opY = op.y ?? op.y_mm ?? null
+    if (beamOverrides && typeof beamOverrides === 'object') {
+      if (opX != null && opY != null && Array.isArray(walls)) {
+        for (const w of walls) {
+          if (w?.id == null || w.x1 == null || w.y1 == null || w.x2 == null || w.y2 == null) continue
+          const wOv = beamOverrides[`wall:${w.id}`]
+          if (wOv && pointNearSegment(Number(opX), Number(opY), w.x1, w.y1, w.x2, w.y2)) {
+            Object.assign(mergedOv, wOv)
+            break
+          }
+        }
+      }
+      if (op.wall_id && beamOverrides[`wall:${op.wall_id}`]) Object.assign(mergedOv, beamOverrides[`wall:${op.wall_id}`])
+      if (op.id && beamOverrides[`opening:${op.id}`]) Object.assign(mergedOv, beamOverrides[`opening:${op.id}`])
+      if (beamOverrides[lbId]) Object.assign(mergedOv, beamOverrides[lbId])
+    }
+    const ovDepth = posOrNull(mergedOv.lintelDepthMm ?? mergedOv.depthMm)
+    const ovWidth = posOrNull(mergedOv.widthMm)
+    const autoDepthMm = Math.max(150, roundUp25((wM * 1000) / 12))
+    const autoWidthMm = Math.max(115, Number(extWallMm || 230))
+    const depthMm = ovDepth || autoDepthMm
+    const widthMm = ovWidth || autoWidthMm
+    const rccM3 = totalLengthM * (widthMm / 1000) * (depthMm / 1000) * count
+    const formworkM2 = totalLengthM * (widthMm / 1000 + 2 * (depthMm / 1000)) * count
+    lintelBeams.push({
+      id: lbId,
+      openingId: op.id || '',
+      label: op.label || op.name || 'Opening',
+      count,
+      x: opX,
+      y: opY,
+      clearSpanM: Number(wM.toFixed(2)),
+      totalLengthM: Number(totalLengthM.toFixed(2)),
+      widthMm,
+      depthMm,
+      hasWidthOverride: Boolean(ovWidth),
+      hasDepthOverride: Boolean(ovDepth),
+      userWidthMm: ovWidth || null,
+      userDepthMm: ovDepth || null,
+      rccM3: Number(rccM3.toFixed(3)),
+      formworkM2: Number(formworkM2.toFixed(2)),
+    })
+  }
+
+  // Append manually drawn click-and-drag beams from 2D PlanView
+  let mRbSeq = 1
+  let mPbSeq = 1
+  let mLbSeq = 1
+  for (const m of Array.isArray(manualMembers) ? manualMembers : []) {
+    if (!m) continue
+    const x1 = Number(m.x1)
+    const y1 = Number(m.y1)
+    const x2 = Number(m.x2)
+    const y2 = Number(m.y2)
+    if (![x1, y1, x2, y2].every(Number.isFinite)) continue
+    const spanMm = Math.hypot(x2 - x1, y2 - y1)
+    const spanM = spanMm / 1000
+    if (spanM < 0.25) continue
+    const spanKey = canonicalSpanKey(x1, y1, x2, y2)
+    const mWidthOv = posOrNull(m.beamWidthMm)
+    const isHoriz = Math.abs(x2 - x1) >= Math.abs(y2 - y1)
+
+    if (m.roofBeam) {
+      const id = `M-RB${mRbSeq++}`
+      const dOv = posOrNull(m.roofDepthMm)
+      const widthMm = mWidthOv || Math.max(230, roundUp25(baseWallMm))
+      const depthMm = dOv || Math.max(300, roundUp25(spanMm / 12 + 50))
+      const rccM3 = spanM * (widthMm / 1000) * (depthMm / 1000)
+      const formworkM2 = spanM * (widthMm / 1000 + 2 * (depthMm / 1000))
+      roofBeams.push({
+        id,
+        manualMemberId: m.id,
+        isManual: true,
+        spanKey,
+        x1, y1, x2, y2,
+        spanM: Number(spanM.toFixed(2)),
+        isContinuous: false,
+        gridAxis: isHoriz ? 'X' : 'Y',
+        widthMm,
+        depthMm,
+        hasWidthOverride: Boolean(mWidthOv),
+        hasDepthOverride: Boolean(dOv),
+        userWidthMm: mWidthOv || null,
+        userDepthMm: dOv || null,
+        rccM3: Number(rccM3.toFixed(3)),
+        formworkM2: Number(formworkM2.toFixed(2)),
+        label: formatBeamLabel(id, widthMm, depthMm, Boolean(mWidthOv), Boolean(dOv)),
+      })
+    }
+    if (m.plinthBeam) {
+      const id = `M-PB${mPbSeq++}`
+      const dOv = posOrNull(m.plinthDepthMm)
+      const widthMm = mWidthOv || Math.max(230, roundUp25(baseWallMm))
+      const depthMm = dOv || Math.max(300, roundUp25(spanMm / 15))
+      const rccM3 = spanM * (widthMm / 1000) * (depthMm / 1000)
+      const formworkM2 = spanM * (widthMm / 1000 + 2 * (depthMm / 1000))
+      plinthBeams.push({
+        id,
+        manualMemberId: m.id,
+        isManual: true,
+        spanKey,
+        x1, y1, x2, y2,
+        spanM: Number(spanM.toFixed(2)),
+        gridAxis: isHoriz ? 'X' : 'Y',
+        widthMm,
+        depthMm,
+        hasWidthOverride: Boolean(mWidthOv),
+        hasDepthOverride: Boolean(dOv),
+        userWidthMm: mWidthOv || null,
+        userDepthMm: dOv || null,
+        rccM3: Number(rccM3.toFixed(3)),
+        formworkM2: Number(formworkM2.toFixed(2)),
+        label: formatBeamLabel(id, widthMm, depthMm, Boolean(mWidthOv), Boolean(dOv)),
+      })
+    }
+    if (m.lintelBeam) {
+      const id = `M-LB${mLbSeq++}`
+      const dOv = posOrNull(m.lintelDepthMm)
+      const widthMm = mWidthOv || Math.max(115, Number(extWallMm || 230))
+      const depthMm = dOv || Math.max(150, roundUp25(spanMm / 12))
+      const rccM3 = spanM * (widthMm / 1000) * (depthMm / 1000)
+      const formworkM2 = spanM * (widthMm / 1000 + 2 * (depthMm / 1000))
+      lintelBeams.push({
+        id,
+        manualMemberId: m.id,
+        isManual: true,
+        label: formatBeamLabel(id, widthMm, depthMm, Boolean(mWidthOv), Boolean(dOv)),
+        count: 1,
+        x1, y1, x2, y2,
+        clearSpanM: Number(spanM.toFixed(2)),
+        totalLengthM: Number(spanM.toFixed(2)),
+        widthMm,
+        depthMm,
+        hasWidthOverride: Boolean(mWidthOv),
+        hasDepthOverride: Boolean(dOv),
+        userWidthMm: mWidthOv || null,
+        userDepthMm: dOv || null,
+        rccM3: Number(rccM3.toFixed(3)),
+        formworkM2: Number(formworkM2.toFixed(2)),
+      })
+    }
+  }
+
+  const totalRoofBeamLenM = roofBeams.reduce((s, b) => s + b.spanM, 0)
+  const totalPlinthBeamLenM = plinthBeams.reduce((s, b) => s + b.spanM, 0)
+  const totalRoofBeamRccM3 = roofBeams.reduce((s, b) => s + b.rccM3, 0)
+  const totalPlinthBeamRccM3 = plinthBeams.reduce((s, b) => s + b.rccM3, 0)
+  const totalLintelBeamRccM3 = lintelBeams.reduce((s, b) => s + b.rccM3, 0)
+  const totalRoofFormworkM2 = roofBeams.reduce((s, b) => s + b.formworkM2, 0)
+  const totalPlinthFormworkM2 = plinthBeams.reduce((s, b) => s + b.formworkM2, 0)
+  const totalLintelFormworkM2 = lintelBeams.reduce((s, b) => s + b.formworkM2, 0)
+
+  const maxRoofDepthM = roofBeams.length ? Math.max(...roofBeams.map((b) => b.depthMm)) / 1000 : 0
+  const maxPlinthDepthM = plinthBeams.length ? Math.max(...plinthBeams.map((b) => b.depthMm)) / 1000 : 0
+  const maxLintelDepthM = lintelBeams.length ? Math.max(...lintelBeams.map((b) => b.depthMm)) / 1000 : 0
+  const avgRoofDepthM = roofBeams.length
+    ? roofBeams.reduce((s, b) => s + b.depthMm, 0) / roofBeams.length / 1000
+    : 0
+  const avgPlinthDepthM = plinthBeams.length
+    ? plinthBeams.reduce((s, b) => s + b.depthMm, 0) / plinthBeams.length / 1000
+    : 0
+  const maxSpanM = roofBeams.length ? Math.max(...roofBeams.map((b) => b.spanM)) : 0
+  const maxRoofWidthM = roofBeams.length ? Math.max(...roofBeams.map((b) => b.widthMm)) / 1000 : baseWallMm / 1000
+  const overrideCount =
+    roofBeams.filter((b) => b.hasDepthOverride || b.hasWidthOverride).length +
+    plinthBeams.filter((b) => b.hasDepthOverride || b.hasWidthOverride).length +
+    lintelBeams.filter((b) => b.hasDepthOverride || b.hasWidthOverride).length
+
+  return {
+    columnCount: dedupCols.length,
+    roofBeams,
+    plinthBeams,
+    lintelBeams,
+    summary: {
+      overrideCount,
+      maxSpanM: Number(maxSpanM.toFixed(2)),
+      maxRoofDepthM: Number(maxRoofDepthM.toFixed(3)),
+      maxPlinthDepthM: Number(maxPlinthDepthM.toFixed(3)),
+      maxLintelDepthM: Number(maxLintelDepthM.toFixed(3)),
+      avgRoofDepthM: Number(avgRoofDepthM.toFixed(3)),
+      avgPlinthDepthM: Number(avgPlinthDepthM.toFixed(3)),
+      roofBeamWidthM: Number(maxRoofWidthM.toFixed(3)),
+      totalRoofBeamLenM: Number(totalRoofBeamLenM.toFixed(2)),
+      totalPlinthBeamLenM: Number(totalPlinthBeamLenM.toFixed(2)),
+      totalRoofBeamRccM3: Number(totalRoofBeamRccM3.toFixed(3)),
+      totalPlinthBeamRccM3: Number(totalPlinthBeamRccM3.toFixed(3)),
+      totalLintelBeamRccM3: Number(totalLintelBeamRccM3.toFixed(3)),
+      totalRoofFormworkM2: Number(totalRoofFormworkM2.toFixed(2)),
+      totalPlinthFormworkM2: Number(totalPlinthFormworkM2.toFixed(2)),
+      totalLintelFormworkM2: Number(totalLintelFormworkM2.toFixed(2)),
+    },
   }
 }
 

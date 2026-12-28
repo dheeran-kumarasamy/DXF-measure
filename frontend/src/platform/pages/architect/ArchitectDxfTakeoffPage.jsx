@@ -28,7 +28,6 @@ import FinalBoqDashboard from '../../components/boq-studio/FinalBoqDashboard.jsx
 import {
   LayersTabPanel,
   LevelsTabPanel,
-  StructureTabPanel,
 } from '../../components/boq-studio/LevelsLayersStructureTabs.jsx'
 import { useWorkspacePreferences } from '../../context/WorkspacePreferencesContext.jsx'
 import {
@@ -41,6 +40,7 @@ import {
   M_TO_FT,
   buildPlanFromManualRooms,
   collectAllRooms,
+  computeBeamFramingFromColumns,
   computeStudioBoqReport,
   computeStructuralDesign,
   computeTankSizing,
@@ -55,6 +55,7 @@ import {
   detectFloorFeatures,
   extractDiscoveredLayers,
   getActiveBrandCategories,
+  getFloorsMissingColumns,
   seedOpeningSchedule,
   summarizeFloorGeometry,
 } from '../../bridge/boqStudioEngine.js'
@@ -138,6 +139,9 @@ export default function ArchitectDxfTakeoffPage({
   const [renameDraft, setRenameDraft] = useState('')
   const [floorMetaMap, setFloorMetaMap] = useState({})
   const [manualRoomsMap, setManualRoomsMap] = useState({})
+  const [manualColumnsMap, setManualColumnsMap] = useState({})
+  const [beamOverridesMap, setBeamOverridesMap] = useState({})
+  const [manualMembersMap, setManualMembersMap] = useState({})
   const [viewMode, setViewMode] = useState('workspace') // 'workspace' | 'final_boq'
   const [wizardState, setWizardState] = useState({ open: false, step: 1, singleStep: false })
   const [openings, setOpenings] = useState([])
@@ -249,6 +253,9 @@ export default function ArchitectDxfTakeoffPage({
       setFloorLabelOverrides(studio.floorLabelOverrides || {})
       setFloorMetaMap(studio.floorMetaMap || {})
       setManualRoomsMap(studio.manualRoomsMap || {})
+      setManualColumnsMap(studio.manualColumnsMap || {})
+      setBeamOverridesMap(studio.beamOverridesMap || {})
+      setManualMembersMap(studio.manualMembersMap || {})
       setOpenings(Array.isArray(studio.openings) ? studio.openings : [])
       setTanks(studio.tanks || null)
       setSpecs(studio.specs || null)
@@ -263,6 +270,9 @@ export default function ArchitectDxfTakeoffPage({
       setFloorLabelOverrides({})
       setFloorMetaMap({})
       setManualRoomsMap({})
+      setManualColumnsMap({})
+      setBeamOverridesMap({})
+      setManualMembersMap({})
       setOpenings([])
       setTanks(null)
       setSpecs(null)
@@ -286,6 +296,9 @@ export default function ArchitectDxfTakeoffPage({
       floorLabelOverrides,
       floorMetaMap,
       manualRoomsMap,
+      manualColumnsMap,
+      beamOverridesMap,
+      manualMembersMap,
       openings,
       tanks,
       specs,
@@ -296,7 +309,7 @@ export default function ArchitectDxfTakeoffPage({
       layerRoles,
       structure,
     })
-  }, [selectedProjectId, allowBoqGeneration, customFloors, floorLabelOverrides, floorMetaMap, manualRoomsMap, openings, tanks, specs, brands, finishCosts, rowOverrides, levels, layerRoles, structure])
+  }, [selectedProjectId, allowBoqGeneration, customFloors, floorLabelOverrides, floorMetaMap, manualRoomsMap, manualColumnsMap, beamOverridesMap, manualMembersMap, openings, tanks, specs, brands, finishCosts, rowOverrides, levels, layerRoles, structure])
 
   const activeProject = useMemo(() => {
     const listMatch = projects.find((p) => p.id === selectedProjectId) || null
@@ -333,32 +346,125 @@ export default function ArchitectDxfTakeoffPage({
 
   const activeFloorEntry = activeFloor ? floorTakeoffs[activeFloor.key] || null : null
   const activeRooms = activeFloor ? manualRoomsMap[activeFloor.key] || [] : []
+  const activeManualColumns = activeFloor ? manualColumnsMap[activeFloor.key] || [] : []
+  const activeBeamOverrides = activeFloor ? beamOverridesMap[activeFloor.key] || {} : {}
+  const activeManualMembers = activeFloor ? manualMembersMap[activeFloor.key] || [] : []
 
-  // Build synthetic manual room analysis per floor (seamlessly drives PlanView + 3D + BOQ)
+  // Build synthetic manual room/column analysis per floor (ZERO autonomous columns!)
   const manualAnalysesByKey = useMemo(() => {
     const out = {}
     floorList.forEach((floor, idx) => {
       const rooms = manualRoomsMap[floor.key] || []
-      if (!rooms.length) return
+      const cols = manualColumnsMap[floor.key] || []
+      if (!rooms.length && !cols.length) return
       const meta = floorMetaMap[floor.key] || createDefaultFloorMeta(floor, idx)
-      out[floor.key] = buildPlanFromManualRooms(rooms, meta, floor.label)
+      out[floor.key] = buildPlanFromManualRooms(rooms, meta, floor.label, cols)
     })
     return out
-  }, [floorList, manualRoomsMap, floorMetaMap])
+  }, [floorList, manualRoomsMap, manualColumnsMap, floorMetaMap])
 
   const activeManualPlan = activeFloor ? manualAnalysesByKey[activeFloor.key] || null : null
   const activeResult = activeFloorEntry?.combined || null
-  const displayed2DPlan = (activeResult?.geometry?.plan || activeResult?.plan || activeManualPlan?.plan) || null
 
   const floorPlansByKey = useMemo(() => {
     const out = {}
     for (const f of floorList) {
       const dxfPlan = floorTakeoffs[f.key]?.combined?.geometry?.plan || floorTakeoffs[f.key]?.combined?.plan
       const manPlan = manualAnalysesByKey[f.key]?.plan
-      if (dxfPlan || manPlan) out[f.key] = dxfPlan || manPlan
+      const basePlan = dxfPlan || manPlan
+      if (!basePlan) continue
+      const manCols = manualColumnsMap[f.key] || []
+      const manMembers = manualMembersMap[f.key] || []
+      let nextPlan = basePlan
+      if (dxfPlan && manCols.length > 0) {
+        const extraCols = manCols.map((c, idx) => ({
+          id: c.label || `MC${idx + 1}`,
+          x: Number(c.xM) * 1000,
+          y: Number(c.yM) * 1000,
+          cx: Number(c.xM) * 1000,
+          cy: Number(c.yM) * 1000,
+          w: Math.max(150, Number(c.widthMm) || 230),
+          h: Math.max(150, Number(c.depthMm) || 230),
+          layer: 'MANUAL-COLUMN',
+          type: 'RC Column',
+        }))
+        nextPlan = { ...nextPlan, columns: [...(nextPlan.columns || []), ...extraCols] }
+      }
+      const extraWalls = manMembers
+        .filter((m) => m?.wall)
+        .map((m) => ({
+          id: m.id,
+          x1: m.x1,
+          y1: m.y1,
+          x2: m.x2,
+          y2: m.y2,
+          kind: m.wallKind === 'internal' ? 'internal' : 'external',
+          layer: 'MANUAL-WALL-DRAWN',
+          thickness_mm: Number(m.wallThicknessMm) || 230,
+          net_length_mm: Math.round(Math.hypot(m.x2 - m.x1, m.y2 - m.y1)),
+          isManual: true,
+        }))
+      if (extraWalls.length > 0) {
+        nextPlan = { ...nextPlan, walls: [...(nextPlan.walls || []), ...extraWalls] }
+      }
+      if (manMembers.length > 0 && nextPlan.bounds) {
+        let { minx, miny, maxx, maxy } = nextPlan.bounds
+        for (const m of manMembers) {
+          minx = Math.min(minx, m.x1, m.x2)
+          maxx = Math.max(maxx, m.x1, m.x2)
+          miny = Math.min(miny, m.y1, m.y2)
+          maxy = Math.max(maxy, m.y1, m.y2)
+        }
+        nextPlan = { ...nextPlan, bounds: { minx, miny, maxx, maxy } }
+      }
+      out[f.key] = nextPlan
     }
     return out
-  }, [floorList, floorTakeoffs, manualAnalysesByKey])
+  }, [floorList, floorTakeoffs, manualAnalysesByKey, manualColumnsMap, manualMembersMap])
+
+  const displayed2DPlan = activeFloor ? floorPlansByKey[activeFloor.key] || null : null
+
+  const combinedFloorAnalyses = useMemo(() => {
+    const merged = { ...floorTakeoffs }
+    for (const [fk, planAnalysis] of Object.entries(manualAnalysesByKey)) {
+      if (!merged[fk]?.combined) {
+        merged[fk] = { files: [planAnalysis.file], combined: planAnalysis, analyses: [planAnalysis] }
+      }
+    }
+    return merged
+  }, [floorTakeoffs, manualAnalysesByKey])
+
+  // Compute column-to-column beams, user overrides & manually drawn members per floor
+  const floorBeamFramingByKey = useMemo(() => {
+    const out = {}
+    floorList.forEach((floor, idx) => {
+      const analysis = combinedFloorAnalyses[floor.key]?.combined || null
+      const rooms = manualRoomsMap[floor.key] || []
+      const manCols = manualColumnsMap[floor.key] || []
+      const manMembers = manualMembersMap[floor.key] || []
+      if (!analysis && rooms.length === 0 && manCols.length === 0 && manMembers.length === 0) return
+      const meta = floorMetaMap[floor.key] || createDefaultFloorMeta(floor, idx)
+      const geom = summarizeFloorGeometry(analysis, rooms, meta, layerRoles, manCols, manMembers)
+      const floorOps = openings.filter((o) => o.floorKey === floor.key)
+      out[floor.key] = computeBeamFramingFromColumns({
+        columns: geom.resolvedColumns,
+        openings: floorOps.length ? floorOps : geom.dxfOpenings,
+        extWallMm: geom.extWallMm,
+        beamOverrides: beamOverridesMap[floor.key] || {},
+        manualMembers: manMembers,
+        walls: geom.resolvedWalls,
+      })
+    })
+    return out
+  }, [floorList, combinedFloorAnalyses, manualRoomsMap, manualColumnsMap, manualMembersMap, beamOverridesMap, floorMetaMap, layerRoles, openings])
+
+  const activeFloorBeams = activeFloor ? floorBeamFramingByKey[activeFloor.key] || null : null
+
+  const floorsMissingColumns = useMemo(
+    () => getFloorsMissingColumns(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, manualColumnsMap, layerRoles),
+    [floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, manualColumnsMap, layerRoles],
+  )
+  const hasMissingColumns = floorsMissingColumns.length > 0
 
   const floor3DData = useMemo(() => {
     return floorList
@@ -372,6 +478,7 @@ export default function ArchitectDxfTakeoffPage({
           bounds: plan.bounds,
           buildingBounds: plan.buildingBounds || plan.bounds,
           columns: plan.columns || [],
+          beams: floorBeamFramingByKey[floor.key] || null,
           rooms: plan.rooms || [],
           walls: plan.walls || [],
           segments: plan.segments || [],
@@ -382,17 +489,7 @@ export default function ArchitectDxfTakeoffPage({
         }
       })
       .filter(Boolean)
-  }, [floorList, floorPlansByKey, floorMetaMap])
-
-  const combinedFloorAnalyses = useMemo(() => {
-    const merged = { ...floorTakeoffs }
-    for (const [fk, planAnalysis] of Object.entries(manualAnalysesByKey)) {
-      if (!merged[fk]?.combined) {
-        merged[fk] = { files: [planAnalysis.file], combined: planAnalysis, analyses: [planAnalysis] }
-      }
-    }
-    return merged
-  }, [floorTakeoffs, manualAnalysesByKey])
+  }, [floorList, floorPlansByKey, floorBeamFramingByKey, floorMetaMap, levels.clearHeightM])
 
   const allRooms = useMemo(
     () => collectAllRooms(floorList, floorMetaMap, manualRoomsMap),
@@ -450,8 +547,8 @@ export default function ArchitectDxfTakeoffPage({
     })
     const gf = occupiedFloors[0] || floorList[0]
     const gfGeom = gf
-      ? summarizeFloorGeometry(combinedFloorAnalyses[gf.key]?.combined, manualRoomsMap[gf.key] || [], floorMetaMap[gf.key], layerRoles)
-      : summarizeFloorGeometry(null, [], {}, layerRoles)
+      ? summarizeFloorGeometry(combinedFloorAnalyses[gf.key]?.combined, manualRoomsMap[gf.key] || [], floorMetaMap[gf.key], layerRoles, manualColumnsMap[gf.key] || [])
+      : summarizeFloorGeometry(null, [], {}, layerRoles, [])
     return computeStructuralDesign({
       structure,
       levels: derivedLevels,
@@ -460,16 +557,19 @@ export default function ArchitectDxfTakeoffPage({
       footprintAreaM2: Math.max(20, gfGeom.builtUpAreaM2),
       columnCount: gfGeom.colCount,
     })
-  }, [floorList, floorTakeoffs, manualRoomsMap, floorMetaMap, combinedFloorAnalyses, layerRoles, structure, derivedLevels])
+  }, [floorList, floorTakeoffs, manualRoomsMap, manualColumnsMap, floorMetaMap, combinedFloorAnalyses, layerRoles, structure, derivedLevels])
 
   const boqStudioReport = useMemo(() => {
-    if (!allowBoqGeneration || !anyFloorReady) return null
+    if (!allowBoqGeneration || !anyFloorReady || hasMissingColumns) return null
     return computeStudioBoqReport({
       projectName: activeProject?.name || 'Residential Building Project',
       floorList,
       floorMetaMap,
       floorAnalysesMap: combinedFloorAnalyses,
       manualRoomsMap,
+      manualColumnsMap,
+      beamOverridesMap,
+      manualMembersMap,
       levels: derivedLevels,
       layerRoles,
       structure,
@@ -480,7 +580,7 @@ export default function ArchitectDxfTakeoffPage({
       finishCosts,
       rowOverrides,
     })
-  }, [allowBoqGeneration, anyFloorReady, activeProject?.name, floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, derivedLevels, layerRoles, structure, openings, tanks, tankSizing, specs, allRooms, brands, finishCosts, rowOverrides])
+  }, [allowBoqGeneration, anyFloorReady, hasMissingColumns, activeProject?.name, floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, manualColumnsMap, beamOverridesMap, manualMembersMap, derivedLevels, layerRoles, structure, openings, tanks, tankSizing, specs, allRooms, brands, finishCosts, rowOverrides])
 
   function updateFloorMeta(floorKey, patch) {
     const idx = floorList.findIndex((f) => f.key === floorKey)
@@ -519,6 +619,21 @@ export default function ArchitectDxfTakeoffPage({
   function handleRemoveCustomFloor(floorKey) {
     setCustomFloors((prev) => prev.filter((f) => f.key !== floorKey))
     setManualRoomsMap((prev) => {
+      const next = { ...prev }
+      delete next[floorKey]
+      return next
+    })
+    setManualColumnsMap((prev) => {
+      const next = { ...prev }
+      delete next[floorKey]
+      return next
+    })
+    setBeamOverridesMap((prev) => {
+      const next = { ...prev }
+      delete next[floorKey]
+      return next
+    })
+    setManualMembersMap((prev) => {
       const next = { ...prev }
       delete next[floorKey]
       return next
@@ -577,7 +692,72 @@ export default function ArchitectDxfTakeoffPage({
     })
   }
 
+  function handleAddColumn(col) {
+    if (!activeFloor) return
+    setManualColumnsMap((prev) => ({
+      ...prev,
+      [activeFloor.key]: [...(prev[activeFloor.key] || []), col],
+    }))
+  }
+
+  function handleRemoveColumn(colId) {
+    if (!activeFloor) return
+    setManualColumnsMap((prev) => ({
+      ...prev,
+      [activeFloor.key]: (prev[activeFloor.key] || []).filter((c) => c.id !== colId),
+    }))
+  }
+
+  function handleSetBeamOverride(overrideKey, overrideObj) {
+    if (!activeFloor || !overrideKey) return
+    setBeamOverridesMap((prev) => {
+      const cur = { ...(prev[activeFloor.key] || {}) }
+      if (!overrideObj) delete cur[overrideKey]
+      else cur[overrideKey] = overrideObj
+      return { ...prev, [activeFloor.key]: cur }
+    })
+  }
+
+  function handleAddManualMember(member) {
+    if (!activeFloor || !member) return
+    setManualMembersMap((prev) => ({
+      ...prev,
+      [activeFloor.key]: [...(prev[activeFloor.key] || []), member],
+    }))
+  }
+
+  function handleUpdateManualMember(memberId, patch) {
+    if (!activeFloor || !memberId) return
+    setManualMembersMap((prev) => ({
+      ...prev,
+      [activeFloor.key]: (prev[activeFloor.key] || []).map((m) =>
+        m.id === memberId ? { ...m, ...patch } : m,
+      ),
+    }))
+  }
+
+  function handleDeleteManualMember(memberId) {
+    if (!activeFloor || !memberId) return
+    setManualMembersMap((prev) => ({
+      ...prev,
+      [activeFloor.key]: (prev[activeFloor.key] || []).filter((m) => m.id !== memberId),
+    }))
+  }
+
+  function handleUndoManualMember() {
+    if (!activeFloor) return
+    setManualMembersMap((prev) => {
+      const list = prev[activeFloor.key] || []
+      if (!list.length) return prev
+      return { ...prev, [activeFloor.key]: list.slice(0, -1) }
+    })
+  }
+
   function handleLaunchWizard(initialStep = 1, singleStep = false) {
+    if (hasMissingColumns) {
+      setError(`No columns detected on ${floorsMissingColumns.map((f) => f.label).join(', ')}. Upload a DXF with columns or add columns in Manual Room Builder before generating the BOQ.`)
+      return
+    }
     if (openings.length === 0) {
       setOpenings(seedOpeningSchedule(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap))
     }
@@ -703,8 +883,10 @@ export default function ArchitectDxfTakeoffPage({
               {anyFloorReady && viewMode === 'workspace' && (
                 <button
                   type="button"
+                  disabled={hasMissingColumns}
+                  title={hasMissingColumns ? 'Add DXF or manual columns before generating BOQ' : undefined}
                   onClick={() => handleLaunchWizard(1, false)}
-                  className="inline-flex min-h-[28px] items-center gap-1.5 rounded-lg bg-[#f97316] px-3 py-1 text-xs font-bold text-white hover:bg-[#ea580c]"
+                  className="inline-flex min-h-[28px] items-center gap-1.5 rounded-lg bg-[#f97316] px-3 py-1 text-xs font-bold text-white hover:bg-[#ea580c] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Sparkles size={13} /> Analyze Plan &amp; Configure BOQ
                 </button>
@@ -827,6 +1009,7 @@ export default function ArchitectDxfTakeoffPage({
           floorList={floorList}
           floor3DData={floor3DData}
           floorPlansByKey={floorPlansByKey}
+          manualMembersByKey={manualMembersMap}
           rowOverrides={rowOverrides}
           setRowOverrides={setRowOverrides}
           onBackToWorkspace={() => setViewMode('workspace')}
@@ -856,7 +1039,8 @@ export default function ArchitectDxfTakeoffPage({
                   </button>
                   <button
                     type="button"
-                    disabled={!anyFloorReady}
+                    disabled={!anyFloorReady || hasMissingColumns}
+                    title={hasMissingColumns ? 'Columns required before generating BOQ' : undefined}
                     onClick={() => handleLaunchWizard(1, false)}
                     className="inline-flex min-h-[28px] items-center gap-1.5 rounded-lg bg-[#f97316] px-3 py-1 text-xs font-bold text-white hover:bg-[#ea580c] disabled:opacity-40"
                   >
@@ -1082,7 +1266,31 @@ export default function ArchitectDxfTakeoffPage({
               </div>
             )}
 
-            {/* Studio Workspace Tabs: Plan | Levels | Layers | Structure */}
+            {/* Zero-Column BOQ Gate Notice */}
+            {allowBoqGeneration && hasMissingColumns && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                <div className="flex items-start gap-2">
+                  <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-700" />
+                  <div>
+                    <strong>Columns Required Before Generating BOQ:</strong> No columns detected on{' '}
+                    <strong>{floorsMissingColumns.map((f) => f.label).join(', ')}</strong>. Upload a DXF with columns or add columns explicitly in Manual Room Builder.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveFloorKey(floorsMissingColumns[0].key)
+                    setStudioTab('plan')
+                    setInputMode('manual')
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-800"
+                >
+                  <Plus size={12} /> Add Columns in Manual Room Builder
+                </button>
+              </div>
+            )}
+
+            {/* Studio Workspace Tabs: Plan | Levels | Layers (Structure computed internally) */}
             {allowBoqGeneration && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
                 <div className="inline-flex flex-wrap rounded-lg border border-border bg-[#f8fafc] p-0.5">
@@ -1090,7 +1298,6 @@ export default function ArchitectDxfTakeoffPage({
                     { id: 'plan', label: 'Plan', icon: LayoutGrid },
                     { id: 'levels', label: 'Levels (19)', icon: Ruler },
                     { id: 'layers', label: `Layers (${discoveredLayers.length})`, icon: Layers },
-                    { id: 'structure', label: 'Structure', icon: ShieldCheck },
                   ].map((tab) => {
                     const Icon = tab.icon
                     const active = studioTab === tab.id
@@ -1134,7 +1341,11 @@ export default function ArchitectDxfTakeoffPage({
             )}
 
             {allowBoqGeneration && studioTab === 'levels' && (
-              <LevelsTabPanel levels={levels} onChangeLevels={setLevels} unitSystem={unitSystem} />
+              <LevelsTabPanel
+                levels={levels}
+                onChangeLevels={setLevels}
+                unitSystem={unitSystem}
+              />
             )}
             {allowBoqGeneration && studioTab === 'layers' && (
               <LayersTabPanel
@@ -1143,14 +1354,6 @@ export default function ArchitectDxfTakeoffPage({
                 highlightedLayer={highlightedLayer}
                 onHighlightLayer={setHighlightedLayer}
                 onSetLayerRole={(name, role) => setLayerRoles((p) => ({ ...p, [name]: role }))}
-              />
-            )}
-            {allowBoqGeneration && studioTab === 'structure' && (
-              <StructureTabPanel
-                structure={structure}
-                onChangeStructure={setStructure}
-                structuralDesign={liveStructuralDesign}
-                structuralSchedules={boqStudioReport?.structuralSchedules}
               />
             )}
           </section>
@@ -1226,9 +1429,12 @@ export default function ArchitectDxfTakeoffPage({
               <ManualRoomBuilderPanel
                 floorLabel={activeFloor?.label || 'Floor'}
                 rooms={activeRooms}
+                columns={activeManualColumns}
                 unitSystem={unitSystem}
                 onAddRoom={handleAddRoom}
                 onRemoveRoom={handleRemoveRoom}
+                onAddColumn={handleAddColumn}
+                onRemoveColumn={handleRemoveColumn}
               />
             ) : (
               <UploadZone
@@ -1251,9 +1457,18 @@ export default function ArchitectDxfTakeoffPage({
                 fileName={activeFloor?.label || 'floor-plan'}
                 layerRoles={layerRoles}
                 highlightedLayer={highlightedLayer}
+                beams={activeFloorBeams}
+                editable={allowBoqGeneration}
+                beamOverrides={activeBeamOverrides}
+                onSetBeamOverride={allowBoqGeneration ? handleSetBeamOverride : undefined}
+                onSetLayerRole={allowBoqGeneration ? (name, role) => setLayerRoles((p) => ({ ...p, [name]: role })) : undefined}
+                manualMembers={activeManualMembers}
+                onAddManualMember={allowBoqGeneration ? handleAddManualMember : undefined}
+                onUpdateManualMember={allowBoqGeneration ? handleUpdateManualMember : undefined}
+                onDeleteManualMember={allowBoqGeneration ? handleDeleteManualMember : undefined}
+                onUndoManualMember={allowBoqGeneration ? handleUndoManualMember : undefined}
                 onLayerClick={(layerName) => {
                   setHighlightedLayer(layerName)
-                  if (allowBoqGeneration) setStudioTab('layers')
                 }}
               />
               <Building3DView

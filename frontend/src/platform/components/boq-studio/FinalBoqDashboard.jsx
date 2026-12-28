@@ -54,6 +54,7 @@ export default function FinalBoqDashboard({
   floorList = [],
   floor3DData = [],
   floorPlansByKey = {},
+  manualMembersByKey = {},
   rowOverrides,
   setRowOverrides,
   onBackToWorkspace,
@@ -642,7 +643,13 @@ export default function FinalBoqDashboard({
               </button>
             </div>
             <div className="grid flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-              <PlanView plan={previewPlan} fileName={report.projectName} />
+              <PlanView
+                plan={previewPlan}
+                fileName={report.projectName}
+                layerRoles={layerRoles}
+                beams={report.beamFramingByFloor?.[previewFloorKey] || null}
+                manualMembers={manualMembersByKey[previewFloorKey] || []}
+              />
               <Building3DView
                 floors={floor3DData}
                 levels={report.levels}

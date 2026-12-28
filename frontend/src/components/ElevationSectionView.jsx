@@ -82,7 +82,7 @@ export default function ElevationSectionView({ levels, unitSystem = 'imperial_ft
         {/* Labels */}
         <text x={8} y={yParapetTop + 9} fontSize={8} fontWeight={700} fill={isDark ? '#fdba74' : '#c2410c'}>Parapet {fmt(lv.parapetHeightM)}</text>
         <text x={290} y={yRoofTop + 4} fontSize={7.5} fontWeight={700} fill={isDark ? '#f1f5f9' : '#0f172a'}>Slab {fmt(lv.slabThicknessM)}</text>
-        <text x={290} y={yBeamBot + 3} fontSize={7} fill={isDark ? '#94a3b8' : '#475569'}>Beam {fmt(lv.roofBeamDepthM)}</text>
+        <text x={290} y={yBeamBot + 3} fontSize={7} fill={isDark ? '#94a3b8' : '#475569'}>Beam</text>
         <text x={14} y={(yFfl + ySlabBot) / 2} fontSize={7.5} fontWeight={600} fill={isDark ? '#e2e8f0' : '#1e293b'}>Clear {fmt(lv.clearHeightM)}</text>
         <text x={290} y={yFfl - 2} fontSize={7.5} fontWeight={700} fill={isDark ? '#60a5fa' : '#2563eb'}>FFL (+{fmt(lv.plinthHeightM)})</text>
         <text x={290} y={yFgl + 3} fontSize={7} fontWeight={600} fill={isDark ? '#4ade80' : '#15803d'}>FGL (+{fmt(lv.fglToEglM)})</text>
