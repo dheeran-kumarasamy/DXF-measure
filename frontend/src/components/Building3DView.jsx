@@ -20,6 +20,35 @@ function shadeHex(hex, factor) {
   return `rgb(${r},${g},${b})`
 }
 
+function makeRotatedBoxFaces(cx, cy, w, d, rotDeg, z0, z1, baseHex, stroke, alpha, label, layer) {
+  const rad = (Number(rotDeg || 0) * Math.PI) / 180
+  if (Math.abs(rad) < 0.01) {
+    return makeBoxFaces(cx - w / 2, cy - d / 2, z0, cx + w / 2, cy + d / 2, z1, baseHex, stroke, alpha, label, layer)
+  }
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  const hw = w / 2
+  const hd = d / 2
+  const rotPt = (dx, dy, z) => [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos, z]
+  const v = [
+    rotPt(-hw, -hd, z0), rotPt(hw, -hd, z0), rotPt(hw, hd, z0), rotPt(-hw, hd, z0),
+    rotPt(-hw, -hd, z1), rotPt(hw, -hd, z1), rotPt(hw, hd, z1), rotPt(-hw, hd, z1),
+  ]
+  const defs = [
+    { idx: [4, 5, 6, 7], shade: 1.08 },
+    { idx: [0, 3, 2, 1], shade: 0.70 },
+    { idx: [0, 1, 5, 4], shade: 0.90 },
+    { idx: [2, 3, 7, 6], shade: 0.84 },
+    { idx: [1, 2, 6, 5], shade: 0.78 },
+    { idx: [3, 0, 4, 7], shade: 0.96 },
+  ]
+  return defs.map((df) => ({ pts: df.idx.map((i) => v[i]), fill: shadeHex(baseHex, df.shade), stroke, alpha, label, layer }))
+}
+
+function rectsOverlap(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1, pad = 200) {
+  return ax0 - pad < bx1 && ax1 + pad > bx0 && ay0 - pad < by1 && ay1 + pad > by0
+}
+
 function makeBoxFaces(x0, y0, z0, x1, y1, z1, baseHex, stroke, alpha, label, layer) {
   const v = [
     [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
@@ -70,13 +99,27 @@ export default function Building3DView({
   const [xray, setXray] = useState(false)
   const [vis, setVis] = useState({ footings: true, frame: true, walls: true, openings: true, site: true, roof: true })
   const [hoverLabel, setHoverLabel] = useState('')
+  const [canvasSize, setCanvasSize] = useState({ w: 560, h: 330 })
 
   const canvasRef = useRef(null)
   const dragRef = useRef(null)
   const hitPolysRef = useRef([])
 
   const lv = useMemo(() => deriveLevelMetrics(levels || {}), [levels])
-  const autoStruct = structuralDesign ? structuralDesign.autoEnabled !== false : true
+
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const update = () => {
+      const w = Math.max(240, Math.round(el.clientWidth || 560))
+      const h = Math.max(200, Math.round(el.clientHeight || 330))
+      setCanvasSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     const el = canvasRef.current
@@ -133,7 +176,7 @@ export default function Building3DView({
     const gapMm = explode ? span * 0.42 : 0
 
     // Sub-ground Foundations (differentiated Isolated / Raft / Pile!)
-    if (autoStruct && vis.footings) {
+    if (vis.footings) {
       const fType = structuralDesign?.foundationType || 'Isolated Footing'
       if (fType === 'Raft / Mat Foundation') {
         const off = 450
@@ -141,7 +184,7 @@ export default function Building3DView({
         faces.push(...makeBoxFaces(b0.minx - off, b0.miny - off, zBot, b0.maxx + off, b0.maxy + off, zBot + pccD, '#94a3b8', stroke, 0.9, 'Raft PCC Bed', 'footings'))
         faces.push(...makeBoxFaces(b0.minx - off, b0.miny - off, zBot + pccD, b0.maxx + off, b0.maxy + off, zBot + pccD + (structuralDesign?.raftThicknessM || 0.45) * 1000, '#64748b', stroke, 0.92, `Raft Mat ${Math.round((structuralDesign?.raftThicknessM || 0.45) * 1000)}mm`, 'footings'))
       } else {
-        const cols = (baseFloor.columns || []).slice(0, 32)
+        const cols = (baseFloor.columns || []).slice(0, 400)
         const fl = ((structuralDesign?.footingLengthM || 1.35) * 1000) / 2
         const fw = ((structuralDesign?.footingWidthM || 1.35) * 1000) / 2
         cols.forEach((c, idx) => {
@@ -150,36 +193,49 @@ export default function Building3DView({
           const zSand = -excD + lv.sandCushionM * 1000
           if (fType === 'Pile Foundation') {
             const cap = ((structuralDesign?.pileCapSizeM || 1.35) * 1000) / 2
-            faces.push(...makeBoxFaces(x - cap, y - cap, zSand, x + cap, y + cap, zSand + ftgD, '#64748b', stroke, 0.92, `Pile Cap ${c.id || idx + 1}`, 'footings'))
-            // Draw 2 pile shafts below cap
-            faces.push(...makeBoxFaces(x - cap * 0.55, y - 180, zSand - 1800, x - cap * 0.15, y + 180, zSand, '#475569', stroke, 0.9, 'Bored Pile Shaft', 'footings'))
-            faces.push(...makeBoxFaces(x + cap * 0.15, y - 180, zSand - 1800, x + cap * 0.55, y + 180, zSand, '#475569', stroke, 0.9, 'Bored Pile Shaft', 'footings'))
+            faces.push(...makeBoxFaces(x - cap - 100, y - cap - 100, zSand, x + cap + 100, y + cap + 100, zSand + pccD, '#cbd5e1', stroke, 0.85, `Pile Cap PCC ${c.id || idx + 1}`, 'footings'))
+            faces.push(...makeBoxFaces(x - cap, y - cap, zSand + pccD, x + cap, y + cap, zSand + pccD + ftgD, '#64748b', stroke, 0.92, `Pile Cap ${c.id || idx + 1}`, 'footings'))
+            const pileLen = Math.min(4000, Math.max(1800, Number(structuralDesign?.pileDepthM || 6) * 350))
+            faces.push(...makeBoxFaces(x - cap * 0.55, y - 180, zSand - pileLen, x - cap * 0.15, y + 180, zSand, '#475569', stroke, 0.9, 'Bored Pile Shaft', 'footings'))
+            faces.push(...makeBoxFaces(x + cap * 0.15, y - 180, zSand - pileLen, x + cap * 0.55, y + 180, zSand, '#475569', stroke, 0.9, 'Bored Pile Shaft', 'footings'))
           } else {
             faces.push(...makeBoxFaces(x - fl - 100, y - fw - 100, zSand, x + fl + 100, y + fw + 100, zSand + pccD, '#cbd5e1', stroke, 0.85, `Footing PCC ${c.id || idx + 1}`, 'footings'))
             faces.push(...makeBoxFaces(x - fl, y - fw, zSand + pccD, x + fl, y + fw, zSand + pccD + ftgD, '#64748b', stroke, 0.92, `Footing ${c.id || idx + 1} (${Math.round(fl * 2)}×${Math.round(fw * 2)})`, 'footings'))
           }
-          // Column stub below plinth
-          faces.push(...makeBoxFaces(x - colW / 2, y - colD / 2, zSand + pccD + ftgD, x + colW / 2, y + colD / 2, plinthH, '#f97316', stroke, 0.95, `Column Below Plinth ${c.id || idx + 1}`, 'frame'))
+          faces.push(...makeRotatedBoxFaces(x, y, colW, colD, c.rot || 0, zSand + pccD + ftgD, plinthH, '#f97316', stroke, 0.95, `Column Below Plinth ${c.id || idx + 1}`, 'frame'))
         })
       }
     }
 
-    // Collision-free UG Sump & Septic Tank placed CLEAR outside building footprint!
+    // Collision-free UG Sump & Septic Tank avoiding site elements!
     if (vis.site && tanks) {
+      const siteObstacles = [
+        ...(baseFloor.rooms || []).filter((rm) => SITE_ELEMENT_TYPES.has(rm.type)).map((rm) => ({ x0: rm.x, y0: rm.y, x1: rm.x + rm.w, y1: rm.y + rm.h })),
+        ...(baseFloor.closedPolylines || []).map((pl) => ({ x0: pl.minx || 0, y0: pl.miny || 0, x1: pl.maxx || 0, y1: pl.maxy || 0 })),
+      ]
+      const placeTankClear = (baseX, baseY, l, w, stepX, stepY) => {
+        let tx = baseX
+        let ty = baseY
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const hit = siteObstacles.some((ob) => rectsOverlap(tx, ty, tx + l, ty + w, ob.x0, ob.y0, ob.x1, ob.y1))
+          if (!hit) break
+          tx += stepX
+          ty += stepY
+        }
+        return [tx, ty]
+      }
       if (tanks.includeUgSump) {
         const sL = (tanks.sumpDims?.lM || 2.1) * 1000
         const sW = (tanks.sumpDims?.wM || 1.6) * 1000
         const sH = (tanks.sumpDims?.hM || 1.6) * 1000
-        const sx = b0.minx - sL - 1200
-        const sy = b0.miny
+        const [sx, sy] = placeTankClear(b0.minx - sL - 1200, b0.miny, sL, sW, -sL - 600, 0)
         faces.push(...makeBoxFaces(sx, sy, -sH, sx + sL, sy + sW, 60, '#0284c7', '#0369a1', 0.62, `UG Sump (${tanks.ugSumpL} L)`, 'site'))
       }
       if (tanks.includeSepticTank) {
         const pL = (tanks.septicDims?.lM || 1.9) * 1000
         const pW = (tanks.septicDims?.wM || 1.4) * 1000
         const pH = (tanks.septicDims?.hM || 1.4) * 1000
-        const px = b0.maxx + 1200
-        const py = b0.maxy - pW
+        const [px, py] = placeTankClear(b0.maxx + 1200, b0.maxy - pW, pL, pW, pL + 600, 0)
         faces.push(...makeBoxFaces(px, py, -pH, px + pL, py + pW, 60, '#65a30d', '#3f6212', 0.62, `Septic Tank (${tanks.septicL} L)`, 'site'))
       }
     }
@@ -195,18 +251,16 @@ export default function Building3DView({
       const isTerrace = Boolean(floor.isTerrace)
       markers.push({ pos: [fb.maxx + 500, fb.miny, z0], text: `${floor.label} +${(z0 / 1000).toFixed(2)}m` })
 
-      // Floor slab
-      if (vis.roof || idx < valid.length - 1) {
-        faces.push(...makeBoxFaces(fb.minx, fb.miny, z0 - slabThk, fb.maxx, fb.maxy, z0, isTerrace ? '#f97316' : '#cbd5e1', stroke, slabAlpha, `${floor.label} Slab (${Math.round(slabThk)}mm)`, 'roof'))
-      }
+      // Floor base slab always stays visible (even when Roof toggle is off)
+      faces.push(...makeBoxFaces(fb.minx, fb.miny, z0 - slabThk, fb.maxx, fb.maxy, z0, isTerrace ? '#f97316' : '#cbd5e1', stroke, slabAlpha, `${floor.label} Slab (${Math.round(slabThk)}mm)`, 'roof'))
 
       // Columns + Plinth/Roof Beams (Frame)
-      if (autoStruct && vis.frame) {
-        const cols = (floor.columns || []).slice(0, 32)
+      if (vis.frame) {
+        const cols = (floor.columns || []).slice(0, 400)
         cols.forEach((c, ci) => {
           const x = c.cx ?? c.x ?? fb.minx
           const y = c.cy ?? c.y ?? fb.miny
-          faces.push(...makeBoxFaces(x - colW / 2, y - colD / 2, z0, x + colW / 2, y + colD / 2, z1, '#f97316', '#9a3412', 0.96, `Col ${c.id || ci + 1}`, 'frame'))
+          faces.push(...makeRotatedBoxFaces(x, y, colW, colD, c.rot || 0, z0, z1, '#f97316', '#9a3412', 0.96, `Col ${c.id || ci + 1}`, 'frame'))
         })
         const floorBeams = floor.beams || {}
         const targetBeams = idx === 0
@@ -278,7 +332,7 @@ export default function Building3DView({
           })
           floorWalls.filter((w) => w.isManual).forEach(renderWallBox)
         } else if (floorWalls.length > 0) {
-          floorWalls.slice(0, 120).forEach(renderWallBox)
+          floorWalls.slice(0, 600).forEach(renderWallBox)
         } else {
           const wt = 230
           faces.push(...makeBoxFaces(fb.minx, fb.miny, z0, fb.maxx, fb.miny + wt, z1, '#e2e8f0', stroke, wallAlpha, `${floor.label} Wall`, 'walls'))
@@ -330,12 +384,32 @@ export default function Building3DView({
         })
       }
 
-      // Door & Window openings accent strips
+      // Door & Window openings (uses real DXF positions when available!)
       if (vis.openings && !isTerrace) {
-        const winW = Math.min(1500, (fb.maxx - fb.minx) * 0.25)
-        const wx = (fb.minx + fb.maxx - winW) / 2
-        faces.push(...makeBoxFaces(wx, fb.miny - 30, z0 + 910, wx + winW, fb.miny + 230, z0 + 2130, '#38bdf8', '#0284c7', 0.78, 'Window Opening', 'openings'))
-        faces.push(...makeBoxFaces(fb.minx + 400, fb.miny - 30, z0, fb.minx + 1400, fb.miny + 230, z0 + 2100, '#c2410c', '#7c2d12', 0.85, 'Main Door', 'openings'))
+        const floorOps = (Array.isArray(floor.openings) ? floor.openings : []).filter((o) => o.x != null && o.y != null)
+        if (floorOps.length > 0) {
+          floorOps.slice(0, 80).forEach((op, oi) => {
+            const ow = Math.max(400, Number(op.width_mm || (op.widthM ? op.widthM * 1000 : 1200)))
+            const isDoor = op.type === 'door'
+            const isVent = op.type === 'ventilator'
+            const oz0 = z0 + (isDoor ? 0 : isVent ? 1800 : 910)
+            const oz1 = z0 + (isDoor ? 2100 : isVent ? 2200 : 2130)
+            faces.push(...makeBoxFaces(
+              op.x - ow / 2, op.y - 120, oz0,
+              op.x + ow / 2, op.y + 120, oz1,
+              isDoor ? '#c2410c' : isVent ? '#0d9488' : '#38bdf8',
+              isDoor ? '#7c2d12' : '#0284c7',
+              0.82,
+              `${op.name || op.label || op.type || `Opening ${oi + 1}`}`,
+              'openings',
+            ))
+          })
+        } else {
+          const winW = Math.min(1500, (fb.maxx - fb.minx) * 0.25)
+          const wx = (fb.minx + fb.maxx - winW) / 2
+          faces.push(...makeBoxFaces(wx, fb.miny - 30, z0 + 910, wx + winW, fb.miny + 230, z0 + 2130, '#38bdf8', '#0284c7', 0.78, 'Window Opening', 'openings'))
+          faces.push(...makeBoxFaces(fb.minx + 400, fb.miny - 30, z0, fb.minx + 1400, fb.miny + 230, z0 + 2100, '#c2410c', '#7c2d12', 0.85, 'Main Door', 'openings'))
+        }
       }
 
       // Staircase Flights (rendered when hasStaircase is checked!)
@@ -381,15 +455,15 @@ export default function Building3DView({
     }
 
     return { faces, gridLines, markers, cx, cy, midZ: (maxBuildingZ - excD * 0.4) / 2, maxDim: Math.max(span * 1.45, maxBuildingZ + excD) }
-  }, [floors, lv, structuralDesign, tanks, layerRoles, autoStruct, vis, explode, xray, isDark])
+  }, [floors, lv, structuralDesign, tanks, layerRoles, vis, explode, xray, isDark])
 
-  // Render Canvas
+  // Render Canvas dynamically at container aspect ratio (zero stretching!)
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
-    const W = 560
-    const H = 380
+    const W = canvasSize.w
+    const H = canvasSize.h
     const dpr = window.devicePixelRatio || 1
     canvas.width = W * dpr
     canvas.height = H * dpr
@@ -474,7 +548,7 @@ export default function Building3DView({
       ctx.fillStyle = isDark ? '#fdba74' : '#c2410c'
       ctx.fillText(m.text, pm.sx, pm.sy)
     }
-  }, [scene, yaw, pitch, zoom, pan, isDark])
+  }, [scene, yaw, pitch, zoom, pan, isDark, canvasSize])
 
   function onPointerDown(e) {
     dragRef.current = { x: e.clientX, y: e.clientY, yaw, pitch, panX: pan.x, panY: pan.y, shift: e.shiftKey }
@@ -496,8 +570,8 @@ export default function Building3DView({
     const canvas = canvasRef.current
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
-    const mx = ((e.clientX - rect.left) / rect.width) * 560
-    const my = ((e.clientY - rect.top) / rect.height) * 380
+    const mx = ((e.clientX - rect.left) / rect.width) * canvasSize.w
+    const my = ((e.clientY - rect.top) / rect.height) * canvasSize.h
     const polys = hitPolysRef.current
     for (let i = polys.length - 1; i >= 0; i--) {
       const pts = polys[i].spts

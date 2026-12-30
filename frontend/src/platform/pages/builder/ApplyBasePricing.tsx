@@ -22,6 +22,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { boqSourceLegend, getBoqSourceTone } from "../../styles/boqSourceColors";
 import { StatusPill } from "../../components/ui/StatusPill";
 import { KpiCard } from "../../components/ui/KpiCard";
+import { deriveBomFromBoqItems } from "../../bridge/boqStudioEngine.js";
 
 interface Project {
   id: string;
@@ -340,6 +341,7 @@ export default function ApplyBasePricing({
   const [pwdTemplateRates, setPwdTemplateRates] = useState<BasePriceItem[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
   const [boqItems, setBoqItems] = useState<BOQItem[]>([]);
+  const [showBuilderBom, setShowBuilderBom] = useState(false);
   const [pricedItems, setPricedItems] = useState<BOQItem[]>([]);
   const [marketRates, setMarketRates] = useState<MarketRateItem[]>([]);
   const [marginConfig, setMarginConfig] = useState<MarginConfig>({
@@ -1907,6 +1909,10 @@ export default function ApplyBasePricing({
 
   const laborMarginAmount = totals.laborWithUplift - totals.laborTotal;
   const machineryMarginAmount = totals.machineryWithUplift - totals.machineryTotal;
+  const builderBomRows = useMemo(
+    () => deriveBomFromBoqItems(boqItems.length > 0 ? boqItems : pricedItems),
+    [boqItems, pricedItems]
+  );
 
   const renderCostBreakdownPanel = () => {
     if (isFloatingBreakdownCollapsed) {
@@ -1931,6 +1937,15 @@ export default function ApplyBasePricing({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
+              {builderBomRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowBuilderBom(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                >
+                  <Package size={13} /> Read-Only BOM ({builderBomRows.length})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleSubmit}
@@ -1946,7 +1961,7 @@ export default function ApplyBasePricing({
               <button
                 type="button"
                 onClick={() => setIsFloatingBreakdownCollapsed(false)}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8AE8A] hover:border-transparent"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#555d37] hover:border-transparent"
               >
                 Expand <ChevronDown size={14} />
               </button>
@@ -3375,6 +3390,65 @@ export default function ApplyBasePricing({
       {!selectedProjectId && !loading && (
         <div className="panel p-8 text-center text-sm font-medium text-[#64748b]">
           Select a project above to load its validated BOQ and begin pricing.
+        </div>
+      )}
+
+      {showBuilderBom && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Read-Only Bill of Materials"
+        >
+          <div className="panel flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl">
+            <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#f97316]">
+                  Builder Procurement Reference
+                </div>
+                <h2 className="text-base font-extrabold text-[#1e293b]">
+                  Read-Only Bill of Materials ({builderBomRows.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBuilderBom(false)}
+                className="rounded-lg border border-border p-1.5 text-[#64748b] hover:text-[#1e293b]"
+                aria-label="Close BOM modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              <p className="mb-3 text-xs text-[#64748b]">
+                Estimated material quantities derived directly from this project&apos;s BOQ items (read-only). Verify exact cutting lengths with BBS drawings before ordering.
+              </p>
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#1e293b] text-[10px] font-bold uppercase tracking-wider text-white">
+                  <tr>
+                    <th className="px-3 py-2">#</th>
+                    <th className="px-3 py-2">Category</th>
+                    <th className="px-3 py-2">Material</th>
+                    <th className="px-3 py-2 text-right">Estimated Qty</th>
+                    <th className="px-3 py-2">Unit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {builderBomRows.map((m, idx) => (
+                    <tr key={`${m.category}-${m.material}`} className="hover:bg-[#f8fafc]">
+                      <td className="num px-3 py-2 text-[#64748b]">{idx + 1}</td>
+                      <td className="px-3 py-2 font-semibold text-[#475569]">{m.category}</td>
+                      <td className="px-3 py-2 font-medium text-[#1e293b]">{m.material}</td>
+                      <td className="num px-3 py-2 text-right font-bold text-[#1e293b]">
+                        {Number(m.qty || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="num px-3 py-2 text-[#475569]">{m.unit}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 

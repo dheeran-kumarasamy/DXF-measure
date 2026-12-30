@@ -15,11 +15,18 @@ import {
   getLayerRoleMeta,
 } from '../../bridge/boqStudioEngine.js'
 
-export function LevelsTabPanel({ levels, onChangeLevels, unitSystem = 'imperial_ftin' }) {
+export function LevelsTabPanel({
+  levels,
+  onChangeLevels,
+  unitSystem = 'imperial_ftin',
+  openings = [],
+  structuralDesign = null,
+}) {
   const lv = useMemo(() => deriveLevelMetrics(levels), [levels])
   const factor = unitSystem === 'metric' ? 1 : M_TO_FT
   const uLabel = unitSystem === 'metric' ? 'm' : 'ft'
   const groups = ['Substructure & Foundation', 'Superstructure & Floor', 'Superstructure & Site Levels']
+  const [drafts, setDrafts] = useState({})
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -35,7 +42,11 @@ export function LevelsTabPanel({ levels, onChangeLevels, unitSystem = 'imperial_
                 const rawM = field.derived
                   ? lv.plinthHeightM
                   : Number(lv[field.key] ?? field.defaultM)
-                const dispVal = Number((rawM * factor).toFixed(2))
+                const dispVal = drafts[field.key] !== undefined
+                  ? drafts[field.key]
+                  : Number((rawM * factor).toFixed(2))
+                const minDisp = field.minM != null ? Number((field.minM * factor).toFixed(2)) : 0
+                const maxDisp = field.maxM != null ? Number((field.maxM * factor).toFixed(2)) : undefined
                 return (
                   <div key={field.key}>
                     <label
@@ -43,21 +54,48 @@ export function LevelsTabPanel({ levels, onChangeLevels, unitSystem = 'imperial_
                       className="mb-0.5 block text-[11px] font-semibold text-[#475569] leading-tight"
                     >
                       {field.label} ({uLabel})
+                      {field.perFloor ? <span className="ml-1 text-[9px] font-normal text-[#94a3b8]">(default)</span> : null}
                     </label>
                     <input
                       id={`lvl-${field.key}`}
                       type="number"
                       step="any"
-                      min="0"
+                      min={minDisp}
+                      max={maxDisp}
                       disabled={isReadOnly}
                       value={dispVal}
                       onChange={(e) => {
                         if (isReadOnly) return
-                        const v = Math.max(0, Number(e.target.value))
+                        const s = e.target.value
+                        setDrafts((d) => ({ ...d, [field.key]: s }))
+                        if (s === '') return
+                        const v = Number(s)
                         if (!Number.isFinite(v)) return
+                        const metricVal = v / factor
+                        if (field.minM != null && metricVal < field.minM) return
+                        if (field.maxM != null && metricVal > field.maxM) return
                         onChangeLevels((prev) => ({
                           ...prev,
-                          [field.key]: Number((v / factor).toFixed(4)),
+                          [field.key]: Number(metricVal.toFixed(4)),
+                        }))
+                      }}
+                      onBlur={() => {
+                        if (isReadOnly) return
+                        const rawStr = drafts[field.key]
+                        setDrafts((d) => {
+                          const next = { ...d }
+                          delete next[field.key]
+                          return next
+                        })
+                        if (rawStr === undefined || rawStr === '') return
+                        const v = Number(rawStr)
+                        if (!Number.isFinite(v)) return
+                        let metricVal = v / factor
+                        if (field.minM != null) metricVal = Math.max(field.minM, metricVal)
+                        if (field.maxM != null) metricVal = Math.min(field.maxM, metricVal)
+                        onChangeLevels((prev) => ({
+                          ...prev,
+                          [field.key]: Number(metricVal.toFixed(4)),
                         }))
                       }}
                       className="num w-full rounded-md border border-border bg-white px-2 py-1 text-xs focus:border-[#f97316] focus:outline-none disabled:bg-[#f1f5f9] disabled:text-[#64748b]"
@@ -79,7 +117,12 @@ export function LevelsTabPanel({ levels, onChangeLevels, unitSystem = 'imperial_
         </div>
       </div>
 
-      <ElevationSectionView levels={lv} unitSystem={unitSystem} />
+      <ElevationSectionView
+        levels={lv}
+        unitSystem={unitSystem}
+        openings={openings}
+        structuralDesign={structuralDesign}
+      />
     </div>
   )
 }

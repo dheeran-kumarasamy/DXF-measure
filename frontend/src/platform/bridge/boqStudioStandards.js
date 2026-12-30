@@ -5,6 +5,9 @@
 
 export const M2_TO_FT2 = 10.763910416709722
 
+/** Feature flag: Manual Room Builder temporarily disabled (resurface by setting true). */
+export const MANUAL_ROOM_BUILDER_ENABLED = false
+
 export const EXTENDED_ROOM_TYPES = [
   'Living / Hall',
   'Dining',
@@ -163,7 +166,6 @@ export const COLUMN_STRATEGIES = [
 
 export function createDefaultStructureConfig() {
   return {
-    autoEnabled: true,
     buildingUsage: 'Residential',
     seismicZone: 'Zone III',
     foundationType: 'Isolated Footing',
@@ -253,7 +255,6 @@ export function computeStructuralDesign({
   }
 
   return {
-    autoEnabled: Boolean(s.autoEnabled),
     storeys,
     liveLoadKnM2: usageMeta.liveLoadKnM2,
     zFactor: zoneMeta.zFactor,

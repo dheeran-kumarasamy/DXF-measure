@@ -15,12 +15,22 @@ it for screen display.
 from __future__ import annotations
 
 _SKIP_LAYER = ("text", "dim", "elev", "defpoint", "annot", "hatch")
+_SITE_LAYER_KEYS = (
+    "compound", "boundary", "fence", "pool", "swim", "landscape",
+    "garden", "lawn", "green", "drive", "park", "paving", "road",
+    "planter", "plant", "gate",
+)
 _MAX_SEGMENTS = 6000
 
 
 def _skip(layer: str) -> bool:
     l = (layer or "").lower()
     return any(k in l for k in _SKIP_LAYER)
+
+
+def _is_site_layer(layer: str) -> bool:
+    l = (layer or "").lower()
+    return any(k in l for k in _SITE_LAYER_KEYS)
 
 
 def build_plan(dxf, wall_groups, columns, openings) -> dict:
@@ -68,16 +78,28 @@ def build_plan(dxf, wall_groups, columns, openings) -> dict:
             "type": c.get("type"), "block": c.get("block_name"),
         })
 
-    # ── bounds from the reliable geometry (segments + column centres) ────────
+    # ── bounds: full plot bounds + buildingBounds excluding compound/site ────
     xs, ys = [], []
+    bxs, bys = [], []
     for s in segments:
         xs += [s["x1"], s["x2"]]; ys += [s["y1"], s["y2"]]
+        if not _is_site_layer(s.get("layer") or ""):
+            bxs += [s["x1"], s["x2"]]; bys += [s["y1"], s["y2"]]
+    for w in walls:
+        if not _is_site_layer(w.get("layer") or ""):
+            bxs += [w["x1"], w["x2"]]; bys += [w["y1"], w["y2"]]
     for c in cols:
         if c["x"] is not None and c["y"] is not None:
             xs.append(c["x"]); ys.append(c["y"])
+            bxs.append(c["x"]); bys.append(c["y"])
     bounds = None
     if xs and ys:
         bounds = {"minx": min(xs), "miny": min(ys), "maxx": max(xs), "maxy": max(ys)}
+    building_bounds = (
+        {"minx": min(bxs), "miny": min(bys), "maxx": max(bxs), "maxy": max(bys)}
+        if bxs and bys
+        else bounds
+    )
 
     # ── openings (windows/doors/gates) within view; label by schedule name ───
     margin = 0.0
@@ -139,6 +161,7 @@ def build_plan(dxf, wall_groups, columns, openings) -> dict:
     return {
         "units": "mm",
         "bounds": bounds,
+        "buildingBounds": building_bounds,
         "segments": segments,
         "walls": walls,
         "columns": cols,

@@ -189,6 +189,8 @@ export default function Landing() {
           >
             <Search size={18} className="ml-2 shrink-0 text-[#64748b]" />
             <input
+              id="hero-material-search"
+              name="q"
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -334,6 +336,8 @@ export default function Landing() {
             <div className="flex flex-wrap items-center gap-2.5">
               {districts.length > 0 && (
                 <select
+                  id="landing-district"
+                  name="district"
                   aria-label="Select district"
                   value={selectedDistrictId}
                   onChange={(e) => setSelectedDistrictId(e.target.value)}
@@ -348,6 +352,8 @@ export default function Landing() {
               )}
               {categories.length > 0 && (
                 <select
+                  id="landing-category"
+                  name="category"
                   aria-label="Select material category"
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}

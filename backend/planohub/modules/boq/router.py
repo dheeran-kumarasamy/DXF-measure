@@ -67,6 +67,14 @@ def _clean_items(
                 entry["rate"] = rate_val if rate_val not in (None, "") else ""
             if "populatedFromDxf" in r:
                 entry["populatedFromDxf"] = bool(r.get("populatedFromDxf"))
+            if "formulaTrace" in r and r.get("formulaTrace") not in (None, ""):
+                entry["formulaTrace"] = str(r.get("formulaTrace"))
+            if "isEstimatedRebar" in r:
+                entry["isEstimatedRebar"] = bool(r.get("isEstimatedRebar"))
+            if isinstance(r.get("levels"), dict):
+                entry["levels"] = r.get("levels")
+            if isinstance(r.get("structuralDesign"), dict):
+                entry["structuralDesign"] = r.get("structuralDesign")
         out.append(entry)
     return out
 

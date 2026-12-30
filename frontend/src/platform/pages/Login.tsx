@@ -460,6 +460,9 @@ export default function Login() {
             )}
 
             <input
+              id="login-email"
+              name="email"
+              aria-label="Email address"
               className="posh-input"
               type="email"
               placeholder="Email address"
@@ -497,6 +500,9 @@ export default function Login() {
                       <strong className="text-[#1e293b]">{email.trim().toLowerCase()}</strong>
                     </p>
                     <input
+                      id="register-otp"
+                      name="otp"
+                      aria-label="6-digit verification code"
                       className="posh-input text-center text-xl font-bold tracking-[0.4em] tabular-mono"
                       type="text"
                       inputMode="numeric"
@@ -608,6 +614,9 @@ export default function Login() {
                   </button>
                 </div>
                 <input
+                  id="reset-otp"
+                  name="resetOtp"
+                  aria-label="Verification code OTP"
                   className="posh-input tabular-mono"
                   type="text"
                   inputMode="numeric"
@@ -622,6 +631,9 @@ export default function Login() {
 
             {(mode !== "reset" || resetStep === "otp") && (
               <input
+                id="login-password"
+                name="password"
+                aria-label={mode === "reset" ? "New Password" : "Password"}
                 className="posh-input"
                 type="password"
                 placeholder={mode === "reset" ? "New Password (min. 8 characters)" : "Password"}

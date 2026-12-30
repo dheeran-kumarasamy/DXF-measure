@@ -104,6 +104,7 @@ export default function BoqStudioWizard({
   const [step, setStep] = useState(initialStep)
   const [activeSpecId, setActiveSpecId] = useState('masonry')
   const [reviewedSpecIds, setReviewedSpecIds] = useState(() => new Set(['masonry']))
+  const [costDrafts, setCostDrafts] = useState({})
 
   useEffect(() => {
     if (!open) return
@@ -408,9 +409,11 @@ export default function BoqStudioWizard({
                   ))}
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-[#64748b]">
-                  <span>Capacity (L):</span>
-                  <input type="number" step="500" min="500" value={tanks.ugSumpL} onChange={(e) => setTanks((p) => ({ ...p, ugSumpL: Math.max(0, Number(e.target.value)) }))} className="num w-24 rounded border border-border px-2 py-0.5 text-xs" />
+                <div className="space-y-0.5 text-[#64748b]">
+                  <div className="font-semibold text-[#1e293b]">Auto (IS 1172): {tankSizing.ugSumpL.toLocaleString('en-IN')} L</div>
+                  {tanks.sumpDims && (
+                    <div className="num text-[10px]">Size: {tanks.sumpDims.lM} × {tanks.sumpDims.wM} × {tanks.sumpDims.hM} m (switch to Manual to edit)</div>
+                  )}
                 </div>
               ))}
               <div className="text-[11px] text-[#94a3b8]">Suggested: {tankSizing.ugSumpL.toLocaleString('en-IN')} L</div>
@@ -439,9 +442,11 @@ export default function BoqStudioWizard({
                   ))}
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-[#64748b]">
-                  <span>Capacity (L):</span>
-                  <input type="number" step="500" min="500" value={tanks.septicL} onChange={(e) => setTanks((p) => ({ ...p, septicL: Math.max(0, Number(e.target.value)) }))} className="num w-24 rounded border border-border px-2 py-0.5 text-xs" />
+                <div className="space-y-0.5 text-[#64748b]">
+                  <div className="font-semibold text-[#1e293b]">Auto (IS 2470): {tankSizing.septicL.toLocaleString('en-IN')} L</div>
+                  {tanks.septicDims && (
+                    <div className="num text-[10px]">Size: {tanks.septicDims.lM} × {tanks.septicDims.wM} × {tanks.septicDims.hM} m (switch to Manual to edit)</div>
+                  )}
                 </div>
               ))}
               <div className="text-[11px] text-[#94a3b8]">Suggested: {tankSizing.septicL.toLocaleString('en-IN')} L</div>
@@ -472,9 +477,11 @@ export default function BoqStudioWizard({
                       ))}
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 text-[#64748b]">
-                      <span>Capacity (L):</span>
-                      <input type="number" step="250" min="250" aria-label="Overhead tank capacity in litres" value={tanks.overheadL} onChange={(e) => setTanks((p) => ({ ...p, overheadL: Math.max(0, Number(e.target.value)) }))} className="num w-24 rounded border border-border px-2 py-1 text-xs" />
+                    <div className="space-y-0.5 text-[#64748b]">
+                      <div className="font-semibold text-[#1e293b]">Auto (IS 1172): {tankSizing.overheadL.toLocaleString('en-IN')} L</div>
+                      {tanks.ohtDims && (
+                        <div className="num text-[10px]">Size: {tanks.ohtDims.lM} × {tanks.ohtDims.wM} × {tanks.ohtDims.hM} m</div>
+                      )}
                     </div>
                   )}
                   <select
@@ -1026,10 +1033,14 @@ export default function BoqStudioWizard({
                 {rStyle === 'Horizontal Rails' && [0.28, 0.52, 0.76].map((f) => (
                   <line key={f} x1={40} y1={topY + (botY - topY) * f} x2={316} y2={topY + (botY - topY) * f} stroke={railColor} strokeWidth={2} />
                 ))}
-                {rStyle === 'Vertical Balusters' && Array.from({ length: Math.max(4, Math.min(28, Math.floor(2700 / rSpace))) }).map((_, bi, arr) => {
-                  const bx = 46 + (bi * 270) / arr.length
-                  return <line key={bi} x1={bx} y1={topY + 6} x2={bx} y2={botY} stroke={railColor} strokeWidth={1.2} />
-                })}
+                {rStyle === 'Vertical Balusters' && (() => {
+                  const previewRunMm = Math.max(1200, Math.min(3600, Math.round(rSpace * 20)))
+                  const cnt = Math.max(4, Math.min(28, Math.floor(previewRunMm / rSpace)))
+                  return Array.from({ length: cnt }).map((_, bi) => {
+                    const bx = 46 + (bi * 270) / cnt
+                    return <line key={bi} x1={bx} y1={topY + 6} x2={bx} y2={botY} stroke={railColor} strokeWidth={1.2} />
+                  })
+                })()}
                 <text x={180} y={13} textAnchor="middle" fontSize={8} fontWeight={700} fill="#f97316">
                   H = {rHt} mm ({(rHt / 304.8).toFixed(2)} ft)
                 </text>
@@ -1195,7 +1206,9 @@ export default function BoqStudioWizard({
                 const isActive = activeFinishKeys.has(field.key)
                 const factor = unitSystem === 'metric' && !field.isUnitEach ? M2_TO_FT2 : 1
                 const unitLabel = unitSystem === 'metric' ? field.unitMetric : field.unitImperial
-                const displayVal = Math.round(Number(finishCosts[field.key] ?? field.defaultRateSft) * factor)
+                const displayVal = costDrafts[field.key] !== undefined
+                  ? costDrafts[field.key]
+                  : Number((Number(finishCosts[field.key] ?? field.defaultRateSft) * factor).toFixed(2))
                 const boqRatePreview = isActive ? getCompositeRatePreview(field.key, finishCosts, specs, unitSystem) : ''
                 return (
                   <div key={field.key} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2">
@@ -1222,14 +1235,26 @@ export default function BoqStudioWizard({
                       <input
                         id={`${uid}-fc-${field.key}`}
                         type="number"
+                        step="any"
                         min="0"
                         value={displayVal}
                         onChange={(e) => {
-                          const raw = Math.max(0, Number(e.target.value))
+                          const s = e.target.value
+                          setCostDrafts((d) => ({ ...d, [field.key]: s }))
+                          if (s === '') return
+                          const raw = Number(s)
+                          if (!Number.isFinite(raw) || raw < 0) return
                           setFinishCosts((p) => ({
                             ...p,
                             [field.key]: raw / factor,
                           }))
+                        }}
+                        onBlur={() => {
+                          setCostDrafts((d) => {
+                            const next = { ...d }
+                            delete next[field.key]
+                            return next
+                          })
                         }}
                         className="num w-20 rounded border border-border bg-white px-2 py-1 text-right text-xs"
                       />

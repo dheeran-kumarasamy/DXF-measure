@@ -38,6 +38,7 @@ import {
 } from '../../bridge/floorTakeoff.js'
 import {
   M_TO_FT,
+  MANUAL_ROOM_BUILDER_ENABLED,
   buildPlanFromManualRooms,
   collectAllRooms,
   computeBeamFramingFromColumns,
@@ -53,6 +54,7 @@ import {
   createDefaultTankConfig,
   deriveLevelMetrics,
   detectFloorFeatures,
+  dimsForLitres,
   extractDiscoveredLayers,
   getActiveBrandCategories,
   getFloorsMissingColumns,
@@ -472,6 +474,9 @@ export default function ArchitectDxfTakeoffPage({
         const plan = floorPlansByKey[floor.key]
         if (!plan?.bounds) return null
         const meta = floorMetaMap[floor.key] || createDefaultFloorMeta(floor, idx)
+        const effHtM = meta.wallHeightOverridden && Number(meta.wallHeightM) > 0
+          ? Number(meta.wallHeightM)
+          : Number(levels.clearHeightM || meta.wallHeightM || 3.05)
         return {
           key: floor.key,
           label: floor.label,
@@ -482,9 +487,10 @@ export default function ArchitectDxfTakeoffPage({
           rooms: plan.rooms || [],
           walls: plan.walls || [],
           segments: plan.segments || [],
+          openings: plan.openings || [],
           closedPolylines: plan.closed_polylines || [],
           hasStaircase: Boolean(meta.hasStaircase),
-          heightMm: Math.round(Number(meta.wallHeightM || levels.clearHeightM || 3.05) * 1000),
+          heightMm: Math.round(effHtM * 1000),
           isTerrace: Boolean(meta.isTerrace),
         }
       })
@@ -496,10 +502,67 @@ export default function ArchitectDxfTakeoffPage({
     [floorList, floorMetaMap, manualRoomsMap],
   )
 
+  // Live TN market rate lookup for concrete (#15) — falls back cleanly to built-in rates
+  const [liveConcreteRate, setLiveConcreteRate] = useState(null)
+  useEffect(() => {
+    let cancelled = false
+    async function loadLiveConcreteRate() {
+      try {
+        const res = await fetch(apiUrl('/api/prices/districts'))
+        if (!res.ok) return
+        const districts = await res.json()
+        const firstDist = Array.isArray(districts) ? districts[0] : null
+        if (!firstDist?.id) return
+        const pRes = await fetch(apiUrl(`/api/prices/district/${firstDist.id}?category=cement`))
+        if (!pRes.ok || cancelled) return
+        const pData = await pRes.json()
+        const prices = Array.isArray(pData?.prices) ? pData.prices : []
+        const bagPrices = prices.map((p) => Number(p.price || p.modal_price || 0)).filter((v) => v >= 250 && v <= 700)
+        if (bagPrices.length && !cancelled) {
+          const avgBag = bagPrices.reduce((s, v) => s + v, 0) / bagPrices.length
+          // Estimate M20 rate shift relative to ~₹390/bag baseline (~7.8 bags/m³)
+          const delta = Math.round((avgBag - 390) * 7.8)
+          setLiveConcreteRate(Math.max(5500, 6900 + delta))
+        }
+      } catch {
+        // silent fallback to built-in rates
+      }
+    }
+    void loadLiveConcreteRate()
+    return () => { cancelled = true }
+  }, [])
+
   const tankSizing = useMemo(
     () => computeTankSizing(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, layerRoles),
     [floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, layerRoles],
   )
+
+  // Keep Auto-mode tank capacities AND dimensions strictly synced with standard norms (#4, #7)
+  useEffect(() => {
+    setTanks((prev) => {
+      if (!prev || prev.mode !== 'auto') return prev
+      const nextSumpDims = dimsForLitres(tankSizing.ugSumpL, 1.8)
+      const nextSepticDims = dimsForLitres(tankSizing.septicL, 1.5)
+      const nextOhtDims = dimsForLitres(tankSizing.overheadL, 1.2)
+      const unchanged =
+        prev.ugSumpL === tankSizing.ugSumpL &&
+        prev.septicL === tankSizing.septicL &&
+        prev.overheadL === tankSizing.overheadL &&
+        prev.sumpDims?.lM === nextSumpDims.lM &&
+        prev.septicDims?.lM === nextSepticDims.lM &&
+        prev.ohtDims?.lM === nextOhtDims.lM
+      if (unchanged) return prev
+      return {
+        ...prev,
+        ugSumpL: tankSizing.ugSumpL,
+        septicL: tankSizing.septicL,
+        overheadL: tankSizing.overheadL,
+        sumpDims: nextSumpDims,
+        septicDims: nextSepticDims,
+        ohtDims: nextOhtDims,
+      }
+    })
+  }, [tankSizing])
 
   const activeFloorFeatures = useMemo(() => {
     if (!activeFloor) return null
@@ -549,7 +612,7 @@ export default function ArchitectDxfTakeoffPage({
     const gfGeom = gf
       ? summarizeFloorGeometry(combinedFloorAnalyses[gf.key]?.combined, manualRoomsMap[gf.key] || [], floorMetaMap[gf.key], layerRoles, manualColumnsMap[gf.key] || [])
       : summarizeFloorGeometry(null, [], {}, layerRoles, [])
-    return computeStructuralDesign({
+    const baseSd = computeStructuralDesign({
       structure,
       levels: derivedLevels,
       occupiedStoreys: Math.max(1, occupiedFloors.length),
@@ -557,11 +620,15 @@ export default function ArchitectDxfTakeoffPage({
       footprintAreaM2: Math.max(20, gfGeom.builtUpAreaM2),
       columnCount: gfGeom.colCount,
     })
-  }, [floorList, floorTakeoffs, manualRoomsMap, manualColumnsMap, floorMetaMap, combinedFloorAnalyses, layerRoles, structure, derivedLevels])
+    if (liveConcreteRate && structure.concreteGrade === 'M20') {
+      return { ...baseSd, concreteRatePerM3: liveConcreteRate }
+    }
+    return baseSd
+  }, [floorList, floorTakeoffs, manualRoomsMap, manualColumnsMap, floorMetaMap, combinedFloorAnalyses, layerRoles, structure, derivedLevels, liveConcreteRate])
 
   const boqStudioReport = useMemo(() => {
     if (!allowBoqGeneration || !anyFloorReady || hasMissingColumns) return null
-    return computeStudioBoqReport({
+    const baseReport = computeStudioBoqReport({
       projectName: activeProject?.name || 'Residential Building Project',
       floorList,
       floorMetaMap,
@@ -580,7 +647,11 @@ export default function ArchitectDxfTakeoffPage({
       finishCosts,
       rowOverrides,
     })
-  }, [allowBoqGeneration, anyFloorReady, hasMissingColumns, activeProject?.name, floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, manualColumnsMap, beamOverridesMap, manualMembersMap, derivedLevels, layerRoles, structure, openings, tanks, tankSizing, specs, allRooms, brands, finishCosts, rowOverrides])
+    if (liveConcreteRate && structure.concreteGrade === 'M20') {
+      baseReport.structuralDesign = { ...baseReport.structuralDesign, concreteRatePerM3: liveConcreteRate }
+    }
+    return baseReport
+  }, [allowBoqGeneration, anyFloorReady, hasMissingColumns, activeProject?.name, floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap, manualColumnsMap, beamOverridesMap, manualMembersMap, derivedLevels, layerRoles, structure, openings, tanks, tankSizing, specs, allRooms, brands, finishCosts, rowOverrides, liveConcreteRate])
 
   function updateFloorMeta(floorKey, patch) {
     const idx = floorList.findIndex((f) => f.key === floorKey)
@@ -607,7 +678,10 @@ export default function ArchitectDxfTakeoffPage({
       order: nextIdx,
       isCustom: true,
     }
-    setCustomFloors((prev) => [...prev, newFloor])
+    setCustomFloors((prev) => [
+      ...prev.map((f) => ({ ...f, isTopFloor: false })),
+      newFloor,
+    ])
     // New floors explicitly start with hasStaircase=false (no carry-over bug!)
     setFloorMetaMap((prev) => ({
       ...prev,
@@ -617,6 +691,11 @@ export default function ArchitectDxfTakeoffPage({
   }
 
   function handleRemoveCustomFloor(floorKey) {
+    const floorObj = floorList.find((f) => f.key === floorKey)
+    const label = floorObj?.label || 'this floor'
+    if (typeof window !== 'undefined' && !window.confirm(`Remove "${label}" and all its uploaded drawings and markups?`)) {
+      return
+    }
     setCustomFloors((prev) => prev.filter((f) => f.key !== floorKey))
     setManualRoomsMap((prev) => {
       const next = { ...prev }
@@ -755,11 +834,17 @@ export default function ArchitectDxfTakeoffPage({
 
   function handleLaunchWizard(initialStep = 1, singleStep = false) {
     if (hasMissingColumns) {
-      setError(`No columns detected on ${floorsMissingColumns.map((f) => f.label).join(', ')}. Upload a DXF with columns or add columns in Manual Room Builder before generating the BOQ.`)
+      setError(`No columns detected on ${floorsMissingColumns.map((f) => f.label).join(', ')}. Upload a DXF file with columns before generating the BOQ.`)
       return
     }
+    // Seed openings for any active non-terrace floor missing rows (preserves existing user edits!)
+    const seeded = seedOpeningSchedule(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap)
     if (openings.length === 0) {
-      setOpenings(seedOpeningSchedule(floorList, floorMetaMap, combinedFloorAnalyses, manualRoomsMap))
+      setOpenings(seeded)
+    } else {
+      const coveredKeys = new Set(openings.map((o) => o.floorKey))
+      const missingFloorOps = seeded.filter((o) => !coveredKeys.has(o.floorKey))
+      if (missingFloorOps.length > 0) setOpenings((prev) => [...prev, ...missingFloorOps])
     }
     if (!tanks) {
       setTanks(createDefaultTankConfig(tankSizing))
@@ -1000,7 +1085,7 @@ export default function ArchitectDxfTakeoffPage({
         </section>
       )}
 
-      {/* FINAL BOQ DASHBOARD VIEW */}
+      {/* FINAL BOQ DASHBOARD VIEW (BOM hidden for Architect per policy) */}
       {allowBoqGeneration && viewMode === 'final_boq' && boqStudioReport ? (
         <FinalBoqDashboard
           report={boqStudioReport}
@@ -1015,6 +1100,7 @@ export default function ArchitectDxfTakeoffPage({
           onBackToWorkspace={() => setViewMode('workspace')}
           onOpenStep={(stepNum) => handleLaunchWizard(stepNum, true)}
           layerRoles={layerRoles}
+          showBom={false}
           onBoqPublished={(res) => {
             setGeneratedBoq(res)
             if (res?.boq?.project_id) setSelectedProjectId(res.boq.project_id)
@@ -1175,12 +1261,14 @@ export default function ArchitectDxfTakeoffPage({
                     type="number"
                     step="0.05"
                     min="1.5"
-                    value={Number((Number(activeFloorMeta.wallHeightM || 3.05) * wallLenFactor).toFixed(2))}
-                    onChange={(e) =>
+                    value={Number(((activeFloorMeta.wallHeightOverridden ? Number(activeFloorMeta.wallHeightM) : Number(levels.clearHeightM || activeFloorMeta.wallHeightM || 3.05)) * wallLenFactor).toFixed(2))}
+                    onChange={(e) => {
+                      const nextM = Math.max(1.5, Number(e.target.value) / wallLenFactor)
                       updateFloorMeta(activeFloor.key, {
-                        wallHeightM: Math.max(1.5, Number(e.target.value) / wallLenFactor),
+                        wallHeightM: nextM,
+                        wallHeightOverridden: true,
                       })
-                    }
+                    }}
                     className="num w-full rounded border border-border bg-white px-2 py-1 text-xs"
                   />
                 </div>
@@ -1193,12 +1281,18 @@ export default function ArchitectDxfTakeoffPage({
                       type="number"
                       step="0.05"
                       min="0"
-                      value={Number((Number(activeFloorMeta.plinthHeightM || 0.61) * wallLenFactor).toFixed(2))}
-                      onChange={(e) =>
+                      value={Number(((activeFloorMeta.plinthHeightOverridden ? Number(activeFloorMeta.plinthHeightM) : Number(derivedLevels.plinthHeightM || 0.76)) * wallLenFactor).toFixed(2))}
+                      onChange={(e) => {
+                        const nextM = Math.max(0, Number(e.target.value) / wallLenFactor)
                         updateFloorMeta(activeFloor.key, {
-                          plinthHeightM: Math.max(0, Number(e.target.value) / wallLenFactor),
+                          plinthHeightM: nextM,
+                          plinthHeightOverridden: true,
                         })
-                      }
+                        setLevels((prev) => ({
+                          ...prev,
+                          gfFflToFglM: Number(Math.max(0, nextM - Number(prev.fglToEglM || 0)).toFixed(4)),
+                        }))
+                      }}
                       className="num w-full rounded border border-border bg-white px-2 py-1 text-xs"
                     />
                   </div>
@@ -1273,20 +1367,22 @@ export default function ArchitectDxfTakeoffPage({
                   <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-700" />
                   <div>
                     <strong>Columns Required Before Generating BOQ:</strong> No columns detected on{' '}
-                    <strong>{floorsMissingColumns.map((f) => f.label).join(', ')}</strong>. Upload a DXF with columns or add columns explicitly in Manual Room Builder.
+                    <strong>{floorsMissingColumns.map((f) => f.label).join(', ')}</strong>. Please upload a DXF drawing that includes column entities.
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveFloorKey(floorsMissingColumns[0].key)
-                    setStudioTab('plan')
-                    setInputMode('manual')
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-800"
-                >
-                  <Plus size={12} /> Add Columns in Manual Room Builder
-                </button>
+                {MANUAL_ROOM_BUILDER_ENABLED && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFloorKey(floorsMissingColumns[0].key)
+                      setStudioTab('plan')
+                      setInputMode('manual')
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-800"
+                  >
+                    <Plus size={12} /> Add Columns in Manual Room Builder
+                  </button>
+                )}
               </div>
             )}
 
@@ -1315,7 +1411,7 @@ export default function ArchitectDxfTakeoffPage({
                     )
                   })}
                 </div>
-                {studioTab === 'plan' && (
+                {studioTab === 'plan' && MANUAL_ROOM_BUILDER_ENABLED && (
                   <div className="inline-flex rounded-lg border border-border bg-[#f8fafc] p-0.5">
                     <button
                       type="button"
@@ -1343,8 +1439,33 @@ export default function ArchitectDxfTakeoffPage({
             {allowBoqGeneration && studioTab === 'levels' && (
               <LevelsTabPanel
                 levels={levels}
-                onChangeLevels={setLevels}
+                onChangeLevels={(updater) => {
+                  setLevels((prev) => {
+                    const next = typeof updater === 'function' ? updater(prev) : updater
+                    if (next.clearHeightM !== prev.clearHeightM) {
+                      setFloorMetaMap((fm) => {
+                        const copy = { ...fm }
+                        for (const k of Object.keys(copy)) {
+                          copy[k] = { ...copy[k], wallHeightOverridden: false, wallHeightM: next.clearHeightM }
+                        }
+                        return copy
+                      })
+                    }
+                    if (next.fglToEglM !== prev.fglToEglM || next.gfFflToFglM !== prev.gfFflToFglM) {
+                      setFloorMetaMap((fm) => {
+                        const copy = { ...fm }
+                        for (const k of Object.keys(copy)) {
+                          copy[k] = { ...copy[k], plinthHeightOverridden: false }
+                        }
+                        return copy
+                      })
+                    }
+                    return next
+                  })
+                }}
                 unitSystem={unitSystem}
+                openings={openings}
+                structuralDesign={liveStructuralDesign}
               />
             )}
             {allowBoqGeneration && studioTab === 'layers' && (
@@ -1425,7 +1546,7 @@ export default function ArchitectDxfTakeoffPage({
                   </div>
                 </div>
               </section>
-            ) : inputMode === 'manual' && allowBoqGeneration ? (
+            ) : MANUAL_ROOM_BUILDER_ENABLED && inputMode === 'manual' && allowBoqGeneration ? (
               <ManualRoomBuilderPanel
                 floorLabel={activeFloor?.label || 'Floor'}
                 rooms={activeRooms}

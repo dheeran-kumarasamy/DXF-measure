@@ -91,16 +91,36 @@ def test_generate_boq_studio_excel():
     ]).issubset(set(wb.sheetnames))
     assert "IS Codes & Basis" not in wb.sheetnames
 
+    # Architect export hides BOM sheet when includeBom=False
+    arch_data, _ = generate_boq_studio_excel({**SAMPLE_PAYLOAD, "includeBom": False, "gstRate": 0.12})
+    arch_wb = openpyxl.load_workbook(io.BytesIO(arch_data))
+    assert "Bill of Materials" not in arch_wb.sheetnames
+    assert arch_wb["Summary"]["A8"].value == "GST (12%)"
+
 
 def test_generate_boq_studio_pdf():
-    data, filename = generate_boq_studio_pdf(SAMPLE_PAYLOAD)
+    long_desc = "Very long BOQ item specification " * 5 + "TAIL_END_MARKER"
+    payload = {
+        **SAMPLE_PAYLOAD,
+        "gstRate": 0.12,
+        "items": [
+            {**SAMPLE_PAYLOAD["items"][0], "description": long_desc, "formulaTrace": "L x B x H formula " * 4 + "TRACE_END"},
+            SAMPLE_PAYLOAD["items"][1],
+        ],
+    }
+    data, filename = generate_boq_studio_pdf(payload)
     assert filename == "Test_Residence.pdf"
     assert data.startswith(b"%PDF")
     doc = pymupdf.open(stream=data, filetype="pdf")
-    assert len(doc) >= 2
+    assert len(doc) >= 4
     full_text = "\n".join(p.get_text() for p in doc)
     assert "Test Residence" in full_text
     assert "Grand Total" in full_text
-    assert "UltraTech" in full_text
+    assert "GST (12%)" in full_text
+    assert "Opening Schedule" in full_text
+    assert "Project Levels" in full_text
+    assert "Structural Member Schedule" in full_text
+    assert "TAIL_END_MARKER" in full_text
+    assert "TRACE_END" in full_text
     assert "IS Codes & Calculation Basis" not in full_text
     doc.close()

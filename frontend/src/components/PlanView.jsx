@@ -441,6 +441,29 @@ export default function PlanView({
     const clone = svg.cloneNode(true)
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
     clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink')
+    // Expand viewBox corners when rotated so angled drawings never clip on export (#14)
+    if (rotDeg % 360 !== 0 && bounds) {
+      const cx = (bounds.minx + bounds.maxx) / 2
+      const cy = Y((bounds.miny + bounds.maxy) / 2)
+      const rad = (rotDeg * Math.PI) / 180
+      const cos = Math.cos(rad)
+      const sin = Math.sin(rad)
+      const corners = [
+        [vb.x, vb.y],
+        [vb.x + vb.w, vb.y],
+        [vb.x, vb.y + vb.h],
+        [vb.x + vb.w, vb.y + vb.h],
+      ].map(([x, y]) => {
+        const dx = x - cx
+        const dy = y - cy
+        return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos]
+      })
+      const minX = Math.min(...corners.map((c) => c[0]))
+      const maxX = Math.max(...corners.map((c) => c[0]))
+      const minY = Math.min(...corners.map((c) => c[1]))
+      const maxY = Math.max(...corners.map((c) => c[1]))
+      clone.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`)
+    }
     const svgText = `<?xml version="1.0" encoding="UTF-8"?>\n${clone.outerHTML}`
     const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -997,7 +1020,12 @@ export default function PlanView({
               style={{ pointerEvents: 'none' }}
             />
           )}
-          {show.walls && show.labels && walls.filter((w) => !w.isManual).map((w) => (
+          {show.walls && show.labels && walls.filter((w) => {
+            if (w.isManual) return false
+            const layerName = w.layer || (w.kind === 'internal' ? 'MANUAL-WALL-INT' : 'MANUAL-WALL-EXT')
+            const role = layerRoles[layerName] || (w.kind === 'internal' ? 'wall_int' : classifyLayerName(layerName))
+            return role !== 'ignore'
+          }).map((w) => (
             <g key={`${w.id}l`}>{label((w.x1 + w.x2) / 2, Y((w.y1 + w.y2) / 2), w.id, COL.wall)}</g>
           ))}
           {show.walls && show.labels && highlightedWall && (

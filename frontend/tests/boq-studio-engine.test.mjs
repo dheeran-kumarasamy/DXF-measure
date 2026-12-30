@@ -17,6 +17,7 @@ import {
   createDefaultSpecs,
   createDefaultStructureConfig,
   createDefaultTankConfig,
+  deriveBomFromBoqItems,
   classifyLayerName,
   deriveLevelMetrics,
   detectFloorFeatures,
@@ -362,13 +363,14 @@ test('Structure differentiates Isolated / Raft / Pile, respects autoEnabled=fals
   const skirt = enabledReport.items.find((i) => i.slNo === '8')
   assert.ok(skirt.description.includes('tile skirting'))
 
-  // autoEnabled=false excludes footings, columns, beams, rebar & formwork
-  const disabledReport = computeStudioBoqReport({
-    projectName: 'Struct OFF',
+  // Legacy autoEnabled=false is removed: structural RCC items are always calculated consistently
+  const legacyDisabledReport = computeStudioBoqReport({
+    projectName: 'Legacy autoEnabled Ignored',
     floorList: [FLOORS[0]],
     floorMetaMap: FLOOR_META,
     floorAnalysesMap: analyses,
     manualRoomsMap: roomsWithSite,
+    manualColumnsMap: { floor_0: manCols0 },
     levels: lv,
     structure: { ...createDefaultStructureConfig(), autoEnabled: false },
     openings: ops,
@@ -377,7 +379,96 @@ test('Structure differentiates Isolated / Raft / Pile, respects autoEnabled=fals
     brands: createDefaultBrands(),
     finishCosts: createDefaultFinishCosts(),
   })
-  assert.equal(disabledReport.items.some((i) => i.slNo === '3a' || i.slNo === '3d' || i.slNo === '4' || i.slNo === '4fw'), false)
+  assert.ok(legacyDisabledReport.items.some((i) => i.slNo === '3a'))
+  assert.ok(legacyDisabledReport.items.some((i) => i.slNo === '3i'))
+  assert.ok(legacyDisabledReport.items.some((i) => i.slNo === '4'))
+})
+
+test('audit fixes: plinth/clear overrides, emulsion/enamel opening deduction, Kota Stone, BOM override sync, tank excavation/PCC, exact push precision & builder BOM', () => {
+  const floor = { key: 'floor_0', label: 'Ground Floor', isBasement: false }
+  const cols = [
+    { id: 'c1', label: 'C1', xM: 0, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c2', label: 'C2', xM: 4, yM: 0, widthMm: 230, depthMm: 230 },
+    { id: 'c3', label: 'C3', xM: 0, yM: 4, widthMm: 230, depthMm: 230 },
+    { id: 'c4', label: 'C4', xM: 4, yM: 4, widthMm: 230, depthMm: 230 },
+  ]
+  const rooms = [
+    { id: 'r1', name: 'Living', type: 'Living / Hall', lengthM: 4, widthM: 4 },
+    { id: 'r2', name: 'Toilet', type: 'Toilet / Bathroom', lengthM: 2, widthM: 1.5 },
+  ]
+  const baseMeta = createDefaultFloorMeta(floor, 0)
+  const analyses = { floor_0: { combined: buildPlanFromManualRooms(rooms, baseMeta, 'GF', cols) } }
+  const sizing = computeTankSizing([floor], { floor_0: baseMeta }, analyses, { floor_0: rooms })
+  const allRooms = [
+    { ...rooms[0], uid: 'floor_0:r1', floorKey: 'floor_0', areaM2: 16, perimeterM: 16 },
+    { ...rooms[1], uid: 'floor_0:r2', floorKey: 'floor_0', areaM2: 3, perimeterM: 7 },
+  ]
+  const ops = [{ id: 'o1', floorKey: 'floor_0', type: 'window', label: 'W1', widthM: 2, heightM: 1.5, count: 2 }]
+
+  // #1: Non-overridden floorMeta follows levels.clearHeightM; explicit override wins!
+  const levels275 = { ...createDefaultLevels(), clearHeightM: 2.75 }
+  const rFollowLevels = computeStudioBoqReport({
+    projectName: 'Follow Levels', floorList: [floor], floorMetaMap: { floor_0: { ...baseMeta, wallHeightM: 3.6, wallHeightOverridden: false } },
+    floorAnalysesMap: analyses, manualRoomsMap: { floor_0: rooms }, manualColumnsMap: { floor_0: cols },
+    levels: levels275, openings: ops, tanks: createDefaultTankConfig(sizing), specs: createDefaultSpecs(allRooms),
+    brands: createDefaultBrands(), finishCosts: createDefaultFinishCosts(),
+  })
+  assert.equal(rFollowLevels.items.find((i) => i.slNo === '3d').hM, 2.75)
+
+  const ovMeta = { ...baseMeta, wallHeightM: 3.6, wallHeightOverridden: true, plinthHeightM: 1.2, plinthHeightOverridden: true }
+  const specsKota = {
+    ...createDefaultSpecs(allRooms),
+    flooringGroups: [{ id: 'g1', name: 'Kota', material: 'Kota Stone', roomIds: ['floor_0:r1'] }],
+    emulsionRoomIds: ['floor_0:r1', 'floor_0:r2'],
+  }
+  const rOvBase = computeStudioBoqReport({
+    projectName: 'Audit Fixed', floorList: [floor], floorMetaMap: { floor_0: ovMeta },
+    floorAnalysesMap: analyses, manualRoomsMap: { floor_0: rooms }, manualColumnsMap: { floor_0: cols },
+    levels: levels275, openings: ops, tanks: createDefaultTankConfig(sizing), specs: specsKota,
+    brands: createDefaultBrands(), finishCosts: createDefaultFinishCosts(),
+  })
+  // #1: Explicit user override wins for both Plinth & Clear Height
+  assert.equal(rOvBase.items.find((i) => i.slNo === '1b').hM, 1.2)
+  assert.equal(rOvBase.items.find((i) => i.slNo === '3d').hM, 3.6)
+
+  // #8: Emulsion opening deduction matches Putty exactly when all rooms assigned
+  assert.equal(rOvBase.items.find((i) => i.slNo === '6c').qtyMetric, rOvBase.items.find((i) => i.slNo === '6d').qtyMetric)
+
+  // #9a: Kota Stone never prints 'undefined' or 'Kajaria'
+  const kotaDesc = rOvBase.items.find((i) => i.slNo === '7.1').description
+  assert.equal(kotaDesc.includes('undefined'), false)
+  assert.equal(kotaDesc.includes('Kajaria'), false)
+  assert.ok(kotaDesc.includes('Honed / Natural'))
+
+  // #9c: UG Sump / Septic Tank excavation & PCC + toilet waterproofing exist
+  assert.ok(rOvBase.items.some((i) => i.id === 'tanks:S1_exc'))
+  assert.ok(rOvBase.items.some((i) => i.id === 'tanks:S1_pcc'))
+  assert.ok(rOvBase.items.some((i) => i.id === 'tanks:ST1_exc'))
+  assert.ok(rOvBase.items.some((i) => i.id === 'tanks:ST1_pcc'))
+  assert.ok(rOvBase.items.some((i) => i.id === 'floor_0:7t_wp'))
+
+  // #9b: Overriding BOQ Roof Slab qty updates BOM Cement live!
+  const rOvSlab = computeStudioBoqReport({
+    projectName: 'Audit Ov Slab', floorList: [floor], floorMetaMap: { floor_0: ovMeta },
+    floorAnalysesMap: analyses, manualRoomsMap: { floor_0: rooms }, manualColumnsMap: { floor_0: cols },
+    levels: levels275, openings: ops, tanks: createDefaultTankConfig(sizing), specs: specsKota,
+    brands: createDefaultBrands(), finishCosts: createDefaultFinishCosts(),
+    rowOverrides: { 'floor_0:3i': { qtyMetric: 100 } },
+  })
+  assert.ok(
+    rOvSlab.bom.find((b) => b.category === 'Cement').qtyMetric >
+    rOvBase.bom.find((b) => b.category === 'Cement').qtyMetric,
+  )
+
+  // #11: toPlanohubBoqItems preserves exact unrounded qty/rate (zero drift!) + metadata
+  const pushed = toPlanohubBoqItems(rOvBase, 'imperial_ftin')
+  const pushedSum = pushed.reduce((s, it) => s + it.qty * it.rate, 0)
+  assert.ok(Math.abs(pushedSum - rOvBase.subTotal) < 0.05, `expected zero drift, got ${pushedSum - rOvBase.subTotal}`)
+  assert.ok('formulaTrace' in pushed[0] && 'isEstimatedRebar' in pushed[0] && 'levels' in pushed[0] && 'structuralDesign' in pushed[0])
+
+  // Builder read-only BOM helper produces populated material rows
+  const builderBom = deriveBomFromBoqItems(pushed)
+  assert.ok(builderBom.length >= 6)
 })
 
 test('classifyLayerName handles A-INTERNAL and DXF closed polylines, gate BOQ, space analysis & feature badges work end-to-end', () => {

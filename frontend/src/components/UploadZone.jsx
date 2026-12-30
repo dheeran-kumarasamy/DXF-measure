@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { UploadCloud, FileBox, Loader2, AlertCircle, Code2 } from 'lucide-react'
+import { UploadCloud, FileBox, Loader2, AlertCircle } from 'lucide-react'
 import { api } from '../apiClient.js'
 
 const HEIGHT_PRESETS = [
@@ -23,9 +23,6 @@ export default function UploadZone({
   const [unitOverride, setUnitOverride] = useState('')
   const [profiles, setProfiles] = useState(['default'])
   const [dragging, setDragging] = useState(false)
-  const [showPaste, setShowPaste] = useState(false)
-  const [pastedDxf, setPastedDxf] = useState('')
-  const [pasteError, setPasteError] = useState('')
   const inputRef = useRef(null)
 
   const busy = phase === 'grouping' || phase === 'classifying'
@@ -59,24 +56,6 @@ export default function UploadZone({
     if (file && !busy) onAnalyze({ file, wallHeight, profile, unitOverride })
   }
 
-  function submitPastedDxf() {
-    const trimmed = pastedDxf.trim()
-    if (!trimmed) {
-      setPasteError('Paste raw ASCII DXF content starting with 0 / SECTION.')
-      return
-    }
-    if (!/SECTION/i.test(trimmed)) {
-      setPasteError('Content does not look like valid ASCII DXF (missing SECTION header).')
-      return
-    }
-    setPasteError('')
-    const syntheticFile = new File([trimmed], 'pasted-plan.dxf', { type: 'text/plain' })
-    setFile(syntheticFile)
-    if (!busy) {
-      onAnalyze({ file: syntheticFile, wallHeight, profile, unitOverride })
-    }
-  }
-
   return (
     <section className="rounded-xl border border-border bg-white p-5 shadow-sm">
       {/* Drop zone */}
@@ -92,7 +71,6 @@ export default function UploadZone({
           dragging ? 'border-blueprint bg-blueprint/5' : 'border-border hover:border-blueprint/60'
         }`}
       >
-        {/* CAD scan-line */}
         {(dragging || busy) && (
           <div className="pointer-events-none absolute inset-x-0">
             <div className="animate-scan absolute left-0 h-px w-full bg-blueprint shadow-[0_0_8px_rgba(37,99,235,0.8)]" />
@@ -138,51 +116,11 @@ export default function UploadZone({
             <p className="mt-1 text-xs text-ink/50">
               {hasExistingFloorPlan && existingFileNames.length > 0
                 ? `Existing plan: ${existingFileNames.join(' + ')} — uploading a new DXF will ask Add or Replace`
-                : 'or click to browse'}
+                : 'or click to browse (standard AutoCAD ASCII .dxf files)'}
             </p>
           </>
         )}
       </div>
-
-      {/* ASCII DXF Paste Fallback */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setShowPaste((v) => !v)
-            setPasteError('')
-          }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-ink/70 hover:border-blueprint hover:text-blueprint"
-        >
-          <Code2 size={13} />
-          {showPaste ? 'Hide ASCII DXF Paste' : 'Paste ASCII DXF Content (Fallback)'}
-        </button>
-        <span className="text-[11px] text-ink/45">Supports standard AutoCAD ASCII `.dxf` drawings</span>
-      </div>
-      {showPaste && (
-        <div className="mt-2.5 space-y-2 rounded-lg border border-border bg-paper/50 p-3">
-          <label htmlFor="ascii-dxf-paste-input" className="block text-[11px] font-semibold uppercase tracking-wide text-ink/60">
-            Raw ASCII DXF Content
-          </label>
-          <textarea
-            id="ascii-dxf-paste-input"
-            rows={5}
-            value={pastedDxf}
-            onChange={(e) => setPastedDxf(e.target.value)}
-            placeholder={'0\nSECTION\n2\nHEADER\n...'}
-            className="num w-full rounded-md border border-border bg-white px-3 py-2 text-xs outline-none focus:border-blueprint"
-          />
-          {pasteError ? <p className="text-xs font-medium text-red-600">{pasteError}</p> : null}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={submitPastedDxf}
-            className="posh-btn-charcoal text-xs disabled:opacity-50"
-          >
-            Load Pasted DXF
-          </button>
-        </div>
-      )}
 
       {/* Controls */}
       <div className="mt-5 grid gap-5 sm:grid-cols-3">

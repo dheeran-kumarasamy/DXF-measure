@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
@@ -60,6 +60,7 @@ export default function FinalBoqDashboard({
   onBackToWorkspace,
   onOpenStep,
   layerRoles = {},
+  showBom = false,
   onBoqPublished,
 }) {
   const [activeTab, setActiveTab] = useState('boq') // 'boq' | 'detailed' | 'bom' | 'abstract'
@@ -70,6 +71,19 @@ export default function FinalBoqDashboard({
   const [pushBusy, setPushBusy] = useState(false)
   const [pushError, setPushError] = useState('')
   const [pushSuccess, setPushSuccess] = useState(null)
+
+  const gstPctLabel = `GST (${Number(((report?.gstRate ?? 0.18) * 100).toFixed(2))}%)`
+
+  useEffect(() => {
+    const available = floorList.filter((f) => Boolean(floorPlansByKey[f.key]))
+    if (available.length > 0 && !available.some((f) => f.key === previewFloorKey)) {
+      setPreviewFloorKey(available[0].key)
+    }
+  }, [floorList, floorPlansByKey, previewFloorKey])
+
+  useEffect(() => {
+    if (!showBom && activeTab === 'bom') setActiveTab('boq')
+  }, [showBom, activeTab])
 
   const groupedSections = useMemo(() => {
     const map = new Map()
@@ -92,6 +106,7 @@ export default function FinalBoqDashboard({
       gstRate: report.gstRate,
       gstAmount: report.gstAmount,
       grandTotal: report.grandTotal,
+      includeBom: Boolean(showBom),
       items: (report.items || []).map((row) => {
         const qConv = convertQtyToDisplay(row.qtyMetric, row.metricUnit, unitSystem)
         const rateDisp = convertRateToDisplay(row.ratePerMetric, row.metricUnit, unitSystem)
@@ -294,7 +309,7 @@ export default function FinalBoqDashboard({
             {[
               { id: 'boq', label: 'Final BOQ', icon: FileSpreadsheet },
               { id: 'detailed', label: 'Detailed Estimate', icon: Calculator },
-              { id: 'bom', label: `Bill of Materials (${report.bom.length})`, icon: Layers },
+              ...(showBom ? [{ id: 'bom', label: `Bill of Materials (${report.bom.length})`, icon: Layers }] : []),
               { id: 'abstract', label: 'Floor-wise Abstract', icon: IndianRupee },
             ].map((tab) => {
               const Icon = tab.icon
@@ -358,7 +373,7 @@ export default function FinalBoqDashboard({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Total Built-Up Area" value={areaValue} hint={`${report.floorCount} active floor(s)`} compact />
         <KpiCard label="Sub Total (Excl. GST)" value={fmtINR(report.subTotal)} hint={`${report.items.length} BOQ line items`} compact />
-        <KpiCard label="GST (18%)" value={fmtINR(report.gstAmount)} hint="Indicative tax allowance" compact />
+        <KpiCard label={gstPctLabel} value={fmtINR(report.gstAmount)} hint="Indicative tax allowance" compact />
         <KpiCard
           label="Grand Total (Incl. GST)"
           value={fmtINR(report.grandTotal)}
@@ -464,7 +479,7 @@ export default function FinalBoqDashboard({
                   <td className="num px-3 py-2 text-right text-[#1e293b]">{fmtINR(report.subTotal)}</td>
                 </tr>
                 <tr>
-                  <td colSpan={6} className="px-3 py-2 text-right text-[#475569]">GST (18%)</td>
+                  <td colSpan={6} className="px-3 py-2 text-right text-[#475569]">{gstPctLabel}</td>
                   <td className="num px-3 py-2 text-right text-[#1e293b]">{fmtINR(report.gstAmount)}</td>
                 </tr>
                 <tr className="bg-[#1e293b] text-white">
@@ -503,7 +518,14 @@ export default function FinalBoqDashboard({
                     <tr key={`det-${row.id}`} className="hover:bg-[#f8fafc]">
                       <td className="num px-3 py-1.5 font-semibold text-[#475569]">{row.slNo}</td>
                       <td className="px-3 py-1.5 text-[#64748b] whitespace-nowrap">{row.section}</td>
-                      <td className="px-3 py-1.5 text-[#1e293b]">{row.description}</td>
+                      <td className="px-3 py-1.5 text-[#1e293b]">
+                        <div>{row.description}</div>
+                        {row.isEstimatedRebar && (
+                          <span className="mt-0.5 inline-flex rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            Estimated (not BBS) — use BBS Schedule (DXF) for actual bar cutting
+                          </span>
+                        )}
+                      </td>
                       <td className="num px-3 py-1.5 text-[11px] text-[#0284c7]">{row.formulaTrace || '—'}</td>
                       <td className="num px-3 py-1.5 text-right font-bold">{qConv.qty.toFixed(2)}</td>
                       <td className="num px-3 py-1.5 text-[#475569]">{qConv.unit}</td>
@@ -512,13 +534,27 @@ export default function FinalBoqDashboard({
                   )
                 })}
               </tbody>
+              <tfoot className="bg-[#f8fafc] text-xs font-bold">
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-[#475569]">Sub Total (Excluding GST)</td>
+                  <td className="num px-3 py-2 text-right text-[#1e293b]">{fmtINR(report.subTotal)}</td>
+                </tr>
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-right text-[#475569]">{gstPctLabel}</td>
+                  <td className="num px-3 py-2 text-right text-[#1e293b]">{fmtINR(report.gstAmount)}</td>
+                </tr>
+                <tr className="bg-[#1e293b] text-white">
+                  <td colSpan={6} className="px-3 py-2.5 text-right uppercase tracking-wider">Grand Total (Including GST)</td>
+                  <td className="num px-3 py-2.5 text-right text-sm text-[#fdba74]">{fmtINR(report.grandTotal)}</td>
+                </tr>
+              </tfoot>
             </table>
           </TableWrapper>
         </section>
       )}
 
-      {/* Tab B: Complete Consolidated BOM */}
-      {activeTab === 'bom' && (
+      {/* Tab B: Complete Consolidated BOM (Builder only) */}
+      {showBom && activeTab === 'bom' && (
         <section className="panel overflow-hidden">
           <div className="border-b border-border px-4 py-2.5 text-xs text-[#64748b]">
             Consolidated material procurement breakdown across all active floors ({report.bom.length} materials).
@@ -592,7 +628,7 @@ export default function FinalBoqDashboard({
                   <td />
                 </tr>
                 <tr>
-                  <td className="px-3 py-2 text-[#475569]">GST (18%)</td>
+                  <td className="px-3 py-2 text-[#475569]">{gstPctLabel}</td>
                   <td className="num px-3 py-2 text-right text-[#1e293b]">{fmtINR(report.gstAmount)}</td>
                   <td colSpan={2} />
                 </tr>

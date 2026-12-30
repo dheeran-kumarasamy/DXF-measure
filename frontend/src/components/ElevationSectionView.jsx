@@ -6,11 +6,20 @@ import { useWorkspacePreferences } from '../platform/context/WorkspacePreference
  * Interactive live SVG Elevation Cross-Section Diagram showing EGL/NGL, FGL, FFL,
  * Sand Cushion, Footing PCC, Footing, Plinth Beam, Sill, Lintel, Roof Beam, Slab & Parapet.
  */
-export default function ElevationSectionView({ levels, unitSystem = 'imperial_ftin' }) {
+export default function ElevationSectionView({
+  levels,
+  unitSystem = 'imperial_ftin',
+  openings = [],
+  structuralDesign = null,
+}) {
   const { theme } = useWorkspacePreferences()
   const isDark = theme === 'dark'
   const lv = deriveLevelMetrics(levels)
   const fmt = (m) => formatLengthMetricOrFtIn(m, unitSystem)
+  const fdnType = structuralDesign?.foundationType || 'Isolated Footing'
+  const winOp = (Array.isArray(openings) ? openings : []).find((o) => o.type === 'window' && Number(o.heightM) > 0)
+  const sillM = winOp && Number.isFinite(Number(winOp.sillM)) ? Number(winOp.sillM) : 0.91
+  const lintelM = winOp && Number.isFinite(Number(winOp.lintelM)) ? Number(winOp.lintelM) : Math.min(lv.clearHeightM - 0.15, 2.13)
 
   // Normalized vertical scale (px per metre)
   const subTotalM = Math.max(1.2, lv.excavationDepthM + lv.plinthHeightM)
@@ -33,8 +42,8 @@ export default function ElevationSectionView({ levels, unitSystem = 'imperial_ft
   const yPccTop = ySandTop - lv.footingPccM * scale
   const yFtgTop = yPccTop - lv.footingDepthM * scale
   const yPlinthBeamBot = yFfl + lv.plinthBeamDepthM * scale
-  const ySill = yFfl - 0.91 * scale
-  const yLintel = yFfl - 2.13 * scale
+  const ySill = yFfl - sillM * scale
+  const yLintel = yFfl - lintelM * scale
 
   return (
     <div className="rounded-lg border border-border bg-[#f8fafc] p-2.5">
@@ -53,8 +62,18 @@ export default function ElevationSectionView({ levels, unitSystem = 'imperial_ft
         <rect x={118} y={ySandTop} width={104} height={Math.max(2, yExcBot - ySandTop)} fill="#fde68a" stroke="#d97706" strokeWidth={0.6} />
         {/* Footing PCC */}
         <rect x={122} y={yPccTop} width={96} height={Math.max(2, ySandTop - yPccTop)} fill="#cbd5e1" stroke="#64748b" strokeWidth={0.6} />
-        {/* RCC Footing */}
-        <rect x={130} y={yFtgTop} width={80} height={Math.max(4, yPccTop - yFtgTop)} fill="#94a3b8" stroke="#334155" strokeWidth={0.9} />
+        {/* Footing — differentiated for Isolated / Raft / Pile (#14) */}
+        {fdnType === 'Raft / Mat Foundation' ? (
+          <rect x={55} y={yFtgTop} width={230} height={Math.max(5, yPccTop - yFtgTop)} fill="#64748b" stroke="#334155" strokeWidth={0.9} />
+        ) : fdnType === 'Pile Foundation' ? (
+          <>
+            <rect x={126} y={yFtgTop} width={88} height={Math.max(5, yPccTop - yFtgTop)} fill="#64748b" stroke="#334155" strokeWidth={0.9} />
+            <rect x={136} y={yExcBot} width={14} height={Math.max(10, H - yExcBot - 4)} fill="#475569" stroke="#1e293b" strokeWidth={0.7} />
+            <rect x={190} y={yExcBot} width={14} height={Math.max(10, H - yExcBot - 4)} fill="#475569" stroke="#1e293b" strokeWidth={0.7} />
+          </>
+        ) : (
+          <rect x={130} y={yFtgTop} width={80} height={Math.max(4, yPccTop - yFtgTop)} fill="#94a3b8" stroke="#334155" strokeWidth={0.9} />
+        )}
         {/* Column below plinth + superstructure */}
         <rect x={160} y={ySlabBot} width={20} height={Math.max(10, yFtgTop - ySlabBot)} fill="#f97316" fillOpacity={0.85} stroke="#c2410c" strokeWidth={0.8} />
         {/* Floor bed PCC */}
@@ -88,7 +107,9 @@ export default function ElevationSectionView({ levels, unitSystem = 'imperial_ft
         <text x={290} y={yFgl + 3} fontSize={7} fontWeight={600} fill={isDark ? '#4ade80' : '#15803d'}>FGL (+{fmt(lv.fglToEglM)})</text>
         <text x={290} y={yEgl + 9} fontSize={7.5} fontWeight={700} fill={isDark ? '#fcd34d' : '#92400e'}>EGL (0.00)</text>
         <text x={14} y={yExcBot - 2} fontSize={7} fontWeight={600} fill={isDark ? '#fcd34d' : '#92400e'}>ExD {fmt(lv.excavationDepthM)}</text>
-        <text x={228} y={(yFtgTop + yPccTop) / 2 + 2} fontSize={6.8} fill={isDark ? '#cbd5e1' : '#334155'}>Ftg {fmt(lv.footingDepthM)}</text>
+        <text x={228} y={(yFtgTop + yPccTop) / 2 + 2} fontSize={6.8} fill={isDark ? '#cbd5e1' : '#334155'}>
+          {fdnType === 'Raft / Mat Foundation' ? 'Raft' : fdnType === 'Pile Foundation' ? 'Pile Cap' : 'Ftg'} {fmt(lv.footingDepthM)}
+        </text>
         <text x={228} y={ySandTop + 6} fontSize={6.5} fill={isDark ? '#fbbf24' : '#b45309'}>Sand {fmt(lv.sandCushionM)}</text>
       </svg>
     </div>

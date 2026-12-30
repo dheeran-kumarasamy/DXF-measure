@@ -17,9 +17,9 @@
   --brand-primary:       #f97316;
   --brand-primary-hover: #ea580c;
   --brand-primary-soft:  rgba(249, 115, 22, 0.12);
-  /* Editorial & CTA Accent (Olive Green — pairs with Charcoal #1e293b) */
-  --brand-olive:      #A8AE8A;
-  --brand-olive-soft: rgba(168, 174, 138, 0.10);
+  /* Editorial & CTA Accent (Darkened Olive for WCAG AA >= 4.5:1 contrast with white text) */
+  --brand-olive:      #555d37;
+  --brand-olive-soft: rgba(85, 93, 55, 0.12);
   /* Semantic Status */
   --status-success:   #16a34a;
   --status-warning:   #d97706;
